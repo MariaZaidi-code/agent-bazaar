@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import logging
-
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.agents.agent_registry import AgentRegistry, AgentSpec
 from app.agents.auditor_bridge import AuditorBridge
 from app.agents.client import ClientAgent
 from app.agents.mapper_stub import MapperStub
@@ -12,14 +12,18 @@ from app.agents.planner import TaskPlanner
 from app.baselines.b1 import B1ToolCalling
 from app.baselines.b2 import B2RagOnly
 from app.config import BASE_DIR, Settings
+from app.core.auth import AuthManager
 from app.core.cache import Cache
 from app.core.circuit_breaker import CircuitBreakerRegistry
 from app.core.jobs import JobManager
 from app.core.llm import LLMClient
 from app.core.message_bus import MessageBus
+from app.core.scheduled_runs import ScheduledRunManager
+from app.core.scheduler import BackgroundScheduler
 from app.core.tracing import TraceStore
 from app.core.trust_registry import TrustRegistry
 from app.core.webhooks import WebhookRegistry
+from app.discovery.staging import StagingRegistry
 from app.integration.graph_adapter import RdfToolGraph
 from app.integration.mapper_adapter import KnowledgeMapper
 from app.integration.ontology_bridge import KnowledgeOntology
@@ -27,10 +31,11 @@ from app.integration.runtime import KnowledgeLayer, build_knowledge_layer
 from app.knowledge.graph import ToolKnowledgeGraph
 from app.knowledge.ontology import Ontology
 from app.knowledge.retrieval import GraphRAGRetriever
+from app.mcp.manager import McpManager, McpTool
 from app.mcp.registry import MCPServerRegistry
-from app.platform import PlatformStore
+from app.platform import PlatformStore, analytics_payload
 from app.providers.registry import ProviderRegistry
-from app.discovery.staging import StagingRegistry
+from src.agent_bazaar_auditor.llm_judge import LLMJudgement
 
 
 @dataclass
@@ -55,7 +60,13 @@ class AppServices:
     platform: PlatformStore
     knowledge: KnowledgeLayer | None = None
     mcp: MCPServerRegistry | None = None
+    mcp_manager: McpManager | None = None
+    auth: AuthManager | None = None
+    scheduled_runs: ScheduledRunManager | None = None
+    agents: AgentRegistry | None = None
+    scheduler: BackgroundScheduler | None = None
     webhooks: WebhookRegistry = field(default_factory=WebhookRegistry)
+    llm_judge: LLMJudgement | None = None
     jobs: JobManager = field(default_factory=JobManager)
     discovery: StagingRegistry | None = None
 
@@ -99,11 +110,6 @@ class AppServices:
         if self.mcp is None:
             return
         entries = []
-        yaml_path = None
-        try:
-            yaml_path = self.settings.base_dir if hasattr(self.settings, "base_dir") else None
-        except Exception:
-            yaml_path = None
         from pathlib import Path
 
         candidate = self.settings.mcp_servers_file
@@ -183,18 +189,27 @@ class AppServices:
     def export_graph_jsonld(self) -> bool:
         trust = {item["provider_id"]: item for item in self.trust.all()}
         path = self.settings.runtime_dir / "knowledge_graph.jsonld"
-        if hasattr(self.graph, "export_jsonld"):
+        exporter = getattr(self.graph, "export_jsonld", None)
+        if callable(exporter):
             try:
-                return bool(self.graph.export_jsonld(path, trust=trust))
+                return bool(exporter(path, trust=trust))
             except TypeError:
-                return bool(self.graph.export_jsonld(path))
+                return bool(exporter(path))
         return False
 
     def monitoring(self) -> dict[str, Any]:
         trust_rows = {item["provider_id"]: item for item in self.trust.all()}
+        tool_providers = {tool.id: tool.provider_id for tool in self.graph.all()}
+        health = {
+            row["provider_id"]: row
+            for row in analytics_payload(
+                self.traces.result_rows(limit=2000), self.trust.all(), tool_providers
+            )["providers"]
+        }
         providers = []
         for provider in self.providers.all():
             trust = trust_rows.get(provider.provider_id, {})
+            stats = health.get(provider.provider_id, {})
             providers.append(
                 {
                     "provider_id": provider.provider_id,
@@ -207,6 +222,10 @@ class AppServices:
                     "contradictions": trust.get("contradictions", 0),
                     "calls": trust.get("calls", 0),
                     "probes": trust.get("probes", 0),
+                    "uptime": stats.get("uptime", 1.0),
+                    "error_rate": stats.get("error_rate", 0.0),
+                    "latency_p50_ms": stats.get("latency_p50_ms", 0.0),
+                    "latency_p95_ms": stats.get("latency_p95_ms", 0.0),
                     "failure_mode": ("offline" if (self.settings.offline_mode or provider.offline_forced) else "live"),
                     "fail_next": provider.fail_next,
                 }
@@ -229,6 +248,11 @@ class AppServices:
         self.cache.clear()
 
     def shutdown(self) -> None:
+        if self.scheduler is not None:
+            try:
+                self.scheduler.stop()
+            except Exception:
+                pass
         self.jobs.shutdown()
 
 
@@ -256,7 +280,17 @@ def build_services(settings: Settings | None = None) -> AppServices:
         mapper = knowledge.mapper if knowledge is not None else local_mapper
     cache = Cache(resolved.cache_db, ttl_seconds=resolved.cache_ttl_seconds)
     traces = TraceStore(resolved.traces_db)
-    platform = PlatformStore(resolved.platform_db)
+    platform = PlatformStore(
+        resolved.platform_db,
+        smtp={
+            "host": resolved.smtp_host,
+            "port": resolved.smtp_port,
+            "user": resolved.smtp_user,
+            "password": resolved.smtp_password,
+            "from": resolved.smtp_from,
+            "starttls": resolved.smtp_starttls,
+        },
+    )
     trust = TrustRegistry(
         resolved.trust_db,
         signal_weights=resolved.trust_signal_weights,
@@ -269,6 +303,19 @@ def build_services(settings: Settings | None = None) -> AppServices:
     )
     llm = LLMClient(resolved, cache)
     providers = ProviderRegistry(resolved, cache, graph)
+    scheduled_runs = ScheduledRunManager(resolved.runtime_dir / 'scheduled_runs.db')
+    scheduler = BackgroundScheduler(resolved.scheduler_interval_seconds)
+    scheduled_run_state = {"services": None}
+    def _run_scheduled() -> None:
+        if scheduled_run_state["services"] is not None:
+            import asyncio
+
+            asyncio.run(scheduled_runs.execute_due(scheduled_run_state["services"]))
+
+    scheduler.register(_run_scheduled)
+    llm_judge = LLMJudgement(llm) if llm.enabled else None
+    auth = AuthManager(resolved.auth_db, secret=resolved.secret_key)
+    mcp = McpManager(resolved)
     retriever = GraphRAGRetriever(
         graph,
         top_k=resolved.ranking_top_k,
@@ -316,6 +363,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         graph=graph,
         retriever=retriever,
         llm=llm,
+        llm_judge=llm_judge,
         providers=providers,
         auditor=auditor,
         mapper=mapper,
@@ -327,8 +375,106 @@ def build_services(settings: Settings | None = None) -> AppServices:
         platform=platform,
         knowledge=knowledge,
         mcp=mcp_registry,
+        mcp_manager=mcp,
+        auth=auth,
+        scheduled_runs=scheduled_runs,
+        scheduler=scheduler,
         discovery=discovery_registry,
     )
+    scheduled_run_state["services"] = services
+
+    # Expose the executable provider catalogue through the local MCP server so
+    # the /api/mcp endpoints and JSON-RPC bridge can list and call tools.
+    local_tools: list[McpTool] = []
+    for provider in providers.all():
+
+        def handler(arguments: dict[str, Any], provider=provider) -> dict[str, Any]:
+            import asyncio
+
+            async def _call() -> dict[str, Any]:
+                response = await provider.call(arguments or {}, correlation_id="mcp")
+                return {
+                    "status": response.status,
+                    "data": response.data,
+                    "latency_ms": response.latency_ms,
+                    "cached": response.cached,
+                    "source": response.source,
+                }
+
+            return asyncio.run(_call())
+
+        local_tools.append(
+            McpTool(
+                server_id="local",
+                name=provider.tool_id,
+                description=provider.spec.description,
+                input_schema={"type": "object", "properties": {}},
+                handler=handler,
+            )
+        )
+    mcp.register_local_tools(local_tools)
+
+    agent_registry = AgentRegistry()
+    agent_registry.register(
+        AgentSpec(
+            "planner",
+            "plan",
+            "Decompose a task into sub-goals",
+            lambda payload, services=services: {"decompose": services.planner.decompose.__name__},
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "retriever",
+            "retrieve",
+            "Retrieve candidate tools",
+            lambda payload, services=services: {"tools": len(services.graph.all())},
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "verifier",
+            "verify",
+            "Verify tool claims",
+            lambda payload, services=services: {"auditor": services.auditor.status()},
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "executor",
+            "execute",
+            "Execute provider calls",
+            lambda payload, services=services: {"providers": len(services.providers.all())},
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "synthesizer",
+            "synthesize",
+            "Synthesize final answers",
+            lambda payload, services=services: {"ok": True},
+        )
+    )
+    agent_registry.register(
+        AgentSpec("repair", "repair", "Repair failed tool chains", lambda payload, services=services: {"ok": True})
+    )
+    agent_registry.register(
+        AgentSpec(
+            "trust",
+            "trust",
+            "Update trust scores",
+            lambda payload, services=services: {"trust": len(services.trust.all())},
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "drift",
+            "drift",
+            "Detect schema drift",
+            lambda payload, services=services: {"alerts": len(services.auditor.snapshot())},
+        )
+    )
+    services.agents = agent_registry
 
     services.export_graph()
     services.export_graph_jsonld()

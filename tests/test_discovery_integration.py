@@ -35,28 +35,26 @@ from app.discovery.oauth import (
     OAuthClientConfig,
     OAuthToken,
     TokenStore,
-    generate_pkce_pair,
     build_authorization_url,
+    generate_pkce_pair,
 )
-from app.discovery.pipeline import DiscoveryPipeline, PipelineResult
+from app.discovery.pipeline import DiscoveryPipeline
 from app.discovery.runtime import (
     GenericProvider,
     GenericProviderConfig,
     GenericProviderFactory,
-    validate_response_against_schema,
-    extract_schema_from_endpoints,
     is_safe_url,
+    validate_response_against_schema,
     validate_target_url,
 )
 from app.discovery.service import (
     DiscoveryService,
     ProviderDefinition,
     ProviderState,
-    verify_provider_with_auditor,
     map_provider_to_ontology,
+    verify_provider_with_auditor,
 )
 from app.discovery.staging import StagingRegistry
-
 
 # ---------------------------------------------------------------------------
 # Helpers

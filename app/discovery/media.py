@@ -6,8 +6,6 @@ following the project's convention of explicit response models.
 
 from __future__ import annotations
 
-from typing import Any
-
 from pydantic import BaseModel, Field
 
 

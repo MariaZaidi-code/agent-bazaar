@@ -6,14 +6,18 @@ from typing import Any
 from app.config import Settings
 from app.core.cache import Cache
 from app.knowledge.graph import ToolKnowledgeGraph
+from app.providers.advice import AdviceSlipProvider
 from app.providers.arxiv_provider import ArxivProvider
 from app.providers.base import BaseProvider
-from app.providers.generic import GenericHttpProvider
 from app.providers.books import GoogleBooksProvider, OpenLibraryProvider
+from app.providers.bored import BoredProvider
+from app.providers.catfacts import CatFactsProvider
 from app.providers.countries import CountriesProvider
+from app.providers.crossref import CrossrefProvider
 from app.providers.crypto import CoinGeckoProvider
 from app.providers.currency import CurrencyProvider
 from app.providers.document_provider import DocumentQAProvider, DocumentStore
+from app.providers.dogceo import DogCEOProvider
 from app.providers.extra import (
     CoinDeskProvider,
     ExchangerateProvider,
@@ -41,7 +45,6 @@ from app.providers.extra import (
     TheSportsDBProvider,
     UpcItemDbProvider,
 )
-from app.providers.geonames import GeoNamesProvider
 from app.providers.extra2 import (
     CoinCapProvider,
     DataTransformProvider,
@@ -62,33 +65,30 @@ from app.providers.extra2 import (
     YahooFinanceProvider,
     ZenQuotesProvider,
 )
+from app.providers.generic import GenericHttpProvider
 from app.providers.geocoding import GeocodingProvider
+from app.providers.geonames import GeoNamesProvider
 from app.providers.holidays import HolidaysProvider
-from app.providers.advice import AdviceSlipProvider
-from app.providers.bored import BoredProvider
-from app.providers.catfacts import CatFactsProvider
-from app.providers.crossref import CrossrefProvider
-from app.providers.dogceo import DogCEOProvider
 from app.providers.itunes import ITunesProvider
 from app.providers.jikan import JikanProvider
 from app.providers.joke import JokeProvider
+from app.providers.mirror import MirrorProvider, make_mirror_spec
 from app.providers.nasa_apod import NasaApodProvider
+from app.providers.news import HackerNewsProvider
 from app.providers.numbers import NumbersProvider
 from app.providers.pokeapi import PokeAPIProvider
-from app.providers.spacex import SpaceXProvider
-from app.providers.trivia import TriviaProvider
-from app.providers.usgs import UsgsProvider
-from app.providers.wikipedia import WikipediaProvider
-from app.providers.wttr import WttrProvider
-from app.providers.mirror import MirrorProvider, make_mirror_spec
-from app.providers.news import HackerNewsProvider
 from app.providers.recipes import TheMealDBProvider
+from app.providers.spacex import SpaceXProvider
 from app.providers.sports import EspnScoresProvider
 from app.providers.sql_provider import UniversitySQLProvider
 from app.providers.time import SunriseSunsetProvider, WorldTimeProvider
 from app.providers.translation import MyMemoryProvider
+from app.providers.trivia import TriviaProvider
 from app.providers.tv import TVMazeProvider
+from app.providers.usgs import UsgsProvider
 from app.providers.weather import MockWeatherFahrenheitProvider, WeatherProvider
+from app.providers.wikipedia import WikipediaProvider
+from app.providers.wttr import WttrProvider
 from app.schemas import ToolSpec
 
 
@@ -251,6 +251,7 @@ class ProviderRegistry:
             payload["capability"] = provider.spec.capability
             payload["claims"] = [claim.model_dump(mode="json") for claim in provider.spec.claims]
             payload["validation"] = self.validation.get(provider.tool_id, [])
+            payload["deprecation_warning"] = "deprecated" in provider.spec.tags
             entries.append(payload)
         return entries
 
@@ -267,6 +268,42 @@ class ProviderRegistry:
             return False
         provider.set_offline(value)
         return True
+
+    def mirror_for(self, provider_id: str) -> BaseProvider | None:
+        provider = self.get(provider_id)
+        if provider is None:
+            return None
+        for candidate in self.providers.values():
+            if (
+                candidate.provider_id != provider_id
+                and candidate.spec.id == provider.spec.id
+                and "backup-eligible" in candidate.spec.tags
+            ):
+                return candidate
+        return None
+
+    def select_provider(self, capability: str, available_inputs: list[str] | None = None) -> dict[str, Any]:
+        candidates = [provider for provider in self.all() if provider.spec.capability == capability]
+        if not candidates:
+            return {"selected": None, "alternatives": [], "reason": "no provider for capability"}
+        available_inputs = available_inputs or []
+        ranked = sorted(
+            candidates,
+            key=lambda provider: (
+                provider.health()["health_score"],
+                provider.spec.pricing_tier == "free",
+            ),
+            reverse=True,
+        )
+        selected = ranked[0]
+        alternatives = [provider.provider_id for provider in ranked[1:]]
+        return {
+            "selected": selected.provider_id,
+            "tool_id": selected.tool_id,
+            "health": selected.health(),
+            "deprecation_warning": "deprecated" in selected.spec.tags,
+            "alternatives": alternatives,
+        }
 
     def reset_demo(self) -> None:
         for provider in self.providers.values():

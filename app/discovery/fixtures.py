@@ -69,7 +69,7 @@ class Fixture:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "Fixture":
+    def from_dict(cls, data: dict[str, Any]) -> Fixture:
         return cls(
             tool_id=data["tool_id"],
             endpoint_path=data["endpoint_path"],

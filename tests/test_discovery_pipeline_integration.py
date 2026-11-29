@@ -15,15 +15,14 @@ from __future__ import annotations
 import json
 
 import pytest
-from fastapi.testclient import TestClient
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from app.config import Settings
-from app.services import build_services
 from app.discovery.api import register_discovery_routes
 from app.discovery.mapping import DiscoveryMapper
 from app.discovery.service import ProviderState
-
+from app.services import build_services
 
 SAMPLE_OPENAPI = {
     "openapi": "3.0.0",
@@ -157,7 +156,7 @@ async def test_mapper_can_map_fields(pipeline_services) -> None:
     pipeline_services.discovery.register(definition)
 
     mapper = DiscoveryMapper(pipeline_services.mapper)
-    from agent_bazaar.messages.schema import MapRequest, FieldSpec
+    from agent_bazaar.messages.schema import FieldSpec, MapRequest
 
     request = MapRequest(
         tool_id=definition.tool_id,

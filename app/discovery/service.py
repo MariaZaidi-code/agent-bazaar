@@ -23,20 +23,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from agent_bazaar.ingestion.listing_metadata import ListingMetadata
 from agent_bazaar.ingestion.models import NormalizedSpec
 from agent_bazaar.ingestion.openapi import parse_openapi
 from agent_bazaar.ingestion.utility import IngestionUtility
-from agent_bazaar.ingestion.listing_metadata import ListingMetadata, extract_listing_metadata
-from agent_bazaar.config import get_settings
-from agent_bazaar.vec import build_vector_service
-from agent_bazaar.mapper.agent import MapperAgent
-from agent_bazaar.kg import KgStore
-import asyncio
-import hashlib
-import logging
-import time
-from typing import Optional
-
 from app.schemas import ToolSpec
 
 LOGGER = logging.getLogger(__name__)
@@ -234,8 +224,9 @@ class DiscoveryService:
         Returns a list of entry metadata (key, title, categories, url, etc.).
         The actual spec documents are fetched separately by ``fetch_spec``.
         """
-        from agent_bazaar.ingestion.sources import APIS_GURU_LIST_URL, ApisGuruSource
         import random
+
+        from agent_bazaar.ingestion.sources import APIS_GURU_LIST_URL, ApisGuruSource
 
         source = ApisGuruSource(timeout=self.timeout)
         listing = json.loads(source.opener(APIS_GURU_LIST_URL).decode("utf-8"))
@@ -466,7 +457,6 @@ class DiscoveryService:
         from agent_bazaar.pipeline import (
             derive_capabilities,
             derive_provider_id,
-            tool_id_for_spec,
         )
 
         listing = spec.metadata.get("listing")

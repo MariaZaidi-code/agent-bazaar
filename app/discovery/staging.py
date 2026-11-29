@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from app.discovery.service import (
+    DiscoveryService,
     ProviderDefinition,
     ProviderState,
-    DiscoveryService,
 )
 
 LOGGER = logging.getLogger(__name__)

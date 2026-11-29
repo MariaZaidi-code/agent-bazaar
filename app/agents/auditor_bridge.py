@@ -36,6 +36,7 @@ from app.schemas import (
     VerifyResultMessage,
     utcnow,
 )
+from src.agent_bazaar_auditor.llm_judge import LLMJudgement
 
 # Application tool id -> Auditor catalogue id. The app uses provider-specific
 # ids while the Auditor catalogue uses the public API name.
@@ -73,6 +74,7 @@ class AuditorBridge:
         *,
         live: bool = False,
         persist: bool = True,
+        llm_judge: LLMJudgement | None = None,
     ) -> None:
         self.graph = graph
         self.trust = trust
@@ -86,7 +88,11 @@ class AuditorBridge:
             live=live,
             drift_mode="full",
         ).prepare()
-        self.auditor = CatalogAuditor(settings=auditor_settings, persist=persist)
+        self.auditor = CatalogAuditor(
+            settings=auditor_settings,
+            persist=persist,
+            judge=llm_judge,
+        )
         self.mocks = MockRegistry(
             self.auditor.harness,
             catalog=self.auditor.catalog,

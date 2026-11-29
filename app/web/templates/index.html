@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#101113" id="theme-color-meta">
+  <meta name="description" content="Agent Bazaar finds trusted tools, runs them, and shows the evidence. Ask anything in plain language.">
   <title>{{ page_title }} | Agent Bazaar</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232649c8'/%3E%3Cpath d='M9 9h5v5H9zM18 9h5v5h-5zM9 18h5v5H9zM18 18h5v5h-5z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/pwa/apple-touch-icon.png">
   <script>
     try {
       const saved = localStorage.getItem("agent-bazaar-theme");
@@ -17,7 +20,7 @@
   <link rel="stylesheet" href="/static/premium.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/platform.css?v={{ asset_version }}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/static/icon.svg">
+  <link rel="apple-touch-icon" href="/static/pwa/apple-touch-icon.png">
 </head>
 <body data-page="{{ page }}">
   <a class="skip-link" href="#console-content">Skip to content</a>
@@ -353,7 +356,7 @@
             <div class="window-body scoring-body">
               <span class="scoring-icon"><svg><use href="#i-activity"></use></svg></span>
               <div>
-                <h3>Trust is earned, not declared.</h3>
+                <h2>Trust is earned, not declared.</h2>
                 <p>Trust score comes from successful and failed checks. Auditor checks and circuit breakers are reviewed separately.</p>
                 <details>
                   <summary>How this is calculated</summary>
@@ -979,6 +982,7 @@ AB_LLM_MODEL=meta-llama/llama-3.3-70b-instruct:free</pre>
     window.__PAGE__ = "{{ page }}";
     window.__VERSION__ = "{{ version }}";
   </script>
+  <script src="/static/utils.js?v={{ asset_version }}" defer></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
   <script src="/static/platform.js?v={{ asset_version }}" defer></script>
 </body>
