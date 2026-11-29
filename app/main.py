@@ -427,6 +427,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Register discovery API routes (injected after lifespan for access to services)
     # Routes are registered in the lifespan after services are built
 
+    @application.get("/manifest.webmanifest")
+    async def web_manifest() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "manifest.webmanifest",
+            media_type="application/manifest+json",
+        )
+
+    @application.get("/sw.js")
+    async def service_worker() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "sw.js",
+            media_type="application/javascript",
+            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+        )
+
+    @application.get("/offline")
+    async def offline_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "offline.html", media_type="text/html")
+
     @application.middleware("http")
     async def platform_guard(request: Request, call_next):
         started = time.perf_counter()
@@ -637,25 +656,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/favicon.ico")
     async def favicon() -> Response:
         return Response(status_code=204)
-
-    @application.get("/manifest.webmanifest")
-    async def web_manifest() -> FileResponse:
-        return FileResponse(
-            STATIC_DIR / "manifest.webmanifest",
-            media_type="application/manifest+json",
-        )
-
-    @application.get("/sw.js")
-    async def service_worker() -> FileResponse:
-        return FileResponse(
-            STATIC_DIR / "sw.js",
-            media_type="application/javascript",
-            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
-        )
-
-    @application.get("/offline")
-    async def offline_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "offline.html", media_type="text/html")
 
     def auth_payload(request: Request, user: dict[str, Any], workspace_id: str) -> dict[str, Any]:
         state = services(request)
@@ -1823,7 +1823,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @application.post("/api/demo/drift/{tool_id}")
-    async def demo_drift(tool_id: str, request: Request) -> dict[str, Any]:
+    async def demo_drift(
+        tool_id: str, request: Request, background_tasks: BackgroundTasks
+    ) -> dict[str, Any]:
         state = services(request)
         alert = state.auditor.inject_drift(
             tool_id, reason="Injected drift: response no longer matches the mapped schema."
@@ -1835,6 +1837,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             state.breakers.trip(
                 state.breakers.link_key("client", provider.provider_id),
                 f"drift alert {alert.alert_id}",
+            )
+        user, workspace_id, _ = session_context(request)
+        hooks = state.platform.webhooks(str(user["user_id"]), workspace_id)
+        if hooks:
+            background_tasks.add_task(
+                _deliver_webhooks,
+                hooks,
+                "drift.alert",
+                {
+                    "alert_id": alert.alert_id,
+                    "tool_id": tool_id,
+                    "provider_id": getattr(provider, "provider_id", ""),
+                    "reason": "; ".join(getattr(alert, "reasons", []) or []),
+                },
             )
         return {"status": "drift_injected", "alert": alert.model_dump(mode="json")}
 
