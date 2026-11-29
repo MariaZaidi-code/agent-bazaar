@@ -347,6 +347,7 @@ class TaskResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     duration_ms: float = 0.0
     mode: str = "live"
+    reasoning_mode: str = "hybrid"
     metrics: TaskMetrics = Field(default_factory=TaskMetrics)
     document_context: list[dict[str, Any]] = Field(default_factory=list)
     error: str | None = None
@@ -397,6 +398,7 @@ class MonitoringSnapshot(BaseModel):
     drift_alerts: list[DriftAlertMessage] = Field(default_factory=list)
     providers: list[dict[str, Any]] = Field(default_factory=list)
     mode: str = "live"
+    reasoning_mode: str = "hybrid"
 
 
 class HealthResponse(BaseModel):

@@ -73,7 +73,7 @@ class OAuthToken:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> "OAuthToken":
+    def from_dict(cls, data: dict[str, Any]) -> OAuthToken:
         return cls(
             provider_id=data["provider_id"],
             access_token=data["access_token"],

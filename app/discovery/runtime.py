@@ -17,21 +17,18 @@ before it can be executed. The runtime does not perform discovery.
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
 import logging
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 import httpx
 
 from app.config import Settings
-from app.core.cache import Cache, make_key
-from app.discovery.service import ProviderDefinition, ProviderState
+from app.core.cache import Cache
 from app.discovery.fixtures import FixtureStore
-from app.discovery.oauth import OAuth2Client, OAuthClientConfig, TokenStore
+from app.discovery.oauth import OAuth2Client, TokenStore
+from app.discovery.service import ProviderDefinition, ProviderState
 
 LOGGER = logging.getLogger(__name__)
 

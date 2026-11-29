@@ -6,14 +6,18 @@ to both the web interface and programmatic clients.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import logging
+import time
 from pathlib import Path
 from typing import Any
 
-from fastapi import HTTPException, UploadFile, File
+from fastapi import File, HTTPException, UploadFile
 
+from app.discovery.mapping import DiscoveryMapper
 from app.discovery.service import ProviderState
 from app.discovery.staging import StagingRegistry
-from app.discovery.mapping import DiscoveryMapper
 
 
 def register_discovery_routes(
@@ -376,8 +380,8 @@ def register_discovery_routes(
     @app.get("/api/discovery/sources")
     async def discovery_list_sources() -> dict[str, Any]:
         """List configured discovery sources."""
-        from app.discovery._legacy import CURATED_APIS
         from app.config import BASE_DIR
+        from app.discovery._legacy import CURATED_APIS
 
         return {
             "sources": [
@@ -579,7 +583,6 @@ def register_discovery_routes(
     @app.post("/api/discovery/scheduler/start")
     async def discovery_scheduler_start(interval: int = 3600) -> dict[str, Any]:
         """Start the continuous discovery scheduler."""
-        import asyncio
 
         if not hasattr(staging, "_scheduler"):
             from app.discovery.service import ContinuousDiscoveryScheduler

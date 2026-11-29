@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     rate_limit_requests: int = 120
     rate_limit_window_seconds: float = 60.0
+    secret_key: str = "agent-bazaar-dev-secret"
+    otel_enabled: bool = False
+    sentry_dsn: str = ""
+    scheduler_interval_seconds: float = 300.0
 
     knowledge_backend: str = "auto"
     knowledge_graph_file: Path = BASE_DIR / "data" / "out" / "graph.ttl"
@@ -89,6 +93,16 @@ class Settings(BaseSettings):
     csrf_enabled: bool = True
     share_base_url: str = ""
 
+    scheduler_enabled: bool = True
+    schedule_poll_seconds: int = 60
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+
     @field_validator("data_dir", "runtime_dir", mode="after")
     @classmethod
     def resolve_path(cls, value: Path) -> Path:
@@ -121,6 +135,10 @@ class Settings(BaseSettings):
     @property
     def platform_db(self) -> Path:
         return self.runtime_dir / "platform.db"
+
+    @property
+    def auth_db(self) -> Path:
+        return self.runtime_dir / "auth.db"
 
     @property
     def sample_sql_db(self) -> Path:

@@ -23,13 +23,10 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from app.discovery.service import (
-    DiscoveryService,
     ProviderDefinition,
-    ProviderState,
     map_provider_to_ontology,
     verify_provider_with_auditor,
 )

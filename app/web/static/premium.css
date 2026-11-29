@@ -2478,12 +2478,14 @@ kbd,
   height: 15px;
 }
 
+.scoring-body h2,
 .scoring-body h3 {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
 }
 
+.scoring-body h2 .mono,
 .scoring-body h3 .mono {
   color: var(--faint);
   font-size: 10px;

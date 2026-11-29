@@ -3,9 +3,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from app.schemas import ToolSpec
 from app.providers.generic import DISCOVERED_CONFIG, GenericHttpProvider
-
+from app.schemas import ToolSpec
 
 CURATED_APIS: list[dict[str, Any]] = [
     {

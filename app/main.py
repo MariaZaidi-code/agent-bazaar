@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 import hashlib
 import hmac
 import hmac as _hmac
 import io
 import json
+import logging
 import secrets
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -23,6 +26,9 @@ from starlette.concurrency import run_in_threadpool
 from app import __version__
 from app.config import BASE_DIR, Settings
 from app.core.observability import RequestMetrics
+from app.core.versioning import build_version_manifest
+from app.discovery import CURATED_APIS, sync_discovered
+from app.discovery.api import register_discovery_routes
 from app.platform import (
     DEMO_USER_ID,
     SESSION_COOKIE,
@@ -32,8 +38,9 @@ from app.platform import (
     analytics_payload,
     pdf_document,
     task_summary,
-    validate_webhook_url,
+    tool_preview_svg,
 )
+from app.providers.generic import DISCOVERED_CONFIG, GenericHttpProvider
 from app.schemas import (
     CorrectionRequest,
     HealthResponse,
@@ -43,9 +50,6 @@ from app.schemas import (
     new_id,
 )
 from app.services import AppServices, build_services
-from app.discovery import CURATED_APIS, sync_discovered
-from app.discovery.api import register_discovery_routes
-from app.providers.generic import DISCOVERED_CONFIG, GenericHttpProvider
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 STATIC_DIR = WEB_DIR / "static"
@@ -64,6 +68,7 @@ ASSET_VERSION = str(
     )
 )
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
+request_logger = logging.getLogger("agent_bazaar.http")
 
 
 class TaskInput(BaseModel):
@@ -100,15 +105,17 @@ class DocumentTagsInput(BaseModel):
 
 class WorkflowInput(BaseModel):
     name: str = Field(default="Saved workflow", max_length=120)
-    task: str = Field(min_length=3, max_length=1500)
+    task: str = Field(default="", max_length=1500)
     document_id: str | None = Field(default=None, max_length=80)
     plan: dict[str, Any] = Field(default_factory=dict)
+    steps: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class SettingsInput(BaseModel):
     theme: str | None = None
     offline_mode: bool | None = None
     notifications: bool | None = None
+    email_notifications: bool | None = None
     high_contrast: bool | None = None
     workspace_id: str | None = None
 
@@ -120,6 +127,8 @@ class WorkspaceInput(BaseModel):
 class WebhookInput(BaseModel):
     url: str = Field(min_length=8, max_length=500)
     event: str = Field(default="task.completed", max_length=80)
+    events: list[str] = Field(default_factory=list)
+    secret: str = Field(default="", max_length=200)
 
     @field_validator("url")
     @classmethod
@@ -127,6 +136,10 @@ class WebhookInput(BaseModel):
         if not value.startswith(("http://", "https://")):
             raise ValueError("url must be http(s)")
         return value
+
+
+class JobInput(BaseModel):
+    kind: Literal["export_graph", "export_graph_jsonld", "reset_demo"]
 
 
 class ScheduleInput(BaseModel):
@@ -270,8 +283,6 @@ def _export_task(result: TaskResult, fmt: str) -> tuple[bytes, str, str]:
     return payload, "application/json", f"{stem}.json"
 
 
-import hashlib
-import hmac as _hmac
 
 
 async def _deliver_webhooks(hooks: list[dict[str, Any]], event: str, payload: dict[str, Any]) -> None:
@@ -294,12 +305,68 @@ async def _deliver_webhooks(hooks: list[dict[str, Any]], event: str, payload: di
                 continue
 
 
+async def _run_due_schedules(application: FastAPI, limit: int = 5) -> list[dict[str, Any]]:
+    state: AppServices = application.state.services
+    results: list[dict[str, Any]] = []
+    for schedule in state.platform.due_schedules()[:limit]:
+        try:
+            result = await state.client.run(str(schedule["task"]))
+        except Exception:
+            continue
+        state.platform.mark_schedule_ran(str(schedule["schedule_id"]), str(schedule["cadence"]))
+        user_id = str(schedule.get("user_id") or "")
+        workspace_id = str(schedule.get("workspace_id") or "")
+        if user_id and state.platform.settings(user_id).get("notifications", True):
+            state.platform.notify(
+                user_id,
+                workspace_id,
+                "Scheduled task finished",
+                f"{str(schedule['task'])[:90]} finished with status {result.status}.",
+                "schedule",
+            )
+        hooks = state.platform.webhooks(user_id, workspace_id) if user_id else []
+        if hooks:
+            await _deliver_webhooks(
+                hooks,
+                "schedule.completed" if result.status == "completed" else "schedule.failed",
+                {
+                    "schedule_id": schedule["schedule_id"],
+                    "task_id": result.task_id,
+                    "task": schedule["task"],
+                    "status": result.status,
+                },
+            )
+        results.append({"schedule_id": schedule["schedule_id"], "task_id": result.task_id})
+    return results
+
+
+async def _scheduler_loop(application: FastAPI) -> None:
+    interval = max(5, int(application.state.services.settings.schedule_poll_seconds))
+    try:
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                await _run_due_schedules(application)
+            except Exception:
+                continue
+    except asyncio.CancelledError:
+        return
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
+    resolved_settings = settings or Settings()
+
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        services = build_services(settings)
+        services = build_services(resolved_settings)
         application.state.services = services
         application.state.settings = services.settings
+        application.state.started_at = time.time()
+        if services.scheduler is not None:
+            services.scheduler.start()
+        scheduler_task = None
+        if services.settings.scheduler_enabled:
+            scheduler_task = asyncio.create_task(_scheduler_loop(application))
         try:
             await services.start_mcp()
         except Exception:
@@ -307,8 +374,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Register discovery API routes with access to staging registry
         register_discovery_routes(application, services.discovery)
         application.state.rate_limiter = RateLimiter(services.settings.rate_limit_per_minute)
-        yield
+        try:
+            yield
+        finally:
+            if scheduler_task is not None:
+                scheduler_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await scheduler_task
+            if services.scheduler is not None:
+                services.scheduler.stop()
+            if services.mcp is not None:
+                try:
+                    await services.mcp.stop_all()
+                except Exception:
+                    pass
+            services.shutdown()
 
+    if resolved_settings.sentry_dsn:
+        try:
+            import sentry_sdk
+
+            sentry_sdk.init(dsn=resolved_settings.sentry_dsn, traces_sample_rate=0.1)
+        except Exception:
+            pass
+    if resolved_settings.otel_enabled:
+        try:
+            from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+        except Exception:
+            pass
     application = FastAPI(
         title="Agent Bazaar",
         version=__version__,
@@ -318,6 +412,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/api/openapi.json",
         lifespan=lifespan,
     )
+
+    if resolved_settings.otel_enabled:
+        try:
+            from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+
+            FastAPIInstrumentor.instrument_app(application)
+        except Exception:
+            pass
     application.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
     application.state.metrics = RequestMetrics()
     application.state.settings = settings
@@ -328,14 +430,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.middleware("http")
     async def platform_guard(request: Request, call_next):
         started = time.perf_counter()
+        correlation_id = request.headers.get("X-Correlation-ID") or new_id("req")
+        request.state.correlation_id = correlation_id
         # CSRF validation for mutating API requests
-        _settings = getattr(request.app.state, "settings", None)
+        _settings = getattr(request.app.state, "settings", None) or resolved_settings
         csrf_enabled = getattr(_settings, "csrf_enabled", True)
         if (
             csrf_enabled
             and request.url.path.startswith("/api/")
             and request.method in {"POST", "PUT", "PATCH", "DELETE"}
-            and request.url.path not in {"/api/auth/login", "/api/auth/register"}
+            and request.url.path not in {"/api/auth/login", "/api/auth/register", "/api/auth/signup"}
         ):
             csrf_cookie = request.cookies.get("csrf_token")
             csrf_header = request.headers.get("X-CSRF-Token")
@@ -352,24 +456,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                             "detail": "You are going a little fast. Try again in a moment.",
                             "retry_after": retry_after,
                         },
-                        headers={"Retry-After": str(retry_after)},
+                        headers={"Retry-After": str(retry_after), "X-Correlation-ID": correlation_id},
                     )
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception:
+            duration_ms = (time.perf_counter() - started) * 1000.0
+            metrics = getattr(request.app.state, "metrics", None)
+            if metrics is not None:
+                metrics.record(request.method, request.url.path, 500, duration_ms)
+            request_logger.exception(
+                json.dumps(
+                    {"correlation_id": correlation_id, "method": request.method, "path": request.url.path}
+                )
+            )
+            raise
+        duration_ms = (time.perf_counter() - started) * 1000.0
         # issue CSRF cookie if missing
         if "csrf_token" not in request.cookies:
             token = secrets.token_urlsafe(32)
             response.set_cookie("csrf_token", token, samesite="lax", path="/", secure=request.url.scheme == "https")
         metrics = getattr(request.app.state, "metrics", None)
         if metrics is not None:
-            metrics.record(
-                request.method,
-                request.url.path,
-                response.status_code,
-                (time.perf_counter() - started) * 1000,
-            )
+            metrics.record(request.method, request.url.path, response.status_code, duration_ms)
+        response.headers.setdefault("X-Correlation-ID", correlation_id)
+        response.headers.setdefault("X-Response-Time-Ms", f"{duration_ms:.3f}")
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
         response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
         if getattr(_settings, "session_cookie_secure", True):
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         response.headers.setdefault(
@@ -379,6 +494,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "font-src 'self' data:; connect-src 'self'; worker-src 'self'; "
             "manifest-src 'self'; frame-ancestors 'none'; "
             "base-uri 'self'; form-action 'self'",
+        )
+        request_logger.info(
+            json.dumps(
+                {
+                    "correlation_id": correlation_id,
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_ms": round(duration_ms, 3),
+                }
+            )
         )
         return response
 
@@ -524,15 +650,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return FileResponse(
             STATIC_DIR / "sw.js",
             media_type="application/javascript",
-            headers={"Service-Worker-Allowed": "/"},
+            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
         )
+
+    @application.get("/offline")
+    async def offline_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "offline.html", media_type="text/html")
 
     def auth_payload(request: Request, user: dict[str, Any], workspace_id: str) -> dict[str, Any]:
         state = services(request)
         return {
             "authenticated": request.cookies.get(SESSION_COOKIE) is not None
             and state.platform.session_user(request.cookies.get(SESSION_COOKIE)) is not None,
-            "user": user,
+            "user": {**user, "id": user.get("user_id", user.get("id"))},
             "workspace": state.platform.workspace(workspace_id),
             "workspaces": state.platform.workspaces(str(user["user_id"])),
             "settings": state.platform.settings(str(user["user_id"])),
@@ -543,6 +673,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user, workspace_id, authenticated = session_context(request)
         payload = auth_payload(request, user, workspace_id)
         payload["authenticated"] = authenticated
+        if not authenticated:
+            payload["user"] = None
         return payload
 
     @application.post("/api/auth/register")
@@ -720,13 +852,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.post("/api/workflows")
     async def save_workflow(payload: WorkflowInput, request: Request) -> dict[str, Any]:
         user, workspace_id, _ = session_context(request)
+        plan = payload.plan or ({"steps": payload.steps} if payload.steps else {})
         return services(request).platform.save_workflow(
             str(user["user_id"]),
             workspace_id,
             payload.name,
-            payload.task,
+            payload.task or payload.name,
             payload.document_id,
-            payload.plan,
+            plan,
         )
 
     @application.delete("/api/workflows/{workflow_id}")
@@ -763,7 +896,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def analytics(request: Request) -> dict[str, Any]:
         state = services(request)
         rows = state.traces.result_rows(limit=2000)
-        return analytics_payload(rows, state.trust.all())
+        tool_providers = {tool.id: tool.provider_id for tool in state.graph.all()}
+        return analytics_payload(rows, state.trust.all(), tool_providers)
 
     @application.get("/api/admin/flags")
     async def admin_flags(request: Request) -> dict[str, Any]:
@@ -788,7 +922,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user, workspace_id, _ = session_context(request)
         state = services(request)
         require_admin(user, workspace_id, state)
-        return {"overrides": state.platform.overrides()}
+        rows = state.platform.overrides()
+        overrides: list[dict[str, Any]] = [dict(row) for row in rows] if isinstance(rows, list) else []
+        known = {str(item.get("tool_id")) for item in overrides}
+        override_path = BASE_DIR / "data" / "overrides" / "pricing.yaml"
+        if override_path.exists():
+            import yaml
+
+            try:
+                data = yaml.safe_load(override_path.read_text(encoding="utf-8")) or {}
+                file_overrides = data.get("tools", {}) if isinstance(data, dict) else {}
+            except Exception:
+                file_overrides = {}
+            if isinstance(file_overrides, dict):
+                for tool_id, item in file_overrides.items():
+                    if tool_id in known or not isinstance(item, dict):
+                        continue
+                    overrides.append({"tool_id": str(tool_id), **item})
+        return {"overrides": overrides}
 
     @application.put("/api/admin/overrides")
     async def update_override(payload: OverrideInput, request: Request) -> dict[str, Any]:
@@ -853,21 +1004,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.post("/api/schedules/run-due")
     async def run_due_schedules(request: Request) -> dict[str, Any]:
         user, workspace_id, _ = session_context(request)
-        state = services(request)
-        require_admin(user, workspace_id, state)
-        results = []
-        for schedule in state.platform.due_schedules()[:5]:
-            result = await state.client.run(str(schedule["task"]))
-            state.platform.mark_schedule_ran(str(schedule["schedule_id"]), str(schedule["cadence"]))
-            state.platform.notify(
-                str(user["user_id"]),
-                workspace_id,
-                "Scheduled task finished",
-                f"{schedule['task'][:90]} finished with status {result.status}.",
-                "schedule",
-            )
-            results.append({"schedule_id": schedule["schedule_id"], "task_id": result.task_id})
-        return {"ran": results}
+        require_admin(user, workspace_id, services(request))
+        return {"ran": await _run_due_schedules(request.app)}
 
     @application.get("/api/cache")
     async def cache_status(request: Request) -> dict[str, Any]:
@@ -952,7 +1090,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             },
         )
 
+    @application.get("/api/health/ready")
+    async def health_ready(request: Request) -> dict[str, Any]:
+        state = services(request)
+        graph_ready = len(state.graph.all()) > 0
+        ontology_ready = len(state.ontology.concepts) > 0
+        ready_flag = graph_ready and ontology_ready
+        return {
+            "status": "ready" if ready_flag else "not_ready",
+            "ready": ready_flag,
+            "checks": {
+                "graph": graph_ready,
+                "ontology": ontology_ready,
+                "knowledge_layer": state.knowledge is not None,
+            },
+            "tools": len(state.graph.all()),
+            "concepts": len(state.ontology.concepts),
+        }
+
     @application.get("/metrics")
+    @application.get("/api/metrics")
     async def metrics(request: Request) -> Response:
         state = services(request)
         snapshot = request.app.state.metrics.snapshot()
@@ -963,6 +1120,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "# HELP agent_bazaar_request_errors_total Total HTTP 5xx responses.",
             "# TYPE agent_bazaar_request_errors_total counter",
             f"agent_bazaar_request_errors_total {snapshot['errors']}",
+            "# HELP agent_bazaar_http_requests_total Number of HTTP requests served.",
+            "# TYPE agent_bazaar_http_requests_total counter",
+            f"agent_bazaar_http_requests_total {snapshot['requests']}",
+            "# HELP agent_bazaar_http_errors_total Number of HTTP 5xx responses.",
+            "# TYPE agent_bazaar_http_errors_total counter",
+            f"agent_bazaar_http_errors_total {snapshot['errors']}",
             "# HELP agent_bazaar_tools_total Tools loaded in the catalogue.",
             "# TYPE agent_bazaar_tools_total gauge",
             f"agent_bazaar_tools_total {len(state.providers.all())}",
@@ -1006,6 +1169,384 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "ontology_file": str(state.settings.knowledge_ontology_file),
         }
 
+    @application.get("/api/admin/stats")
+    async def admin_stats(request: Request) -> dict[str, Any]:
+        state = services(request)
+        started_at = float(getattr(request.app.state, "started_at", time.time()))
+        return {
+            "version": __version__,
+            "uptime_seconds": round(time.time() - started_at, 3),
+            "mode": "offline" if state.settings.offline_mode else "live",
+            "requests": request.app.state.metrics.snapshot(),
+            "jobs": state.jobs.list(limit=20),
+            "webhooks": state.webhooks.list(),
+            "knowledge_available": state.knowledge is not None,
+            "rate_limit": {
+                "enabled": state.settings.rate_limit_enabled,
+                "requests": state.settings.rate_limit_requests,
+                "window_seconds": state.settings.rate_limit_window_seconds,
+            },
+        }
+
+    @application.get("/api/admin/versions")
+    async def admin_versions(request: Request) -> dict[str, Any]:
+        state = services(request)
+        return build_version_manifest(
+            state.settings,
+            ontology_concepts=len(state.ontology.concepts),
+            graph_tools=len(state.graph.all()),
+        )
+
+    @application.post("/api/admin/cache/clear")
+    async def admin_clear_cache(request: Request) -> dict[str, Any]:
+        services(request).cache.clear()
+        return {"status": "cleared"}
+
+    @application.get("/api/admin/webhooks")
+    async def admin_list_webhooks(request: Request) -> dict[str, Any]:
+        return {"webhooks": services(request).webhooks.list()}
+
+    @application.post("/api/admin/webhooks")
+    async def admin_create_webhook(payload: WebhookInput, request: Request) -> dict[str, Any]:
+        events = payload.events or [payload.event]
+        try:
+            webhook = services(request).webhooks.register(
+                payload.url,
+                events=events,
+                secret=payload.secret,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"webhook": webhook}
+
+    @application.delete("/api/admin/webhooks/{webhook_id}")
+    async def admin_delete_webhook(webhook_id: str, request: Request) -> dict[str, Any]:
+        if not services(request).webhooks.delete(webhook_id):
+            raise HTTPException(status_code=404, detail="Webhook not found")
+        return {"deleted": True, "webhook_id": webhook_id}
+
+    @application.get("/api/admin/jobs")
+    async def admin_list_jobs(request: Request, limit: int = Query(default=20, ge=1, le=100)) -> dict[str, Any]:
+        return {"jobs": services(request).jobs.list(limit=limit)}
+
+    @application.get("/api/admin/jobs/{job_id}")
+    async def admin_get_job(job_id: str, request: Request) -> dict[str, Any]:
+        job = services(request).jobs.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Job not found")
+        return {"job": job}
+
+    @application.post("/api/admin/jobs")
+    async def admin_submit_job(payload: JobInput, request: Request) -> dict[str, Any]:
+        state = services(request)
+        functions = {
+            "export_graph": state.export_graph,
+            "export_graph_jsonld": state.export_graph_jsonld,
+            "reset_demo": state.reset_demo,
+        }
+        job = state.jobs.submit(payload.kind, functions[payload.kind])
+        return {"job": job}
+
+    @application.get("/api/admin/graph.jsonld")
+    async def admin_export_graph_jsonld(request: Request) -> dict[str, Any]:
+        state = services(request)
+        exported = state.export_graph_jsonld()
+        if not exported:
+            raise HTTPException(status_code=503, detail="JSON-LD export unavailable")
+        return {"exported": True, "path": str(state.settings.runtime_dir / "knowledge_graph.jsonld")}
+
+    @application.get("/api/providers")
+    async def providers(request: Request) -> dict[str, Any]:
+        state = services(request)
+        return {"providers": state.providers.status()}
+
+    @application.get("/api/providers/health")
+    async def provider_health(request: Request) -> dict[str, Any]:
+        state = services(request)
+        trust_rows = {item["provider_id"]: item for item in state.trust.all()}
+        health = []
+        for provider in state.providers.status():
+            trust = trust_rows.get(provider["provider_id"], {})
+            score = float(trust.get("score", 0.5))
+            health.append(
+                {
+                    **provider,
+                    "trust_score": score,
+                    "health_score": round(score * 100, 2),
+                    "demoted": bool(trust.get("demoted", False)),
+                    "calls": int(trust.get("calls", 0)),
+                    "probes": int(trust.get("probes", 0)),
+                }
+            )
+        return {"providers": health}
+
+    @application.get("/api/admin/analytics")
+    async def admin_analytics(request: Request, limit: int = Query(default=10, ge=1, le=100)) -> dict[str, Any]:
+        state = services(request)
+        recent = state.traces.list_results(limit=limit)
+        return {
+            "provider_count": len(state.providers.all()),
+            "tool_count": len(state.graph.all()),
+            "concept_count": len(state.ontology.concepts) if hasattr(state.ontology, "concepts") else 0,
+            "webhook_count": len(state.webhooks.list()),
+            "job_count": len(state.jobs.list(limit=100)),
+            "recent_tasks": recent,
+            "trust": state.trust.all(),
+            "mode": "offline" if state.settings.offline_mode else "live",
+        }
+
+    @application.get("/api/mcp/servers")
+    async def mcp_servers(request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return {"servers": state.mcp_manager.servers()}
+
+    @application.post("/api/mcp/discover/{server_id}")
+    async def mcp_discover(server_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return {"server_id": server_id, "tools": state.mcp_manager.discover(server_id)}
+
+    @application.get("/api/mcp/tools")
+    async def mcp_tools(request: Request, server_id: str | None = None) -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return {"tools": state.mcp_manager.tools(server_id)}
+
+    @application.post("/api/mcp/call")
+    async def mcp_call(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return await state.mcp_manager.call(
+            str(payload.get("server_id", "local")),
+            str(payload.get("tool", "")),
+            payload.get("arguments") or {},
+        )
+
+    @application.get("/api/mcp/resources")
+    async def mcp_resources(request: Request, server_id: str = "local") -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return {"server_id": server_id, "resources": state.mcp_manager.resources(server_id)}
+
+    @application.get("/api/mcp/resources/{name}")
+    async def mcp_read_resource(name: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return state.mcp_manager.read_resource(name, state)
+
+    @application.get("/api/mcp/prompts")
+    async def mcp_prompts(request: Request, server_id: str = "local") -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return {"server_id": server_id, "prompts": state.mcp_manager.prompts(server_id)}
+
+    @application.get("/api/mcp/audit")
+    async def mcp_audit(request: Request, limit: int = 100) -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        return {"events": state.mcp_manager.audit_log(limit)}
+
+    @application.post("/mcp")
+    async def mcp_jsonrpc(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.mcp_manager is not None
+        method = payload.get("method")
+        params = payload.get("params") or {}
+        rpc_id = payload.get("id")
+        try:
+            if method == "tools/list":
+                result = {"tools": state.mcp_manager.tools(params.get("server_id"))}
+            elif method == "tools/call":
+                result = await state.mcp_manager.call(
+                    str(params.get("server_id", "local")),
+                    str(params.get("name", "")),
+                    params.get("arguments") or {},
+                )
+            elif method == "resources/list":
+                result = {"resources": state.mcp_manager.resources(str(params.get("server_id", "local")))}
+            elif method == "resources/read":
+                result = state.mcp_manager.read_resource(str(params.get("name", "")), state)
+            elif method == "prompts/list":
+                result = {"prompts": state.mcp_manager.prompts(str(params.get("server_id", "local")))}
+            elif method == "prompts/get":
+                result = {"name": params.get("name"), "description": "Agent Bazaar prompt template"}
+            else:
+                raise ValueError(f"Unknown MCP method: {method}")
+            return {"jsonrpc": "2.0", "id": rpc_id, "result": result}
+        except Exception as exc:
+            return {"jsonrpc": "2.0", "id": rpc_id, "error": {"code": -32000, "message": str(exc)}}
+
+    @application.post("/api/auth/signup")
+    async def auth_signup(payload: dict[str, Any], request: Request, response: Response) -> dict[str, Any]:
+        state = services(request)
+        email = str(payload.get("email", "")).strip()
+        password = str(payload.get("password", ""))
+        display_name = str(payload.get("display_name", "") or email.split("@")[0])
+        try:
+            state.platform.create_user(email, password, display_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        login_token = state.platform.login(email, password)
+        if login_token is None:
+            raise HTTPException(status_code=400, detail="Account created, but sign-in failed")
+        token, user = login_token
+        attach_session(response, state, token, request)
+        workspace_id = state.platform.preferred_workspace(str(user["user_id"]))
+        state.platform.audit(str(user["user_id"]), workspace_id, "account.signup")
+        return {"user": {**user, "id": user["user_id"]}}
+
+    @application.get("/api/auth/settings")
+    async def auth_settings_get(request: Request) -> dict[str, Any]:
+        user, _, _ = session_context(request)
+        return {"settings": services(request).platform.settings(str(user["user_id"]))}
+
+    @application.put("/api/auth/settings")
+    async def auth_settings_put(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        user, workspace_id, _ = session_context(request)
+        state = services(request)
+        settings = state.platform.update_settings(str(user["user_id"]), payload)
+        state.platform.audit(str(user["user_id"]), workspace_id, "settings.updated")
+        return {"settings": settings}
+
+    @application.post("/api/tasks/{task_id}/save")
+    async def save_task_alias(task_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        user, workspace_id, _ = session_context(request)
+        state = services(request)
+        result = state.traces.get_result(task_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        title = str(payload.get("title") or payload.get("note") or result.task[:120])
+        return {"saved_task": state.platform.save_task(str(user["user_id"]), workspace_id, task_id, title)}
+
+    @application.get("/api/tasks/saved")
+    async def saved_tasks(request: Request, q: str = "") -> dict[str, Any]:
+        user, workspace_id, _ = session_context(request)
+        rows = services(request).platform.saved_tasks(str(user["user_id"]), workspace_id)
+        if q:
+            needle = q.lower()
+            rows = [row for row in rows if needle in json.dumps(row).lower()]
+        return {"saved_tasks": rows}
+
+    @application.post("/api/auth/api-keys")
+    async def api_keys_create(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        user, workspace_id, _ = session_context(request)
+        state = services(request)
+        provider = str(payload.get("name") or payload.get("provider") or "").strip()
+        value = str(payload.get("value") or payload.get("key") or "").strip()
+        try:
+            state.platform.set_api_key(str(user["user_id"]), provider, value)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        state.platform.audit(str(user["user_id"]), workspace_id, "api_key.saved", provider)
+        return {"api_key": {"provider": provider}}
+
+    @application.get("/api/auth/api-keys")
+    async def api_keys_list(request: Request) -> dict[str, Any]:
+        user, _, _ = session_context(request)
+        return {"api_keys": services(request).platform.api_keys(str(user["user_id"]))}
+
+    @application.get("/api/audit-log")
+    async def audit_log_alias(request: Request, limit: int = 100) -> dict[str, Any]:
+        user, workspace_id, _ = session_context(request)
+        return {"events": services(request).platform.audit_log(str(user["user_id"]), workspace_id, limit)}
+
+    @application.post("/api/admin/overrides/{tool_id}/review")
+    async def admin_review_override(tool_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        path = BASE_DIR / "data" / "overrides" / "pricing.yaml"
+        if not path.exists():
+            raise HTTPException(status_code=404, detail="override file not found")
+        import yaml
+
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        tools = data.setdefault("tools", {})
+        if tool_id not in tools or not isinstance(tools[tool_id], dict):
+            raise HTTPException(status_code=404, detail="override not found")
+        tools[tool_id]["reviewer"] = str(payload.get("reviewer", "")).strip()
+        tools[tool_id]["checked_at"] = str(payload.get("checked_at", datetime.now(UTC).date().isoformat()))
+        tools[tool_id]["note"] = str(payload.get("note", tools[tool_id].get("note", "")))
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        user, workspace_id, _ = session_context(request)
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "review_override", f"{tool_id}:{tools[tool_id]['reviewer']}"
+        )
+        return {"tool_id": tool_id, "override": tools[tool_id]}
+
+    @application.get("/api/providers/select")
+    async def provider_select(capability: str, request: Request) -> dict[str, Any]:
+        return services(request).providers.select_provider(capability)
+
+    @application.get("/api/agents")
+    async def agents(request: Request) -> dict[str, Any]:
+        state = services(request)
+        return {"agents": state.agents.agents()}
+
+    @application.post("/api/agents/{name}/run")
+    async def run_agent(name: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        return services(request).agents.run(name, payload)
+
+    @application.get("/api/scheduled-runs")
+    async def scheduled_runs_list(request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.scheduled_runs is not None
+        return {"scheduled_runs": state.scheduled_runs.list()}
+
+    @application.post("/api/scheduled-runs")
+    async def scheduled_runs_create(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.scheduled_runs is not None
+        scheduled_run = state.scheduled_runs.create(
+            str(payload.get("task", "")),
+            int(payload.get("interval_seconds", 3600)),
+            bool(payload.get("enabled", True)),
+        )
+        return {"scheduled_run": scheduled_run}
+
+    @application.delete("/api/scheduled-runs/{run_id}")
+    async def scheduled_runs_delete(run_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.scheduled_runs is not None
+        if not state.scheduled_runs.delete(run_id):
+            raise HTTPException(status_code=404, detail="scheduled run not found")
+        return {"deleted": True, "id": run_id}
+
+    @application.post("/api/scheduled-runs/{run_id}/run")
+    async def scheduled_runs_run(run_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        assert state.scheduled_runs is not None
+        return await state.scheduled_runs.run_now(run_id, state)
+
+    @application.get("/api/admin/export")
+    async def admin_export(request: Request) -> dict[str, Any]:
+        state = services(request)
+        return {
+            "exported_at": datetime.now(UTC).isoformat(),
+            "tasks": state.traces.list_results(limit=1000),
+            "providers": state.providers.status(),
+            "tools": [tool.model_dump(mode="json") for tool in state.graph.all()],
+            "trust": state.trust.all(),
+            "scheduled_runs": state.scheduled_runs.list() if state.scheduled_runs else [],
+            "webhooks": state.webhooks.list(),
+            "mode": "offline" if state.settings.offline_mode else "live",
+        }
+
+    @application.post("/api/admin/import")
+    async def admin_import(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        imported = 0
+        for run in payload.get("scheduled_runs", []) if isinstance(payload.get("scheduled_runs"), list) else []:
+            if not isinstance(run, dict) or not run.get("task"):
+                continue
+            if state.scheduled_runs is not None:
+                state.scheduled_runs.create(
+                    str(run["task"]),
+                    int(run.get("interval_seconds", 3600)),
+                    bool(run.get("enabled", True)),
+                )
+                imported += 1
+        return {"imported_scheduled_runs": imported}
+
     @application.get("/api/tools")
     async def tools(request: Request) -> dict[str, Any]:
         state = services(request)
@@ -1020,6 +1561,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             data["auditor_tool_id"] = state.auditor.catalog_tool_id(tool.id) or ""
             payload.append(data)
         return {"tools": payload, "count": len(payload)}
+
+    @application.get("/api/tools/{tool_id}/preview.svg")
+    async def tool_preview(tool_id: str, request: Request) -> Response:
+        state = services(request)
+        tool = state.graph.get(tool_id)
+        if tool is None:
+            raise HTTPException(status_code=404, detail="Tool not found")
+        trust = state.trust.get(tool.provider_id)
+        return Response(
+            tool_preview_svg(
+                tool.name,
+                tool.capability,
+                tool.provider_id,
+                float(trust.get("score", 0.5)),
+                "paused" if trust.get("demoted") else "healthy",
+            ),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     @application.get("/api/discovery/candidates")
     async def discovery_candidates(request: Request) -> dict[str, Any]:

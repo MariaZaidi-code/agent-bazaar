@@ -1,13 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import os
 import subprocess
-import time
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 
@@ -123,7 +120,7 @@ class MCPClient:
             loop = asyncio.get_event_loop()
             try:
                 data = await asyncio.wait_for(loop.run_in_executor(None, self._read_one), timeout=self.read_timeout)
-            except asyncio.TimeoutError as exc:
+            except TimeoutError as exc:
                 raise RuntimeError("MCP read timeout") from exc
             if data.get("id") != req_id:
                 raise RuntimeError("MCP id correlation mismatch")

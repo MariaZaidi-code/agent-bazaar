@@ -89,6 +89,8 @@ function platformApplySavedSettings(settings) {
   if (contrast) contrast.checked = Boolean(settings.high_contrast) || document.documentElement.dataset.contrast === "on";
   const notifications = document.getElementById("settings-notifications");
   if (notifications) notifications.checked = settings.notifications !== false;
+  const emailNotifications = document.getElementById("settings-email-notifications");
+  if (emailNotifications) emailNotifications.checked = settings.email_notifications === true;
 }
 
 function platformSetContrast(enabled, persist = true) {
@@ -694,6 +696,7 @@ function platformBindSettings() {
     const theme = document.getElementById("settings-theme")?.value || "dark";
     const highContrast = Boolean(document.getElementById("settings-contrast")?.checked);
     const notifications = Boolean(document.getElementById("settings-notifications")?.checked);
+    const emailNotifications = Boolean(document.getElementById("settings-email-notifications")?.checked);
     try {
       const resolved = platformResolveTheme(theme);
       applyTheme(resolved);
@@ -705,7 +708,7 @@ function platformBindSettings() {
       await api("/api/platform/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme, high_contrast: highContrast, notifications }),
+        body: JSON.stringify({ theme, high_contrast: highContrast, notifications, email_notifications: emailNotifications }),
       });
       toast("Display settings saved.", "ok");
     } catch (error) {

@@ -9,8 +9,9 @@ These tests verify the discovery pipeline components:
 from __future__ import annotations
 
 import json
-import pytest
 from pathlib import Path
+
+import pytest
 
 from app.discovery.service import (
     DiscoveryService,
@@ -560,10 +561,10 @@ class TestGenericProvider:
 
     def test_provider_state_gate(self):
         """Test that only verified providers can be executed."""
-        from app.discovery.runtime import GenericProvider, GenericProviderFactory
-        from app.core.cache import Cache
+
         from app.config import Settings
-        import asyncio
+        from app.core.cache import Cache
+        from app.discovery.runtime import GenericProviderFactory
 
         settings = Settings()
         cache = Cache(settings.cache_db, ttl_seconds=60)

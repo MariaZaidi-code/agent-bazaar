@@ -12,17 +12,17 @@ This module provides:
 
 from __future__ import annotations
 
+from app.discovery._legacy import CURATED_APIS, sync_discovered
+from app.discovery.fixtures import Fixture, FixtureStore
+from app.discovery.oauth import OAuth2Client, OAuthClientConfig, OAuthToken, TokenStore
+from app.discovery.pipeline import DiscoveryPipeline, PipelineResult
+from app.discovery.runtime import GenericProvider, GenericProviderConfig, GenericProviderFactory
 from app.discovery.service import (
     DiscoveryService,
     ProviderDefinition,
     ProviderState,
 )
 from app.discovery.staging import StagingRegistry
-from app.discovery.runtime import GenericProvider, GenericProviderFactory, GenericProviderConfig
-from app.discovery.fixtures import FixtureStore, Fixture
-from app.discovery.oauth import OAuth2Client, OAuthClientConfig, TokenStore, OAuthToken
-from app.discovery.pipeline import DiscoveryPipeline, PipelineResult
-from app.discovery._legacy import CURATED_APIS, sync_discovered
 
 __all__ = [
     "DiscoveryService",

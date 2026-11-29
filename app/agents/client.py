@@ -148,12 +148,13 @@ class ClientAgent:
     ) -> TaskResult:
         task_id = new_id("task")
         started = time.perf_counter()
+        reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
         self._trace(
             task_id,
             "task_started",
             "client",
             "Task received by the Client agent.",
-            {"task": task, "mode": self._mode(), "document_id": document_id},
+            {"task": task, "mode": self._mode(), "document_id": document_id, "reasoning_mode": reasoning_mode},
         )
         try:
             result = await self._run(
@@ -181,6 +182,7 @@ class ClientAgent:
                 answer=f"I could not complete the task: {exc}",
                 duration_ms=round((time.perf_counter() - started) * 1000, 2),
                 mode=self._mode(),
+                reasoning_mode=reasoning_mode,
                 document_context=document_context,
             )
         result.trace = self.traces.events(task_id)
@@ -197,6 +199,7 @@ class ClientAgent:
         reasoning_mode: str | None = None,
         approved: bool = False,
     ) -> TaskResult:
+        reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
         metrics = TaskMetrics()
         document_chunks: list[dict[str, Any]] = []
         if document_id:
@@ -294,6 +297,7 @@ class ClientAgent:
                 warnings=warnings,
                 answer="I could not build a valid chain. " + " ".join(composition_errors),
                 mode=self._mode(),
+                reasoning_mode=reasoning_mode,
                 metrics=metrics,
                 error="; ".join(composition_errors),
                 document_context=document_chunks,
@@ -342,6 +346,7 @@ class ClientAgent:
             plan=plan,
             warnings=self._dedupe(warnings),
             mode=self._mode(plan),
+            reasoning_mode=reasoning_mode,
             metrics=metrics,
             error="; ".join(step_failures) if step_failures else None,
             document_context=document_chunks,

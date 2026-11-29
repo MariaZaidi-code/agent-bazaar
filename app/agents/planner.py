@@ -4,10 +4,10 @@ import calendar
 import json
 import re
 from datetime import date, timedelta
-
-from app.core.llm import LLMClient
 from typing import Any
 
+from app.config import Settings
+from app.core.llm import LLMClient
 from app.knowledge.ontology import Ontology
 from app.schemas import SubGoal
 
