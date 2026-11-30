@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from rdflib import Graph, Literal, Node, URIRef
-from rdflib.namespace import RDF, RDFS, XSD
+from rdflib.namespace import OWL, RDF, RDFS, SKOS, XSD
 
 from agent_bazaar.config import Settings, get_settings
 from agent_bazaar.kg.quality import build_profile, offering_iri, offering_triples
@@ -36,6 +36,7 @@ from agent_bazaar.models import (
     ToolRecord,
     ToolSummary,
 )
+from agent_bazaar.ontology.domain import DomainConcept, concepts_to_graph
 from agent_bazaar.ontology.ns import AB, STANDARD_PREFIXES, tool_iri, unit_iri
 from agent_bazaar.ontology.upper import upper_with_units
 from agent_bazaar.ontology.validator import load_shapes, validate_graph
@@ -353,6 +354,314 @@ class KgStore:
         self._commit(candidate)
         return True
 
+    # ------------------------------------------------------------------
+    # Governed concept-level promotion (Stage B)
+    # ------------------------------------------------------------------
+
+    _VALID_DATA_TYPES = frozenset({"float", "integer", "string", "boolean", "date", "datetime", "object", "array"})
+
+    def _concept_node(self, name: str) -> URIRef:
+        return AB[concept_local_name(name)]
+
+    def _all_concept_keys(self, graph: Graph) -> set[str]:
+        keys: set[str] = set()
+        for subject in graph.subjects(RDF.type, AB.Concept):
+            local = str(subject).rsplit("#", 1)[-1]
+            keys.add(local.lower())
+            label = graph.value(subject, RDFS.label)
+            if label is not None:
+                keys.add(str(label).lower())
+            for alias in graph.objects(subject, SKOS.altLabel):
+                keys.add(str(alias).lower())
+        return keys
+
+    def concept_exists(self, name: str) -> bool:
+        local = concept_local_name(name)
+        return (
+            self._concept_node(name),
+            RDF.type,
+            AB.Concept,
+        ) in self.graph or local.lower() in self._all_concept_keys(self.graph)
+
+    def _record(
+        self,
+        graph: Graph,
+        subject: Node,
+        *,
+        provenance: dict | None,
+        version: str | None,
+        reviewer: str | None,
+        status: str = "approved",
+    ) -> None:
+        self._replace(graph, subject, AB.recordedAt, Literal(datetime.now(UTC)))
+        self._replace(graph, subject, AB.recordedBy, Literal(reviewer or "system"))
+        self._replace(graph, subject, AB.status, Literal(status))
+        if version:
+            self._replace(graph, subject, AB.provenance, Literal(json.dumps({"version": version}, sort_keys=True)))
+        if provenance:
+            existing = graph.value(subject, AB.provenance)
+            merged = {}
+            if existing is not None:
+                try:
+                    merged = json.loads(str(existing))
+                except (ValueError, TypeError):
+                    merged = {"note": str(existing)}
+            merged.update(provenance)
+            if version:
+                merged["version"] = version
+            merged["reviewer"] = reviewer or merged.get("reviewer")
+            self._replace(graph, subject, AB.provenance, Literal(json.dumps(merged, sort_keys=True, default=str)))
+        self._replace(graph, subject, AB.lastSeen, Literal(datetime.now(UTC)))
+
+    def add_concept(
+        self,
+        *,
+        local_name: str,
+        label: str,
+        data_type: str = "string",
+        parents: list[str] | None = None,
+        unit_family: str | None = None,
+        default_unit: str | None = None,
+        aliases: list[str] | None = None,
+        definition: str = "",
+        unit_bearing: bool | None = None,
+        provenance: dict | None = None,
+        version: str | None = None,
+        reviewer: str | None = None,
+    ) -> bool:
+        """Add a governed concept (idempotent, SHACL-validated, rollback). NOT called by NVIDIA directly.
+
+        No invented fields. `data_type` must be a SHACL-valid type; `parents`
+        default to `Concept`. Duplicate concepts are not created; unknown
+        `unit_family`/`default_unit` fail SHACL (not weakened). `provenance`
+        preserves NVIDIA source + SHA-256 + evidence.
+        """
+        cleaned_local = concept_local_name(local_name)
+        cleaned_label = (label or local_name).strip()
+        if not cleaned_local or not cleaned_label:
+            raise GraphValidationError(ValidationResult(conforms=False, violations=[], report_text="empty concept"))
+        if data_type not in self._VALID_DATA_TYPES:
+            raise GraphValidationError(
+                ValidationResult(conforms=False, violations=[], report_text=f"invalid data_type {data_type!r}")
+            )
+        candidate = self._candidate()
+        node = self._concept_node(cleaned_local)
+        keys = self._all_concept_keys(candidate)
+        incoming = {cleaned_local.lower(), cleaned_label.lower(), *(a.lower() for a in (aliases or []) if a.strip())}
+        # idempotent replay / duplicate detection
+        if (node, RDF.type, AB.Concept) in candidate:
+            return False
+        if incoming & keys:
+            raise GraphValidationError(
+                ValidationResult(conforms=False, violations=[], report_text=f"duplicate concept {cleaned_label!r}")
+            )
+        # don't invent an unknown parent; require a known canonical parent
+        parent_list = list(parents or ["Concept"])
+        known_keys = self._all_concept_keys(candidate) | {"concept"}
+        for parent in parent_list:
+            pl = concept_local_name(str(parent))
+            if pl.lower() not in known_keys and str(parent).lower() not in known_keys:
+                raise GraphValidationError(
+                    ValidationResult(
+                        conforms=False, violations=[], report_text=f"unknown parent {parent!r}; not invented"
+                    )
+                )
+        concept = DomainConcept(
+            local_name=cleaned_local,
+            label=cleaned_label,
+            data_type=data_type,
+            parents=parent_list,
+            unit_family=unit_family,
+            default_unit=default_unit,
+            aliases=[a.strip() for a in (aliases or []) if a.strip()],
+            definition=definition or "",
+            unit_bearing=unit_bearing if unit_bearing is not None else unit_family is not None,
+        )
+        for triple in concepts_to_graph([concept]):
+            candidate.add(triple)
+        self._record(candidate, node, provenance=provenance, version=version, reviewer=reviewer)
+        self._commit(candidate)
+        return True
+
+    def add_synonym(
+        self,
+        *,
+        concept: str,
+        synonym: str,
+        provenance: dict | None = None,
+        version: str | None = None,
+        reviewer: str | None = None,
+    ) -> bool:
+        """Add a verbatim synonym/alias (SKOS.altLabel); idempotent; SHACL; rollback."""
+        alias = synonym.strip()
+        if not alias:
+            return False
+        candidate = self._candidate()
+        node = self._concept_node(concept)
+        if (node, RDF.type, AB.Concept) not in candidate:
+            raise GraphValidationError(
+                ValidationResult(conforms=False, violations=[], report_text=f"unknown concept {concept!r}")
+            )
+        # duplicate alias anywhere -> no-op (don't create duplicate)
+        if alias.lower() in self._all_concept_keys(candidate):
+            return False
+        if (node, SKOS.altLabel, Literal(alias)) in candidate:
+            return False
+        candidate.add((node, SKOS.altLabel, Literal(alias)))
+        self._record(candidate, node, provenance=provenance, version=version, reviewer=reviewer)
+        self._commit(candidate)
+        return True
+
+    def add_attribute(
+        self,
+        *,
+        concept: str,
+        name: str,
+        data_type: str = "string",
+        field_path: str = "",
+        unit: str | None = None,
+        definition: str = "",
+        provenance: dict | None = None,
+        version: str | None = None,
+        reviewer: str | None = None,
+    ) -> bool:
+        """Add a concept-level attribute (AB.ColumnAttribute + mapsTo + hasDataType); idempotent; SHACL; rollback."""
+        attr_name = name.strip()
+        if not attr_name:
+            return False
+        candidate = self._candidate()
+        concept_node = self._concept_node(concept)
+        if (concept_node, RDF.type, AB.Concept) not in candidate:
+            raise GraphValidationError(
+                ValidationResult(conforms=False, violations=[], report_text=f"unknown concept {concept!r}")
+            )
+        digest = hashlib.sha1(f"{concept}|{attr_name}|{field_path}".encode()).hexdigest()[:12]
+        attr_node = AB[f"attribute-{digest}"]
+        if (attr_node, RDF.type, AB.ColumnAttribute) in candidate:
+            return False
+        candidate.add((attr_node, RDF.type, AB.ColumnAttribute))
+        candidate.add((attr_node, RDFS.label, Literal(attr_name)))
+        candidate.add((attr_node, AB.mapsTo, concept_node))
+        candidate.add(
+            (attr_node, AB.hasDataType, Literal(data_type if data_type in self._VALID_DATA_TYPES else "string"))
+        )
+        if field_path:
+            candidate.add((attr_node, AB.fieldPath, Literal(field_path)))
+        if unit:
+            candidate.add((attr_node, AB.unit, self._unit_node(unit)))
+        if definition:
+            candidate.add((attr_node, RDFS.comment, Literal(definition)))
+        candidate.add((concept_node, AB.hasFieldMapping, attr_node))
+        self._record(candidate, attr_node, provenance=provenance, version=version, reviewer=reviewer)
+        self._commit(candidate)
+        return True
+
+    def add_relationship(
+        self,
+        *,
+        source: str,
+        target: str,
+        relation: str = "related",
+        provenance: dict | None = None,
+        version: str | None = None,
+        reviewer: str | None = None,
+    ) -> bool:
+        """Add a governed relationship; idempotent; SHACL; rollback.
+
+        `relation="subClassOf"` uses rdfs:subClassOf (canonical parent); other
+        semantic relationships use skos:related (no invented AB predicate).
+        """
+        candidate = self._candidate()
+        src = self._concept_node(source)
+        tgt = self._concept_node(target)
+        if (src, RDF.type, AB.Concept) not in candidate:
+            raise GraphValidationError(
+                ValidationResult(conforms=False, violations=[], report_text=f"unknown source {source!r}")
+            )
+        if (tgt, RDF.type, AB.Concept) not in candidate:
+            raise GraphValidationError(
+                ValidationResult(conforms=False, violations=[], report_text=f"unknown target {target!r}")
+            )
+        predicate = RDFS.subClassOf if relation == "subClassOf" else SKOS.related
+        if (src, predicate, tgt) in candidate:
+            return False
+        candidate.add((src, predicate, tgt))
+        self._record(candidate, src, provenance=provenance, version=version, reviewer=reviewer)
+        self._commit(candidate)
+        return True
+
+    def add_capability(
+        self,
+        *,
+        capability: str,
+        concept: str | None = None,
+        provenance: dict | None = None,
+        version: str | None = None,
+        reviewer: str | None = None,
+    ) -> bool:
+        """Add an AB.Capability node + hasCapability link; idempotent; SHACL; rollback."""
+        cap = capability.strip()
+        if not cap:
+            return False
+        candidate = self._candidate()
+        cap_node = self._concept_node(cap)
+        if (cap_node, RDF.type, AB.Capability) in candidate:
+            already = True
+        else:
+            already = False
+        if not already:
+            candidate.add((cap_node, RDF.type, AB.Capability))
+            candidate.add((cap_node, RDFS.label, Literal(cap)))
+        linked = concept is not None and (self._concept_node(concept), AB.hasCapability, cap_node) in candidate
+        if concept is not None:
+            cnode = self._concept_node(concept)
+            if (cnode, RDF.type, AB.Concept) not in candidate:
+                raise GraphValidationError(
+                    ValidationResult(conforms=False, violations=[], report_text=f"unknown concept {concept!r}")
+                )
+            if not linked:
+                candidate.add((cnode, AB.hasCapability, cap_node))
+        if already and linked:
+            return False
+        if already and concept is None:
+            return False
+        self._record(candidate, cap_node, provenance=provenance, version=version, reviewer=reviewer)
+        self._commit(candidate)
+        return True
+
+    def deprecate_concept(
+        self,
+        *,
+        concept: str,
+        replaced_by: str | None = None,
+        provenance: dict | None = None,
+        version: str | None = None,
+        reviewer: str | None = None,
+    ) -> bool:
+        """Mark a concept OWL.deprecated (+ replacedBy); idempotent; SHACL; rollback."""
+        candidate = self._candidate()
+        node = self._concept_node(concept)
+        if (node, RDF.type, AB.Concept) not in candidate:
+            raise GraphValidationError(
+                ValidationResult(conforms=False, violations=[], report_text=f"unknown concept {concept!r}")
+            )
+        if replaced_by:
+            repl = self._concept_node(replaced_by)
+            if (repl, RDF.type, AB.Concept) not in candidate:
+                raise GraphValidationError(
+                    ValidationResult(conforms=False, violations=[], report_text=f"unknown replacement {replaced_by!r}")
+                )
+        changed = (node, OWL.deprecated, Literal(True)) not in candidate
+        candidate.add((node, OWL.deprecated, Literal(True)))
+        if replaced_by:
+            changed = changed or (node, AB.replacedBy, self._concept_node(replaced_by)) not in candidate
+            self._replace(candidate, node, AB.replacedBy, self._concept_node(replaced_by))
+        if not changed:
+            return False
+        self._record(candidate, node, provenance=provenance, version=version, reviewer=reviewer, status="deprecated")
+        self._commit(candidate)
+        return True
+
     def tools_by_capability(self, capability: str) -> list[ToolSummary]:
         return query_tools_by_capability(self.graph, capability)
 
@@ -401,9 +710,7 @@ class KgStore:
         offering = candidate.value(tool, AB.hasOffering)
         if offering is None:
             if access_requirement is None:
-                raise ValueError(
-                    f"access_requirement is required to create the offering of {tool_id}"
-                )
+                raise ValueError(f"access_requirement is required to create the offering of {tool_id}")
             offering = offering_iri(tool_id)
             candidate.add((tool, AB.hasOffering, offering))
             candidate.add((offering, RDF.type, AB.Offering))
@@ -415,9 +722,7 @@ class KgStore:
         if rating_value is not None:
             self._replace(candidate, offering, AB.ratingValue, self._decimal(float(rating_value)))
             count = (
-                rating_count
-                if rating_count is not None
-                else self._stored_count(candidate, offering, AB.ratingCount)
+                rating_count if rating_count is not None else self._stored_count(candidate, offering, AB.ratingCount)
             )
             self._replace(candidate, offering, AB.ratingCount, Literal(int(count), datatype=XSD.integer))
         elif rating_count is not None:

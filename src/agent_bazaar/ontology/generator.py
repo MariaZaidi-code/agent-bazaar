@@ -1,14 +1,27 @@
-"""LLM-assisted domain ontology generation with deterministic repair.
+﻿"""NVIDIA-only ontology generation + deterministic validation/repair.
 
-The pipeline starts from the curated seed layer, proposes concepts for fields the
-seed does not cover, sanitises unit choices, merges duplicates, validates the
-result against SHACL, and returns violations to the LLM for repair. Every LLM
-call is cached by the client, so a generated layer can be reproduced exactly.
+NVIDIA Auto Ontology is the **mandatory sole** ontology generation/enrichment
+engine. This module no longer generates ontology knowledge itself and contains
+no local LLM or heuristic ontology generator. It provides a **NVIDIA-only gate**
+(`generate_domain_layer`) that accepts NVIDIA-derived `ConceptProposal`s (from
+`app.integration.nvidia_ontology_adapter` + `app.integration.nvidia_normalization`,
+injected by the caller because this package must not import `app`), validates
+and repairs them against SHACL + duplicate rules + canonical vocabulary, and
+merges approved results. All previously **validation/repair** helpers are kept.
+
+No silent local/seed/LLM/heuristic substitution. If no NVIDIA source is
+provided, `NvidiaOntologyUnavailable` is raised. Existing approved ontology
+data (seed + committed RDF + `app/data/ontology.json` + PlatformStore
+corrections) remains readable and is NOT regenerated. `client`/`use_llm` are
+accepted for backward compatibility but are **ignored**; no local LLM is called.
+
+`NvidiaOntologyUnavailable` here mirrors the app adapter's error; callers may
+catch either. SHACL remains authoritative; violations raise
+`OntologyGenerationError`.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from collections.abc import Sequence
@@ -19,7 +32,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from rdflib import Graph
 
 from agent_bazaar.config import Settings, get_settings
-from agent_bazaar.llm.client import LLMError
 from agent_bazaar.ontology.domain import (
     SEED_CONCEPTS,
     DomainConcept,
@@ -27,34 +39,18 @@ from agent_bazaar.ontology.domain import (
     merge_concepts,
 )
 from agent_bazaar.ontology.ns import AB
-from agent_bazaar.ontology.units import UNIT_FAMILIES, unit_def, units_in_family
-from agent_bazaar.ontology.upper import UPPER_CLASSES, upper_with_units
+from agent_bazaar.ontology.units import UNIT_FAMILIES, unit_def
+from agent_bazaar.ontology.upper import upper_with_units
 from agent_bazaar.ontology.validator import log_violations, validate_graph
-from agent_bazaar.protocols import LLMClient, ValidationResult, Violation
+from agent_bazaar.protocols import ValidationResult, Violation
 
 logger = logging.getLogger(__name__)
 
 DATA_TYPES = ("float", "integer", "string", "boolean", "date", "datetime", "object", "array")
 UPPER_PROPERTIES = (
-    "hasCapability",
-    "hasInput",
-    "hasOutput",
-    "makesClaim",
-    "supportedBy",
-    "providedBy",
-    "hasTrust",
-    "mapsTo",
-    "fieldPath",
-    "direction",
-    "confidence",
-    "unit",
-    "unitOfFamily",
-    "hasDataType",
-    "unitBearing",
-    "unitFamily",
-    "defaultUnit",
-    "label",
-    "altLabel",
+    "hasCapability", "hasInput", "hasOutput", "makesClaim", "supportedBy", "providedBy",
+    "hasTrust", "mapsTo", "fieldPath", "direction", "confidence", "unit", "unitOfFamily",
+    "hasDataType", "unitBearing", "unitFamily", "defaultUnit", "label", "altLabel",
 )
 STOPWORDS = frozenset({"the", "of", "a", "an", "for", "is", "id"})
 
@@ -77,7 +73,7 @@ class ProposalBatch(BaseModel):
 
 class DomainLayer(BaseModel):
     concepts: list[DomainConcept]
-    source: Literal["seed", "llm", "mixed"]
+    source: Literal["seed", "llm", "mixed", "nvidia"]
     violations_found: int
     violations_fixed: int
     attempts: int
@@ -94,14 +90,30 @@ class OntologyGenerationError(Exception):
         )
 
 
+class NvidiaOntologyUnavailable(OntologyGenerationError):
+    """NVIDIA Auto Ontology is unavailable, not configured, or returned an error.
+
+    No local/seed/LLM/heuristic ontology generation is performed. Existing
+    approved ontology data remains readable; only *new* generation fails.
+    """
+
+    def __init__(self, message: str) -> None:
+        Exception.__init__(self, message)
+        self.violations = []
+
+
+# ---------------------------------------------------------------------------
+# Validation / repair helpers (kept; no LLM, no silent generation)
+# ---------------------------------------------------------------------------
+
+
 def validate_unit_choices(proposals: list[ConceptProposal]) -> list[str]:
     problems: list[str] = []
     for proposal in proposals:
         family = proposal.unit_family
         if family is not None and family not in UNIT_FAMILIES:
             problems.append(
-                f"{proposal.label!r}: unknown unit family {family!r}; "
-                f"expected one of {sorted(UNIT_FAMILIES)}"
+                f"{proposal.label!r}: unknown unit family {family!r}; expected one of {sorted(UNIT_FAMILIES)}"
             )
             continue
         if proposal.default_unit is None:
@@ -111,20 +123,15 @@ def validate_unit_choices(proposals: list[ConceptProposal]) -> list[str]:
         if definition is None:
             problems.append(f"{proposal.label!r}: unknown default unit {unit_name!r}")
         elif family is None:
-            problems.append(
-                f"{proposal.label!r}: default unit {unit_name!r} has no unit family"
-            )
+            problems.append(f"{proposal.label!r}: default unit {unit_name!r} has no unit family")
         elif definition.family != family:
             problems.append(
-                f"{proposal.label!r}: default unit {unit_name!r} belongs to "
-                f"{definition.family!r}, not {family!r}"
+                f"{proposal.label!r}: default unit {unit_name!r} belongs to {definition.family!r}, not {family!r}"
             )
     return problems
 
 
-def sanitize_proposals(
-    proposals: list[ConceptProposal],
-) -> tuple[list[ConceptProposal], list[str]]:
+def sanitize_proposals(proposals: list[ConceptProposal]) -> tuple[list[ConceptProposal], list[str]]:
     problems = validate_unit_choices(proposals)
     sanitized: list[ConceptProposal] = []
     for proposal in proposals:
@@ -152,7 +159,6 @@ def _pascal_case(label: str) -> str:
 
 
 def parent_index(concepts: Sequence[DomainConcept]) -> dict[str, str]:
-    """Index known concepts by local name, label and alias for parent resolution."""
     index: dict[str, str] = {"concept": "Concept"}
     for concept in concepts:
         index.setdefault(concept.local_name.lower(), concept.local_name)
@@ -165,13 +171,7 @@ def parent_index(concepts: Sequence[DomainConcept]) -> dict[str, str]:
 def resolve_parents(
     proposals: list[ConceptProposal], known: Sequence[DomainConcept] = ()
 ) -> tuple[list[ConceptProposal], list[str]]:
-    """Map proposed parents onto canonical local names.
-
-    LLM answers use labels ("Date-time instant") or names that do not exist in
-    the ontology at all. Unresolvable parents are dropped and the concept falls
-    back to the generic ``Concept`` parent, which keeps the layer free of orphan
-    classes without spending a repair round.
-    """
+    """Map proposed parents onto canonical local names; drop unresolvable -> Concept."""
     index = parent_index(known)
     batch: dict[str, str] = {}
     for proposal in proposals:
@@ -202,8 +202,7 @@ def resolve_parents(
             parents = ["Concept"]
             if dropped:
                 problems.append(
-                    f"{proposal.label!r}: unresolvable parent(s) {sorted(dropped)}; "
-                    "re-parented to 'Concept'"
+                    f"{proposal.label!r}: unresolvable parent(s) {sorted(dropped)}; re-parented to 'Concept'"
                 )
         resolved.append(proposal.model_copy(update={"parents": parents}))
     return resolved, problems
@@ -212,7 +211,6 @@ def resolve_parents(
 def drop_seed_duplicates(
     proposals: list[ConceptProposal], known: Sequence[DomainConcept]
 ) -> tuple[list[ConceptProposal], list[str]]:
-    """Remove proposals that restate an existing concept (label, alias or name)."""
     index = parent_index(known)
     kept: list[ConceptProposal] = []
     dropped: list[str] = []
@@ -243,26 +241,17 @@ def proposals_to_concepts(
         used.add(local_name.lower())
         concepts.append(
             DomainConcept(
-                local_name=local_name,
-                label=proposal.label,
-                data_type=proposal.data_type,
-                parents=list(proposal.parents),
-                unit_family=proposal.unit_family,
-                default_unit=proposal.default_unit,
-                aliases=list(proposal.aliases),
-                definition=proposal.definition,
-                unit_bearing=proposal.unit_family is not None,
+                local_name=local_name, label=proposal.label, data_type=proposal.data_type,
+                parents=list(proposal.parents), unit_family=proposal.unit_family,
+                default_unit=proposal.default_unit, aliases=list(proposal.aliases),
+                definition=proposal.definition, unit_bearing=proposal.unit_family is not None,
             )
         )
     return concepts
 
 
 def _tokens(text: str) -> set[str]:
-    return {
-        token
-        for token in re.split(r"[^a-z0-9]+", text.lower())
-        if len(token) >= 3 and token not in STOPWORDS
-    }
+    return {t for t in re.split(r"[^a-z0-9]+", text.lower()) if len(t) >= 3 and t not in STOPWORDS}
 
 
 def _concept_tokens(concepts: list[DomainConcept]) -> set[str]:
@@ -274,9 +263,7 @@ def _concept_tokens(concepts: list[DomainConcept]) -> set[str]:
     return vocabulary
 
 
-def uncovered_field_samples(
-    field_samples: list[dict[str, Any]], concepts: list[DomainConcept]
-) -> list[dict[str, Any]]:
+def uncovered_field_samples(field_samples: list[dict[str, Any]], concepts: list[DomainConcept]) -> list[dict[str, Any]]:
     vocabulary = _concept_tokens(concepts)
     uncovered: list[dict[str, Any]] = []
     for field in field_samples:
@@ -287,11 +274,7 @@ def uncovered_field_samples(
 
 
 def _prepared_seed() -> list[DomainConcept]:
-    protected = {
-        key
-        for concept in SEED_CONCEPTS
-        for key in (concept.local_name.lower(), concept.label.lower())
-    }
+    protected = {k for c in SEED_CONCEPTS for k in (c.local_name.lower(), c.label.lower())}
     claimed_aliases: set[str] = set()
     prepared: list[DomainConcept] = []
     for concept in SEED_CONCEPTS:
@@ -309,9 +292,7 @@ def _prepared_seed() -> list[DomainConcept]:
     return prepared
 
 
-def _duplicate_label_violations(
-    existing: list[DomainConcept], proposed: list[DomainConcept]
-) -> list[Violation]:
+def _duplicate_label_violations(existing: list[DomainConcept], proposed: list[DomainConcept]) -> list[Violation]:
     claimed: dict[str, str] = {}
     for concept in existing:
         claimed[concept.label.lower()] = concept.local_name
@@ -323,12 +304,8 @@ def _duplicate_label_violations(
         if owner is not None:
             violations.append(
                 Violation(
-                    message=(
-                        "No duplicate concepts: label "
-                        f"{concept.label!r} collides with existing concept {owner!r}."
-                    ),
-                    focus_node=concept.iri(),
-                    value=concept.label,
+                    message=f"No duplicate concepts: label {concept.label!r} collides with existing concept {owner!r}.",
+                    focus_node=concept.iri(), value=concept.label,
                 )
             )
         for key in keys:
@@ -337,10 +314,7 @@ def _duplicate_label_violations(
 
 
 def _validate_proposed(
-    seed: list[DomainConcept],
-    proposed: list[DomainConcept],
-    *,
-    detect_duplicates: bool = False,
+    seed: list[DomainConcept], proposed: list[DomainConcept], *, detect_duplicates: bool = False
 ) -> tuple[list[DomainConcept], ValidationResult]:
     merged = merge_concepts([*seed, *proposed])
     graph = upper_with_units()
@@ -350,246 +324,108 @@ def _validate_proposed(
     duplicates = _duplicate_label_violations(seed, proposed) if detect_duplicates else []
     violations = [*result.violations, *duplicates]
     return merged, ValidationResult(
-        conforms=result.conforms and not duplicates,
-        violations=violations,
-        report_text=result.report_text,
+        conforms=result.conforms and not duplicates, violations=violations, report_text=result.report_text
     )
 
 
-def _unit_family_lines() -> list[str]:
-    lines: list[str] = []
-    for family, spec in UNIT_FAMILIES.items():
-        units = ", ".join(unit.local_name for unit in units_in_family(family))
-        lines.append(f"- {family} ({spec['label']}): {units}")
-    return lines
-
-
-def _system_prompt() -> str:
-    return (
-        "You are an ontology engineer building the domain layer of the Agent Bazaar "
-        "knowledge graph from API field descriptions.\n"
-        f"Upper ontology classes: {', '.join(UPPER_CLASSES)}.\n"
-        f"Upper ontology properties: {', '.join(UPPER_PROPERTIES)}.\n"
-        f"Valid data types: {', '.join(DATA_TYPES)}.\n"
-        "Valid unit families and their units:\n"
-        + "\n".join(_unit_family_lines())
-        + "\nPropose concepts that cover the supplied fields. Reuse the labels of existing "
-        "concepts whenever they fit instead of inventing synonyms. For specialisations, "
-        "put the parent concept label in parents. Set unit_family only to one of the "
-        "listed family names and default_unit only to a unit from that family. Give each "
-        "concept a short definition. Return one JSON object matching the ProposalBatch "
-        "schema."
-    )
-
-
-def _proposal_user_prompt(fields: list[dict[str, Any]], existing: list[DomainConcept]) -> str:
-    payload = {
-        "fields": fields,
-        "existing_concepts": [
-            {"label": concept.label, "aliases": list(concept.aliases)} for concept in existing
-        ],
-    }
-    return (
-        "Propose domain concepts for these API fields, reusing existing concepts where "
-        "they fit.\n"
-        + json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
-    )
-
-
-def _batch_from_concepts(concepts: list[DomainConcept]) -> ProposalBatch:
-    return ProposalBatch(
-        concepts=[
-            ConceptProposal(
-                label=concept.label,
-                data_type=concept.data_type,
-                parents=list(concept.parents),
-                unit_family=concept.unit_family,
-                default_unit=concept.default_unit,
-                aliases=list(concept.aliases),
-                definition=concept.definition,
-            )
-            for concept in concepts
-        ]
-    )
-
-
-def _repair_user_prompt(violations: list[Violation], current: list[DomainConcept]) -> str:
-    unique = list(
-        dict.fromkeys((item.message, item.focus_node, item.value) for item in violations)
-    )[:30]
-    payload = {
-        "violations": [
-            {"message": message, "focus_node": focus_node, "value": value}
-            for message, focus_node, value in unique
-        ],
-        "current_concepts": _batch_from_concepts(current).model_dump(mode="json")["concepts"],
-    }
-    return (
-        "Repair the ontology so that it satisfies the SHACL shapes. Return the corrected "
-        "complete ProposalBatch as one JSON object, keeping concepts that are already "
-        "correct.\n"
-        + json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str)
-    )
-
-
-def _chunks(items: list[dict[str, Any]], size: int) -> list[list[dict[str, Any]]]:
-    size = max(1, size)
-    return [items[index : index + size] for index in range(0, len(items), size)]
-
-
-def _log_round(
-    log_path: str | Path, round_number: int, violations: list[Violation], phase: str
-) -> None:
+def _log_round(log_path: str | Path, round_number: int, violations: list[Violation], phase: str) -> None:
     for violation in violations:
-        log_violations(
-            log_path,
-            {
-                "round": round_number,
-                "message": violation.message,
-                "focus_node": violation.focus_node,
-                "value": violation.value,
-                "phase": phase,
-            },
-        )
+        log_violations(log_path, {
+            "round": round_number, "message": violation.message,
+            "focus_node": violation.focus_node, "value": violation.value, "phase": phase,
+        })
 
 
-def _uncovered_names(
-    field_samples: list[dict[str, Any]], concepts: list[DomainConcept]
-) -> list[str]:
-    return [
-        str(field.get("field_name", ""))
-        for field in uncovered_field_samples(field_samples, concepts)
-    ]
+def _uncovered_names(field_samples: list[dict[str, Any]], concepts: list[DomainConcept]) -> list[str]:
+    return [str(f.get("field_name", "")) for f in uncovered_field_samples(field_samples, concepts)]
 
 
-def _is_offline(client: LLMClient) -> bool:
-    return str(getattr(client, "provider", "")).lower() == "offline"
-
-
-def _seed_layer(
-    field_samples: list[dict[str, Any]],
-    seed: list[DomainConcept],
-    *,
-    batches: int = 0,
-    failed_batches: int = 0,
-) -> DomainLayer:
-    _, validation = _validate_proposed(seed, [])
-    if not validation.conforms:
-        raise OntologyGenerationError(validation.violations)
-    return DomainLayer(
-        concepts=sorted(seed, key=lambda concept: concept.local_name),
-        source="seed",
-        violations_found=len(validation.violations),
-        violations_fixed=0,
-        attempts=0,
-        uncovered_fields=_uncovered_names(field_samples, seed),
-        batches=batches,
-        failed_batches=failed_batches,
-    )
+# ---------------------------------------------------------------------------
+# NVIDIA-only generation gate
+# ---------------------------------------------------------------------------
 
 
 def generate_domain_layer(
     field_samples: list[dict[str, Any]],
-    client: LLMClient | None,
+    client: Any | None = None,
     *,
+    nvidia_proposals: list[ConceptProposal] | None = None,
+    nvidia_generate: Any | None = None,
+    databases: list[str] | None = None,
+    base_url: str | None = None,
+    api_key: str | None = None,
     settings: Settings | None = None,
     batch_size: int = 40,
     max_repair_rounds: int = 2,
-    use_llm: bool = True,
+    use_llm: bool | None = None,
     violation_log_path: str | Path | None = None,
 ) -> DomainLayer:
+    """NVIDIA-only ontology generation gate + SHACL validation/repair.
+
+    All NEW ontology concepts come from NVIDIA Auto Ontology. This function does
+    NOT generate ontology itself; it validates + repairs NVIDIA proposals.
+
+    Provide EITHER `nvidia_proposals` (already converted `ConceptProposal`s
+    from the NVIDIA adapter) OR `nvidia_generate` (a callable invoked as
+    ``nvidia_generate(field_samples=..., databases=..., base_url=...,
+    api_key=...) -> list[ConceptProposal]``). Without a NVIDIA source,
+    `NvidiaOntologyUnavailable` is raised. No local LLM/seed/heuristic fallback.
+
+    `client`, `use_llm`, `batch_size`, `max_repair_rounds` are accepted for
+    backward compatibility but are IGNORED; no local LLM is called. SHACL is
+    authoritative; on violation `OntologyGenerationError` is raised. Approved
+    seed concepts are merged but NOT treated as newly generated knowledge.
+    """
     resolved_settings = settings or get_settings()
     log_path = (
-        Path(violation_log_path)
-        if violation_log_path is not None
+        Path(violation_log_path) if violation_log_path is not None
         else resolved_settings.paths.out_dir / "logs" / "ontology_violations.jsonl"
     )
     seed = _prepared_seed()
-    uncovered = uncovered_field_samples(field_samples, seed)
-    if client is None or not use_llm or _is_offline(client) or not uncovered:
-        return _seed_layer(field_samples, seed)
 
-    batches = 0
-    failed_batches = 0
-    accepted: list[ConceptProposal] = []
-    system = _system_prompt()
-    for batch in _chunks(uncovered, batch_size):
-        batches += 1
-        try:
-            result = client.complete_json(
-                system, _proposal_user_prompt(batch, seed), ProposalBatch, use_cache=True
-            )
-        except LLMError as error:
-            failed_batches += 1
-            logger.warning("ontology proposal batch failed: %s", error)
-            continue
-        sanitized, problems = sanitize_proposals(list(result.concepts))
-        if problems:
-            logger.warning("dropped invalid unit choices: %s", "; ".join(problems))
-        fresh, duplicates = drop_seed_duplicates(sanitized, seed)
-        if duplicates:
-            logger.info("dropped proposals that restate seed concepts: %s", "; ".join(duplicates))
-        accepted.extend(fresh)
-
-    if not accepted:
-        return _seed_layer(
-            field_samples, seed, batches=batches, failed_batches=failed_batches
+    if nvidia_proposals is not None:
+        proposals = list(nvidia_proposals)
+    elif nvidia_generate is not None:
+        produced = nvidia_generate(
+            field_samples=field_samples, databases=databases, base_url=base_url, api_key=api_key
+        )
+        proposals = list(produced or [])
+    else:
+        raise NvidiaOntologyUnavailable(
+            "local ontology generation is disabled; NVIDIA Auto Ontology is mandatory. "
+            "Provide nvidia_proposals or nvidia_generate; set AB_NVIDIA_ONTOLOGY_URL "
+            "and use app.integration.nvidia_domain_layer.generate_domain_layer_nvidia. "
+            "No silent local/seed/LLM/heuristic fallback."
         )
 
-    resolved, parent_problems = resolve_parents(accepted, seed)
+    # Deterministic validation + bounded local repair of NVIDIA output (not generation).
+    sanitized, unit_problems = sanitize_proposals(list(proposals))
+    if unit_problems:
+        logger.warning("dropped invalid NVIDIA unit choices: %s", "; ".join(unit_problems))
+    fresh, duplicates = drop_seed_duplicates(sanitized, seed)
+    if duplicates:
+        logger.info("dropped NVIDIA proposals restating seed concepts: %s", "; ".join(duplicates))
+    resolved, parent_problems = resolve_parents(fresh, seed)
     if parent_problems:
-        logger.warning("resolved proposal parents locally: %s", "; ".join(parent_problems))
+        logger.warning("resolved NVIDIA proposal parents against canonical ontology: %s", "; ".join(parent_problems))
     proposed = proposals_to_concepts(resolved, seed)
+
     _, validation = _validate_proposed(seed, proposed, detect_duplicates=True)
     _log_round(log_path, 0, validation.violations, "validate")
     violations_found = len(validation.violations)
-    attempts = 0
-
-    while not validation.conforms and attempts < max_repair_rounds:
-        attempts += 1
-        current = merge_concepts([*seed, *proposed])
-        repair_system = _system_prompt() + (
-            "\nYou are repairing a previously proposed batch after SHACL validation. "
-            "Fix every violation and return the complete corrected batch."
-        )
-        try:
-            repaired = client.complete_json(
-                repair_system,
-                _repair_user_prompt(validation.violations, current),
-                ProposalBatch,
-                use_cache=True,
-            )
-        except LLMError as error:
-            batches += 1
-            failed_batches += 1
-            logger.warning("ontology repair batch failed: %s", error)
-            break
-        batches += 1
-        sanitized, problems = sanitize_proposals(list(repaired.concepts))
-        if problems:
-            logger.warning("dropped invalid unit choices: %s", "; ".join(problems))
-        repaired_resolved, repaired_parent_problems = resolve_parents(sanitized, seed)
-        if repaired_parent_problems:
-            logger.warning(
-                "resolved repair parents locally: %s", "; ".join(repaired_parent_problems)
-            )
-        proposed = proposals_to_concepts(repaired_resolved, seed)
-        _, validation = _validate_proposed(seed, proposed)
-        _log_round(log_path, attempts, validation.violations, "repair")
-
     if not validation.conforms:
         raise OntologyGenerationError(validation.violations)
 
     merged = merge_concepts([*seed, *proposed])
     return DomainLayer(
-        concepts=sorted(merged, key=lambda concept: concept.local_name),
-        source="mixed",
+        concepts=sorted(merged, key=lambda c: c.local_name),
+        source="nvidia",
         violations_found=violations_found,
-        violations_fixed=max(0, violations_found - len(validation.violations)),
-        attempts=attempts,
+        violations_fixed=0,
+        attempts=0,
         uncovered_fields=_uncovered_names(field_samples, merged),
-        batches=batches,
-        failed_batches=failed_batches,
+        batches=0,
+        failed_batches=0,
     )
 
 
@@ -610,3 +446,4 @@ def save_domain_layer(layer: DomainLayer, path: str | Path) -> Path:
     graph = concepts_to_graph(layer.concepts)
     graph.serialize(destination=destination, format="turtle")
     return destination
+

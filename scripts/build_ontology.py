@@ -1,7 +1,20 @@
-"""Generate and validate the domain ontology layer from the spec corpus.
+﻿"""Build the domain ontology artifact from a **NVIDIA Auto Ontology** source.
 
-Runs the LLM generation + SHACL repair loop (cached), then writes the frozen
-ontology artifact (upper + units + domain) and a violation log for the report.
+NVIDIA Auto Ontology v1.3.0 is the mandatory sole ontology generation/enrichment
+engine. This script no longer uses a local LLM, `--offline`, or a curated-seed
+fallback for *new* generation. It fetches NVIDIA's generated ontology (via the
+read-only adapter), normalizes it, validates + repairs it against SHACL +
+duplicate rules + canonical vocabulary, then writes the validated artifact.
+
+Requirements:
+  * `AB_NVIDIA_ONTOLOGY_URL` (or `--nvidia-url`) pointing at the isolated NVIDIA service.
+  * `--databases` listing NVIDIA database id(s) to export (`POST /api/model/export`).
+  * `AB_NVIDIA_ONTOLOGY_API_KEY` optional Bearer (env; never logged).
+NVIDIA unavailable -> `NvidiaOntologyUnavailable`; no silent local/seed substitution.
+
+Existing approved ontology remains readable; this only builds a *candidate*
+artifact. Concept-level KG promotion is the separate governed pipeline
+(Stage B), not this script.
 """
 
 from __future__ import annotations
@@ -12,15 +25,18 @@ import os
 from pathlib import Path
 
 import _bootstrap  # noqa: F401
-from agent_bazaar.config import Settings, ensure_directories, get_settings
+
+from agent_bazaar.config import Settings, ensure_directories
 from agent_bazaar.ingestion.models import flatten_fields
 from agent_bazaar.ingestion.utility import IngestionUtility
-from agent_bazaar.llm.client import LLMError, build_llm_client
 from agent_bazaar.ontology.domain import concepts_to_graph, save_concepts
-from agent_bazaar.ontology.generator import generate_domain_layer
-from agent_bazaar.ontology.upper import load_upper
 from agent_bazaar.ontology.units import units_graph
+from agent_bazaar.ontology.upper import load_upper
 from agent_bazaar.ontology.validator import validate_graph
+from app.integration.nvidia_domain_layer import generate_domain_layer_nvidia
+
+DEFAULT_NVIDIA_URL_ENV = "AB_NVIDIA_ONTOLOGY_URL"
+DEFAULT_NVIDIA_KEY_ENV = "AB_NVIDIA_ONTOLOGY_API_KEY"
 
 
 def field_inventory(specs_dir: Path, limit: int, settings: Settings) -> tuple[list[dict], dict]:
@@ -50,28 +66,28 @@ def field_inventory(specs_dir: Path, limit: int, settings: Settings) -> tuple[li
     return samples, stats
 
 
-def build_client(offline: bool):
-    if offline:
-        return None
-    client = build_llm_client()
-    env_name = {"groq": "GROQ_API_KEY", "gemini": "GEMINI_API_KEY", "openrouter": "OPENROUTER_API_KEY"}.get(
-        client.provider, ""
-    )
-    if env_name and not os.environ.get(env_name):
-        print(f"warning: {env_name} not set, falling back to the curated seed layer")
-        return None
-    return client
-
-
 def main() -> int:
     settings = ensure_directories()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--specs", type=Path, default=settings.paths.specs_dir)
     parser.add_argument("--out", type=Path, default=settings.paths.ontology_path)
-    parser.add_argument("--offline", action="store_true", help="use the curated seed layer only")
-    parser.add_argument("--batch-size", type=int, default=40)
+    parser.add_argument("--batch-size", type=int, default=40, help="(kept; not used for local generation)")
     parser.add_argument("--limit-specs", type=int, default=0)
+    parser.add_argument("--databases", nargs="+", default=[], help="NVIDIA database id(s) to export")
+    parser.add_argument("--nvidia-url", default=None, help=f"NVIDIA service base URL (or ${DEFAULT_NVIDIA_URL_ENV})")
     args = parser.parse_args()
+
+    nvidia_url = (args.nvidia_url or os.environ.get(DEFAULT_NVIDIA_URL_ENV, "")).strip().rstrip("/")
+    if not nvidia_url:
+        print(
+            f"error: NVIDIA Auto Ontology is mandatory; set ${DEFAULT_NVIDIA_URL_ENV} or pass --nvidia-url. "
+            "No local/seed fallback."
+        )
+        return 2
+    databases = list(args.databases)
+    if not databases:
+        print("error: NVIDIA is mandatory; pass --databases <nvidia-database-id> [...] to export. No local generation.")
+        return 2
 
     samples, stats = field_inventory(args.specs, args.limit_specs, settings)
     print(f"inventory: {stats['specs']} specs, {stats['fields']} fields, {stats['errors']} unreadable")
@@ -79,16 +95,18 @@ def main() -> int:
         print(f"no specs found in {args.specs}; run scripts/fetch_specs.py first")
         return 1
 
-    client = build_client(args.offline)
     log_dir = settings.paths.out_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "ontology_violations.jsonl"
-    layer = generate_domain_layer(
-        samples,
-        client,
+
+    # NVIDIA-only generation + SHACL validation/repair. No local LLM/seed fallback.
+    layer = generate_domain_layer_nvidia(
+        databases=databases,
+        samples=samples,
         settings=settings,
-        batch_size=args.batch_size,
-        violation_log_path=log_path,
+        base_url=nvidia_url,
+        api_key=os.environ.get(DEFAULT_NVIDIA_KEY_ENV) or None,
+        violation_log_path=str(log_path),
     )
 
     ontology = load_upper()
@@ -115,13 +133,16 @@ def main() -> int:
         "failed_batches": getattr(layer, "failed_batches", 0),
         "specs": stats,
         "ontology_path": str(args.out),
+        "nvidia_source": "nvidia-auto-ontology v1.3.0 (mandatory; no local fallback)",
     }
-    summary_path = settings.paths.out_dir / "logs" / "ontology_build.json"
+    summary_path = log_dir / "ontology_build.json"
     summary_path.write_text(json.dumps(summary, indent=1), encoding="utf-8")
 
     print("\n| item | value |")
     print("| --- | --- |")
-    for key in ("source", "concepts", "uncovered_fields", "violations_found", "violations_fixed", "repair_rounds", "llm_batches"):
+    for key in (
+        "source", "concepts", "uncovered_fields", "violations_found", "violations_fixed", "repair_rounds", "llm_batches"
+    ):
         print(f"| {key} | {summary[key]} |")
     print(f"\nontology written to {args.out}")
     return 0
@@ -129,3 +150,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+

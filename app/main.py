@@ -361,6 +361,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         services = build_services(resolved_settings)
         application.state.services = services
         application.state.settings = services.settings
+        application.state.ontology_governance = services.ontology_governance
         application.state.started_at = time.time()
         if services.scheduler is not None:
             services.scheduler.start()
@@ -373,6 +374,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             pass
         # Register discovery API routes with access to staging registry
         register_discovery_routes(application, services.discovery)
+        # Phase 9: HTTP + JSON-RPC A2A transport (no KG writes; no admin exposure)
+        from app.routers.a2a import register_a2a_routes
+
+        register_a2a_routes(application)
+        # Phase 11: read-only ontology provenance view (no KG writes, no secrets)
+        from app.routers.ontology_governance import register_ontology_routes
+
+        register_ontology_routes(application)
         application.state.rate_limiter = RateLimiter(services.settings.rate_limit_per_minute)
         try:
             yield
@@ -584,6 +593,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "workspaces": state.platform.workspaces(str(user["user_id"])),
                 "authenticated": authenticated,
             },
+        )
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
+    @application.get("/ontology-governance", response_class=HTMLResponse)
+    async def ontology_governance_page(request: Request) -> HTMLResponse:
+        response = templates.TemplateResponse(
+            request=request, name="ontology_governance.html", context={"request": request}
         )
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response

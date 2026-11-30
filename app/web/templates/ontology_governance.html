@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AgentBazaar · Ontology Governance</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>body{font-family:system-ui,sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:.4rem;text-align:left;font-size:.85rem}.muted{color:#667}</style>
+</head>
+<body>
+  <h1>Ontology Governance <span class="muted">read-only</span></h1>
+  <p class="muted">NVIDIA-generated proposals are shown with provenance, evidence, confidence, review status and version.
+    Nothing here writes to the knowledge graph; promotion requires Mapper + SHACL + Auditor + human approval on the backend.</p>
+
+  <h2>NVIDIA service health</h2>
+  <pre id="health" class="muted">loading…</pre>
+
+  <h2>Proposals</h2>
+  <div id="proposals">loading…</div>
+
+  <h2>Ontology versions</h2>
+  <div id="versions">loading…</div>
+
+  <h2>Impact analysis</h2>
+  <form id="impact-form">
+    <input id="subject" placeholder="concept subject" />
+    <button type="submit">Analyze</button>
+  </form>
+  <pre id="impact" class="muted"></pre>
+
+  <script>
+    async function j(url){ try{ const r=await fetch(url); return await r.json(); }catch(e){ return {error:String(e)}; } }
+    function renderProposals(data){
+      const items=(data&&data.proposals)||[];
+      if(!items.length){ document.getElementById('proposals').textContent='No proposals.'; return; }
+      let h='<table><tr><th>kind</th><th>subject</th><th>state</th><th>source</th><th>confidence</th><th>reviewer</th><th>evidence</th></tr>';
+      for(const p of items){
+        const prov=p.provenance||{};
+        h+=`<tr><td>${p.kind}</td><td>${p.subject}</td><td>${p.review_status}</td><td>${prov.source_system||''}</td><td>${prov.confidence}</td><td>${prov.reviewer||''}</td><td>${(prov.evidence_refs||[]).length}</td></tr>`;
+      }
+      h+='</table>'; document.getElementById('proposals').innerHTML=h;
+    }
+    (async()=>{
+      const h=await j('/api/health'); document.getElementById('health').textContent=JSON.stringify(h,null,1);
+      renderProposals(await j('/api/ontology/proposals'));
+      const v=await j('/api/ontology/version');
+      document.getElementById('versions').textContent=JSON.stringify((v&&v.versions)||[],null,1);
+    })();
+    document.getElementById('impact-form').addEventListener('submit',async(e)=>{
+      e.preventDefault();
+      const s=encodeURIComponent(document.getElementById('subject').value||'');
+      document.getElementById('impact').textContent=JSON.stringify(await j('/api/ontology/impact?subject='+s),null,1);
+    });
+  </script>
+</body>
+</html>

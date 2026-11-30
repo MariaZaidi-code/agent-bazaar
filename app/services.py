@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
+from agent_bazaar.ontology.governance import OntologyGovernanceStore
 from app.agents.agent_registry import AgentRegistry, AgentSpec
 from app.agents.auditor_bridge import AuditorBridge
 from app.agents.client import ClientAgent
@@ -69,6 +70,7 @@ class AppServices:
     llm_judge: LLMJudgement | None = None
     jobs: JobManager = field(default_factory=JobManager)
     discovery: StagingRegistry | None = None
+    ontology_governance: OntologyGovernanceStore | None = None
 
     def _integrate_discovered_providers(self) -> int:
         """Register verified discovery providers into the ProviderRegistry.
@@ -327,6 +329,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         resolved.auditor_dir,
         live=resolved.auditor_live,
         persist=resolved.auditor_persist,
+        llm_judge=llm_judge,
     )
     planner = TaskPlanner(ontology, llm, resolved)
     bus = MessageBus(traces)
@@ -380,6 +383,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         scheduled_runs=scheduled_runs,
         scheduler=scheduler,
         discovery=discovery_registry,
+        ontology_governance=OntologyGovernanceStore(resolved.runtime_dir / "ontology_governance" / "ledger.json"),
     )
     scheduled_run_state["services"] = services
 
