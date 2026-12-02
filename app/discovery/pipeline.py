@@ -55,7 +55,14 @@ class PipelineResult:
 
     @property
     def success(self) -> bool:
-        return self.discovered and self.verified and not self.errors
+        return (
+            self.discovered
+            and self.mapped
+            and self.persisted
+            and self.verified
+            and self.registered
+            and not self.errors
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -137,6 +144,9 @@ class DiscoveryPipeline:
                 return result
             result.tool_id = definition.tool_id
             result.discovered = True
+            if definition.duplicate_of:
+                result.errors.append(f"API specification duplicates existing tool {definition.duplicate_of}")
+                return result
             result.notes.append(f"Discovered {definition.name}")
         except Exception as e:
             result.errors.append(f"Discovery error: {e}")
@@ -200,9 +210,14 @@ class DiscoveryPipeline:
 
         # Step 5: Register executable provider
         result.stage = "register"
-        if result.verified and self.provider_registry is not None:
+        if result.verified and result.mapped and result.persisted and self.provider_registry is not None:
             try:
-                if self.provider_registry.get(definition.tool_id) is None:
+                existing = (
+                    self.provider_registry.by_tool(definition.tool_id)
+                    if callable(getattr(self.provider_registry, "by_tool", None))
+                    else self.provider_registry.get(definition.tool_id)
+                )
+                if existing is None:
                     from app.discovery.runtime import GenericProvider
 
                     provider = GenericProvider(
@@ -213,8 +228,15 @@ class DiscoveryPipeline:
                     self.provider_registry.register(provider)
                     result.registered = True
                     result.notes.append("Registered as executable provider")
+                else:
+                    result.registered = True
+                    result.notes.append("Provider is already registered")
             except Exception as e:
                 result.errors.append(f"Registration error: {e}")
+        elif result.verified:
+            result.notes.append(
+                "Provider verified but not registered: ontology mapping and persistence are required first"
+            )
 
         # Step 6: Record in history
         result.stage = "complete"

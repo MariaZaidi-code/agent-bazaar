@@ -29,6 +29,7 @@ from app.core.cache import Cache
 from app.discovery.fixtures import FixtureStore
 from app.discovery.oauth import OAuth2Client, TokenStore
 from app.discovery.service import ProviderDefinition, ProviderState
+from app.schemas import ToolSpec
 
 LOGGER = logging.getLogger(__name__)
 
@@ -216,15 +217,15 @@ def extract_schema_from_endpoints(endpoints: list[dict]) -> dict[str, Any]:
     required = []
 
     for endpoint in endpoints:
-        for field in endpoint.get("response_fields", []):
-            name = field.get("name", "")
+        for fld in endpoint.get("response_fields", []):
+            name = fld.get("name", "")
             if not name:
                 continue
             properties[name] = {
-                "type": field.get("type", "string"),
-                "description": field.get("description", ""),
+                "type": fld.get("type", "string"),
+                "description": fld.get("description", ""),
             }
-            if field.get("required"):
+            if fld.get("required"):
                 required.append(name)
 
     return {
@@ -286,6 +287,16 @@ class GenericProvider:
     @property
     def capability(self) -> str:
         return self.definition.capabilities[0] if self.definition.capabilities else "general"
+
+    @property
+    def spec(self) -> ToolSpec:
+        """ToolSpec view of this discovered provider.
+
+        Every other provider exposes ``spec`` for the knowledge graph, the
+        catalogue and ``ProviderRegistry.register``; without it a discovered
+        provider cannot be registered for execution at all.
+        """
+        return self.definition.to_tool_spec()
 
     def _derive_config(self, definition: ProviderDefinition) -> GenericProviderConfig:
         """Derive a GenericProviderConfig from the ProviderDefinition."""

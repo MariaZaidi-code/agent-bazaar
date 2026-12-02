@@ -27,7 +27,7 @@ from agent_bazaar.ingestion.listing_metadata import ListingMetadata
 from agent_bazaar.ingestion.models import NormalizedSpec
 from agent_bazaar.ingestion.openapi import parse_openapi
 from agent_bazaar.ingestion.utility import IngestionUtility
-from app.schemas import ToolSpec
+from app.schemas import ConceptSpec, ToolSpec
 
 LOGGER = logging.getLogger(__name__)
 
@@ -100,10 +100,12 @@ class ProviderDefinition:
     def to_tool_spec(self) -> ToolSpec:
         """Convert to a ToolSpec for the graph and catalogue."""
         inputs = [
-            ToolSpec.model_construct(
+            ConceptSpec(
                 concept=f.get("concept", ""),
                 name=f.get("name", ""),
+                unit=f.get("unit"),
                 datatype=f.get("type", "string"),
+                required=bool(f.get("required", False)),
                 description=f.get("description", ""),
                 fields=f.get("fields", []),
             )
@@ -111,10 +113,12 @@ class ProviderDefinition:
             if f.get("direction") == "input"
         ]
         outputs = [
-            ToolSpec.model_construct(
+            ConceptSpec(
                 concept=f.get("concept", ""),
                 name=f.get("name", ""),
+                unit=f.get("unit"),
                 datatype=f.get("type", "string"),
+                required=bool(f.get("required", False)),
                 description=f.get("description", ""),
                 fields=f.get("fields", []),
             )
@@ -127,6 +131,8 @@ class ProviderDefinition:
             provider_id=self.provider_id,
             description=self.description,
             capability=self.capabilities[0] if self.capabilities else "general",
+            base_url=self.base_url,
+            spec_url=self.source if self.source.startswith(("https://", "http://")) else "",
             inputs=inputs,
             outputs=outputs,
             claims=[],
@@ -723,11 +729,11 @@ def _verify_specification_validity(definition: ProviderDefinition) -> tuple[bool
             notes.append("FAIL: Endpoint missing method")
             valid = False
 
-    for field in definition.fields:
-        if not field.get("name"):
+    for fld in definition.fields:
+        if not fld.get("name"):
             notes.append("FAIL: Field missing name")
             valid = False
-        if not field.get("direction"):
+        if not fld.get("direction"):
             notes.append("FAIL: Field missing direction")
             valid = False
 
@@ -882,16 +888,16 @@ async def map_provider_to_ontology(
 
     # Convert provider fields to FieldSpec objects
     field_specs = []
-    for field in definition.fields:
+    for fld in definition.fields:
         field_specs.append(
             FieldSpec(
-                field_path=field.get("path", ""),
-                name=field.get("name", ""),
-                type=field.get("type", "string"),
-                description=field.get("description", ""),
-                direction=field.get("direction", "output"),
-                endpoint=field.get("endpoint"),
-                method=field.get("method"),
+                field_path=fld.get("path", ""),
+                name=fld.get("name", ""),
+                type=fld.get("type", "string"),
+                description=fld.get("description", ""),
+                direction=fld.get("direction", "output"),
+                endpoint=fld.get("endpoint"),
+                method=fld.get("method"),
             )
         )
 

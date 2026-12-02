@@ -569,6 +569,13 @@
         "datatype": "string",
         "required": false,
         "description": "Uploaded document identifier; the most recent document is used by default."
+      },
+      {
+        "name": "document_ids",
+        "concept": "DocumentReference",
+        "datatype": "array",
+        "required": false,
+        "description": "Selected workspace knowledge source identifiers for scoped retrieval."
       }
     ],
     "outputs": [
@@ -579,7 +586,8 @@
         "fields": [
           "answer",
           "citations",
-          "document_id"
+          "document_id",
+          "document_ids"
         ],
         "description": "Answer grounded in quoted document passages."
       }

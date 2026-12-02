@@ -9,14 +9,18 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import secrets
 import time
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin, urlparse
 
+import httpx
+import yaml
 from fastapi import File, HTTPException, UploadFile
 
 from app.discovery.mapping import DiscoveryMapper
-from app.discovery.service import ProviderState
+from app.discovery.service import ProviderDefinition, ProviderState
 from app.discovery.staging import StagingRegistry
 
 
@@ -37,6 +41,24 @@ def register_discovery_routes(
     so those endpoints report honest outcomes instead of always returning
     ``"mapper": None``.
     """
+    if provider_registry is not None and getattr(staging, "on_verified", None) is None:
+        # Wire verified discovery providers into the executable ProviderRegistry
+        # so a discovered+verified API becomes callable through the same client
+        # as every other provider. Idempotent: already-registered tool ids are
+        # skipped, and a hook failure must never break the discovery flow.
+        def _promote_verified(definition: ProviderDefinition) -> None:
+            from app.discovery.runtime import GenericProvider
+
+            if provider_registry.by_tool(definition.tool_id) is not None:
+                return
+            provider_registry.register(
+                GenericProvider(definition, provider_registry.settings, provider_registry.cache)
+            )
+
+        staging.on_verified = _promote_verified
+        # Promote anything already verified (e.g. loaded from persisted staging).
+        for verified_definition in staging.verified():
+            _promote_verified(verified_definition)
 
     @app.get("/api/discovery")
     async def discovery_status() -> dict[str, Any]:
@@ -299,8 +321,13 @@ def register_discovery_routes(
         uploads_dir = BASE_DIR / "data" / "specs" / "uploads"
         uploads_dir.mkdir(parents=True, exist_ok=True)
 
-        file_path = uploads_dir / file.filename
+        safe_name = Path(file.filename or "openapi.yaml").name
         content = await file.read()
+        if not content:
+            raise HTTPException(status_code=400, detail="Specification file is empty")
+        if len(content) > 10 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Specification exceeds the 10 MB limit")
+        file_path = uploads_dir / f"{secrets.token_hex(8)}-{safe_name}"
         file_path.write_bytes(content)
 
         try:
@@ -316,7 +343,7 @@ def register_discovery_routes(
                     if definition:
                         staging.register(definition)
                         return {
-                            "uploaded": file.filename,
+                            "uploaded": safe_name,
                             "parsed": True,
                             "tool_id": definition.tool_id,
                             "state": definition.state,
@@ -325,7 +352,7 @@ def register_discovery_routes(
             pass
 
         return {
-            "uploaded": file.filename,
+            "uploaded": safe_name,
             "parsed": False,
             "message": "File uploaded. Run discovery to parse and stage.",
         }
@@ -351,7 +378,7 @@ def register_discovery_routes(
                     existing_tools=[],
                 )
             except Exception as exc:
-                raise HTTPException(status_code=400, detail=f"Failed to fetch URL: {exc}")
+                raise HTTPException(status_code=400, detail=f"Failed to fetch URL: {exc}") from exc
         elif spec_content:
             content = spec_content.encode("utf-8")
             definition = staging._service.discover(
@@ -381,16 +408,14 @@ def register_discovery_routes(
     async def discovery_list_sources() -> dict[str, Any]:
         """List configured discovery sources."""
         from app.config import BASE_DIR
-        from app.discovery._legacy import CURATED_APIS
 
         return {
             "sources": [
                 {
                     "type": "apis-guru",
                     "name": "APIs.guru",
-                    "description": "OpenAPI directory with 900+ public APIs",
+                    "description": "Incremental directory scan of public OpenAPI specifications",
                     "url": "https://api.apis.guru/v2/list.json",
-                    "specs_available": len(CURATED_APIS),
                 },
                 {
                     "type": "local",
@@ -405,6 +430,109 @@ def register_discovery_routes(
                 },
             ]
         }
+
+    @app.post("/api/discovery/autodetect")
+    async def discovery_autodetect(payload: dict[str, Any]) -> dict[str, Any]:
+        """Detect an API's OpenAPI document from its service URL and ingest it."""
+        service_url = str(payload.get("base_url") or payload.get("url") or "").strip()
+        if not service_url:
+            raise HTTPException(status_code=422, detail="Provide an API service URL")
+
+        from app.discovery.pipeline import DiscoveryPipeline
+        from app.discovery.runtime import validate_target_url
+
+        try:
+            service_url = validate_target_url(service_url)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if urlparse(service_url).scheme != "https":
+            raise HTTPException(status_code=400, detail="API autodetection requires an HTTPS service URL")
+
+        parsed = urlparse(service_url)
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise HTTPException(
+                status_code=400,
+                detail="Use a public service or OpenAPI URL without embedded credentials or query parameters",
+            )
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        service_root = service_url.rstrip("/") + "/"
+        looks_like_spec = parsed.path.lower().endswith((".json", ".yaml", ".yml")) or "openapi" in parsed.path.lower()
+        candidates = [service_url] if looks_like_spec else []
+        spec_paths = (
+            "openapi.json",
+            "api/openapi.json",
+            ".well-known/openapi.json",
+            "swagger.json",
+            "v3/api-docs",
+            "openapi.yaml",
+            "openapi.yml",
+        )
+        candidates.extend(urljoin(service_root, path) for path in spec_paths)
+        candidates.extend(urljoin(origin + "/", path) for path in spec_paths)
+
+        content: bytes | None = None
+        spec_url = ""
+        errors: list[str] = []
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=False) as client:
+            for candidate in dict.fromkeys(candidates):
+                try:
+                    candidate = validate_target_url(candidate)
+                    async with client.stream(
+                        "GET",
+                        candidate,
+                        headers={"Accept": "application/json, application/yaml, text/yaml"},
+                    ) as response:
+                        if response.status_code != 200:
+                            continue
+                        chunks: list[bytes] = []
+                        size = 0
+                        async for chunk in response.aiter_bytes():
+                            size += len(chunk)
+                            if size > 10 * 1024 * 1024:
+                                raise HTTPException(
+                                    status_code=413,
+                                    detail="OpenAPI specification exceeds the 10 MB limit",
+                                )
+                            chunks.append(chunk)
+                        candidate_content = b"".join(chunks)
+                    parsed_spec = yaml.safe_load(candidate_content.decode("utf-8", errors="replace"))
+                    if isinstance(parsed_spec, dict) and ("openapi" in parsed_spec or "swagger" in parsed_spec):
+                        content = json.dumps(parsed_spec).encode("utf-8")
+                        spec_url = candidate
+                        break
+                except HTTPException:
+                    raise
+                except Exception as exc:
+                    errors.append(f"{candidate}: {type(exc).__name__}")
+
+        if content is None:
+            detail = "No OpenAPI specification was found at the service URL or standard OpenAPI paths."
+            if errors:
+                detail += " Some candidate paths could not be reached."
+            raise HTTPException(status_code=404, detail=detail)
+
+        existing_tools = []
+        if provider_registry is not None:
+            graph = getattr(provider_registry, "graph", None)
+            if graph is not None and callable(getattr(graph, "all", None)):
+                existing_tools = [tool.model_dump(mode="json") for tool in graph.all()]
+        existing_tools.extend(
+            {"id": item.tool_id, "name": item.name, "provider_id": item.provider_id, "base_url": item.base_url}
+            for item in staging.all()
+        )
+
+        mapper_instance = getattr(mapper, "mapper", None) or getattr(mapper, "_mapper", None) or mapper
+        pipeline = DiscoveryPipeline(
+            staging=staging,
+            settings=settings,
+            mapper=mapper_instance,
+            store=store,
+            retriever=retriever,
+            auditor=auditor,
+            provider_registry=provider_registry,
+        )
+        result = await pipeline.run_full_pipeline(content, source=spec_url, existing_tools=existing_tools)
+        return {"spec_url": spec_url, "pipeline": result.to_dict()}
 
     @app.post("/api/discovery/verify-with-auditor")
     async def discovery_verify_with_auditor(tool_ids: list[str] | None = None) -> dict[str, Any]:
@@ -472,14 +600,14 @@ def register_discovery_routes(
                 content_bytes = fetcher.opener(spec_url).read()
                 source = spec_url
             except Exception as exc:
-                raise HTTPException(status_code=400, detail=f"Failed to fetch URL: {exc}")
+                raise HTTPException(status_code=400, detail=f"Failed to fetch URL: {exc}") from exc
         elif spec_content:
             content_bytes = spec_content.encode("utf-8")
             source = source or "inline-content"
         else:
             raise HTTPException(status_code=400, detail="Provide spec_content or spec_url")
 
-        mapper_instance = mapper._mapper if mapper is not None else None
+        mapper_instance = getattr(mapper, "mapper", None) or getattr(mapper, "_mapper", None) or mapper
 
         pipeline = DiscoveryPipeline(
             staging=staging,

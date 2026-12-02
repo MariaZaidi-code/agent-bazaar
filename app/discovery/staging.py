@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -39,10 +40,15 @@ class StagingRegistry:
         staging_dir: Path,
         specs_dir: Path,
         overrides_path: Path | None = None,
+        on_verified: Callable[[ProviderDefinition], None] | None = None,
     ):
         self.staging_dir = staging_dir
         self.specs_dir = specs_dir
         self.overrides_path = overrides_path
+        # Promotion hook: called whenever a VERIFIED definition enters the
+        # registry so the executable ProviderRegistry can pick it up.
+        # Installed before _load() so persisted verified providers promote too.
+        self.on_verified = on_verified
         self._service = DiscoveryService(
             specs_dir=specs_dir,
             staging_dir=staging_dir,
@@ -64,6 +70,13 @@ class StagingRegistry:
         self._by_provider[definition.provider_id] = definition
         for capability in definition.capabilities:
             self._by_capability.setdefault(capability, []).append(definition)
+        if definition.state == ProviderState.VERIFIED and self.on_verified is not None:
+            try:
+                self.on_verified(definition)
+            except Exception as exc:  # pragma: no cover - defensive
+                LOGGER.warning(
+                    "on_verified hook failed for %s: %s", definition.tool_id, exc
+                )
         return definition
 
     def get(self, tool_id: str) -> ProviderDefinition | None:

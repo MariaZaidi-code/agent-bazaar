@@ -66,6 +66,8 @@ class ToolSpec(BaseModel):
     provider_id: str
     description: str
     capability: str
+    base_url: str = ""
+    spec_url: str = ""
     inputs: list[ConceptSpec] = Field(default_factory=list)
     outputs: list[ConceptSpec] = Field(default_factory=list)
     claims: list[ClaimSpec] = Field(default_factory=list)
@@ -379,6 +381,7 @@ class DocumentInfo(BaseModel):
     tags: list[str] = Field(default_factory=list)
     version: int = 1
     chunks: int = 0
+    visibility: str = "private"
     created_at: datetime = Field(default_factory=utcnow)
 
 
