@@ -11,6 +11,7 @@ const state = {
   result: null,
   documents: [],
   selectedDocument: "",
+  selectedTaskDocumentIds: [],
   documentQuery: "",
   documentDetail: null,
   documentAnswer: null,
@@ -23,12 +24,17 @@ const state = {
   monitoringFetchedAt: null,
   marketQuery: "",
   marketCapability: "all",
+  marketGoal: "",
+  publicWorkflows: [],
+  publicOutcomes: null,
+  discoveryCandidates: [],
   marketSort: "trust",
   marketFilters: {
     free: false,
     keyless: false,
     executable: false,
     verifiable: false,
+    recommended: false,
     incidents: false,
     saved: false,
   },
@@ -60,37 +66,37 @@ const state = {
 
 const SAMPLES = [
   {
-    label: "Weather + FX",
+    label: "Weather and currency",
     text: "What is the temperature in Lahore tomorrow, and what is 200 USD in PKR?",
   },
   {
-    label: "University SQL",
-    text: "How many students are enrolled in the BS Artificial Intelligence program?",
-  },
-  {
-    label: "Public holidays",
+    label: "Pakistan public holidays",
     text: "Which public holidays does Pakistan have in 2026?",
   },
   {
-    label: "Country + research",
+    label: "Country facts and research",
     text: "Compare the population of Japan and find recent research papers on knowledge graphs.",
   },
   {
-    label: "Document QA",
-    text: "According to the uploaded document, what is the main goal of the project?",
+    label: "Space launch",
+    text: "What was the latest SpaceX launch? Share the date and source.",
   },
   {
-    label: "Space + joke",
-    text: "What was the latest SpaceX launch, and tell me a random joke.",
-  },
-  {
-    label: "Cat fact + trivia",
+    label: "Cat fact and trivia",
     text: "Give me a random cat fact and a trivia question.",
   },
   {
-    label: "Advice + activity",
+    label: "Ideas for when I’m bored",
     text: "Give me some advice and suggest an activity to do when bored.",
   },
+];
+
+const PUBLIC_GOALS = [
+  { id: "weather", label: "Check local conditions", capabilities: ["GetWeatherForecast", "GetWeatherAlerts", "GetAirQuality", "GetMarineForecast"] },
+  { id: "places", label: "Find a place or route", capabilities: ["SearchLocations", "GetRoute", "GeocodeLocation", "GetNearbyPlaces", "GetPlaceDetails"] },
+  { id: "research", label: "Build a research brief", capabilities: ["SearchResearchPapers", "SearchNews", "SearchBooks", "SearchWikidata", "GetDBpediaSummary"] },
+  { id: "language", label: "Translate or improve writing", capabilities: ["TranslateText", "TranslateTextLibre", "CheckGrammar"] },
+  { id: "travel", label: "Compare travel basics", capabilities: ["GetCountryFacts", "GetPublicHolidays", "GetTravelGuide", "GetCurrentTime", "GetExchangeRate"] },
 ];
 
 const CAPABILITY_ICONS = {
@@ -333,7 +339,13 @@ function claimLabelForTool(toolId) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, options);
+  const headers = new Headers(options.headers || {});
+  const method = String(options.method || "GET").toUpperCase();
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const csrfCookie = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith("csrf_token="));
+    if (csrfCookie) headers.set("X-CSRF-Token", decodeURIComponent(csrfCookie.slice("csrf_token=".length)));
+  }
+  const response = await fetch(path, { ...options, headers });
   if (!response.ok) {
     let detail = `Request failed (${response.status})`;
     try {
@@ -376,10 +388,6 @@ function toast(message, kind = "", suggestion = "") {
   element.className = `toast ${kind}`.trim();
   window.clearTimeout(toast.timer);
   toast.timer = window.setTimeout(() => element.classList.add("hidden"), 4200);
-}
-
-function delay(milliseconds) {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
 
 function currentTheme() {
@@ -505,9 +513,9 @@ function loadHealth() {
 
 function loadToolsData() {
   state.toolsLoading = true;
-  return api("/api/tools")
+  return api("/api/public/services")
     .then((data) => {
-      state.tools = data.tools || [];
+      state.tools = data.services || data.tools || [];
       state.toolsError = null;
       return state.tools;
     })
@@ -717,6 +725,10 @@ function bindModals() {
 const PALETTE_NAV = [
   { title: "Ask", subtitle: "Ask anything and inspect the answer", icon: "grid", href: "/dashboard" },
   { title: "Find tools", subtitle: "Search the service catalogue", icon: "box", href: "/marketplace" },
+  { title: "Agent marketplace", subtitle: "Find task-focused agents to add", icon: "box", href: "/agent-marketplace" },
+  { title: "My agents", subtitle: "Run installed agents and manage drafts", icon: "grid", href: "/agents" },
+  { title: "Workflows", subtitle: "Run agents in a saved sequence", icon: "pulse", href: "/workflows" },
+  { title: "Execution center", subtitle: "Inspect recent runs and traces", icon: "pulse", href: "/runs" },
   { title: "Health", subtitle: "See what is working and what changed", icon: "pulse", href: "/monitor" },
   { title: "Files", subtitle: "Upload, preview and ask about a file", icon: "file", href: "/documents" },
   { title: "Why trust", subtitle: "See the evidence behind a tool", icon: "shield", href: "/library" },
@@ -1088,35 +1100,37 @@ function stageData(result) {
     result.status === "completed" ? "completed" : result.status === "partial" ? "partial" : "failed";
   return [
     {
-      title: "Finding tools",
+      title: "Finding relevant services",
       summary: candidates.length
-        ? `${candidates.length} candidates across ${result.candidate_lists?.length || 0} capabilities`
-        : "No candidates retrieved",
+        ? `Found ${candidates.length} possible services for this request`
+        : "No connected service matched this request",
       status: filtered || candidates.length ? "completed" : "failed",
       ms: result.metrics?.retrieval_ms,
     },
     {
-      title: "Type checking",
-      summary: `${eligible.length} / ${candidates.length} candidates passed typed filtering`,
+      title: "Checking service compatibility",
+      summary: `${eligible.length} of ${candidates.length} services can accept the information this task needs`,
       status: eligible.length ? "completed" : "failed",
       ms: null,
     },
     {
-      title: "Claim Verification",
-      summary: `${verified.length} evidence-backed candidates surviving`,
+      title: "Checking available evidence",
+      summary: verified.length
+        ? `${verified.length} service${verified.length === 1 ? " has" : "s have"} evidence supporting its listed capability`
+        : "No independent check was available for the matched services",
       status: validLinks.length || verified.length ? "completed" : "partial",
       ms: result.metrics?.verification_ms,
     },
     {
-      title: "Type-Checked Composition",
+      title: "Preparing the requests",
       summary: result.plan?.valid
-        ? `${validLinks.length} / ${links.length} links validated · plan accepted`
-        : `${result.plan?.errors?.length || 0} composition error(s)`,
+        ? `${validLinks.length} of ${links.length} service connections passed checks`
+        : `Could not prepare the requests (${result.plan?.errors?.length || 0} issue${result.plan?.errors?.length === 1 ? "" : "s"})`,
       status: result.plan?.valid ? "completed" : "failed",
       ms: result.metrics?.composition_ms,
     },
     {
-      title: "Execution",
+      title: "Getting the information",
       summary: substituted.length
         ? `${completedSteps.length} / ${steps.length} calls · recovered via ${substituted.map((step) => step.tool_id).join(", ")}`
         : `${completedSteps.length} / ${steps.length} calls completed`,
@@ -1169,6 +1183,16 @@ function resultCard(step, result) {
   const claim = selectedClaim(result, step);
   const providerLabel = `${step.tool_name || step.tool_id || "Provider"}`;
   const commonCode = `${step.tool_id} · ${capability}`;
+  let endpointLink = "";
+  const safeSource = safeEvidenceUrl(step.source || "");
+  if (safeSource) {
+    try {
+      const parsed = new URL(safeSource);
+      const sourceUrl = `${parsed.origin}${parsed.pathname}`;
+      endpointLink = `<a href="${esc(sourceUrl)}" target="_blank" rel="noreferrer">Provider source</a>`;
+    } catch {}
+  }
+  const dataMode = step.cached ? "Cached response" : result.mode === "fixture" ? "Offline example data" : "Provider response";
   let label = capability;
   let value = "Result";
   let suffix = "";
@@ -1248,7 +1272,7 @@ function resultCard(step, result) {
     <div class="result-value"><strong>${esc(value)}</strong><span>${esc(suffix)}</span></div>
     <p class="result-detail">${detail}</p>
     ${list ? `<ul class="result-list">${list}</ul>` : ""}
-    <div class="result-code">${esc(commonCode)} · ${formatNumber(step.latency_ms, 1)} ms${step.cached ? " · cache hit" : ""}${step.substituted_from ? ` · substituted for ${esc(step.substituted_from)}` : ""}</div>
+    <div class="result-code">${esc(commonCode)} · ${esc(dataMode)} · ${formatNumber(step.latency_ms, 1)} ms${endpointLink ? ` · ${endpointLink}` : ""}${step.substituted_from ? ` · substituted for ${esc(step.substituted_from)}` : ""}</div>
   </article>`;
 }
 
@@ -1258,6 +1282,11 @@ function renderResult(result) {
   const content = $("#answer-content");
   if (empty) empty.classList.add("hidden");
   if (content) content.classList.remove("hidden");
+  const feedback = $("#task-feedback");
+  feedback?.classList.toggle("hidden", !result.task_id);
+  const feedbackStatus = $("#task-feedback-status");
+  if (feedbackStatus) feedbackStatus.textContent = "";
+  $$('[data-task-feedback]').forEach((button) => { button.disabled = false; button.classList.remove("is-active"); });
   const answerText = $("#answer-text");
   if (answerText) answerText.textContent = result.answer || "No answer returned.";
   const label = $(".answer-label");
@@ -1267,23 +1296,37 @@ function renderResult(result) {
       result.status === "completed"
         ? substituted
           ? "Recovered response"
-          : "Verified response"
+          : "Agent response"
         : result.status === "partial"
           ? "Partial response"
           : "Run failed";
   }
+  const privacyNote = $("#result-privacy-note");
+  if (privacyNote) privacyNote.textContent = result.mode === "fixture"
+    ? "This result used offline example data. It may not reflect current conditions."
+    : "This result may include live, cached, or offline provider data. Check the source details below.";
   const steps = terminalSteps(result);
   const cards = $("#result-cards");
   if (cards) {
     cards.style.gridTemplateColumns = steps.length === 1 ? "1fr" : "";
     cards.innerHTML = steps.map((step) => resultCard(step, result)).join("");
   }
-  const evidenceCount = steps.filter((step) => ["Verified", "Supported"].includes(String(selectedClaim(result, step)))).length;
+  const evidenceCount = steps.filter(
+    (step) => step.capability !== "AnswerFromDocument" && ["Verified", "Supported"].includes(String(selectedClaim(result, step)))
+  ).length;
+  const documentEvidence = [
+    ...(result.document_context || []),
+    ...steps
+      .filter((step) => step.capability === "AnswerFromDocument")
+      .flatMap((step) => step.output?.answer?.citations || []),
+  ];
+  const documentSources = [...new Map(documentEvidence.filter((item) => item.document_id).map((item) => [item.document_id, item])).values()];
   const sourceCount = $("#source-count");
   if (sourceCount) {
-    sourceCount.className = `badge ${evidenceCount ? "supported" : "neutral"}`;
-    sourceCount.innerHTML = evidenceCount
-      ? `${icon("shield")}${evidenceCount} evidence-backed source${evidenceCount === 1 ? "" : "s"}`
+    const totalSources = evidenceCount + documentSources.length;
+    sourceCount.className = `badge ${totalSources ? "supported" : "neutral"}`;
+    sourceCount.innerHTML = totalSources
+      ? `${icon("shield")}${totalSources} evidence source${totalSources === 1 ? "" : "s"}`
       : `${icon("alert")}No evidence-backed sources`;
   }
   const foot = $("#result-foot");
@@ -1291,6 +1334,9 @@ function renderResult(result) {
     const chips = steps.map(
       (step) => `<span class="source-chip">${icon("shield")}${esc(step.tool_name || step.tool_id)} · ${formatNumber(step.latency_ms, 1)} ms</span>`
     );
+    for (const source of documentSources) {
+      chips.push(`<span class="source-chip">${icon("file-text")}${esc(source.name || source.document_id)} · passage ${Number(source.chunk_index ?? 0) + 1}</span>`);
+    }
     if (result.status !== "completed") {
       chips.push(`<span class="source-chip">${icon("alert")}${esc(result.error || "Run requires attention")}</span>`);
     }
@@ -1405,7 +1451,7 @@ async function runTask(text) {
     const result = await api("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ task }),
+      body: JSON.stringify({ task, document_ids: [...state.selectedTaskDocumentIds] }),
     });
     renderResult(result);
     window.history.replaceState(null, "", `/dashboard?task=${encodeURIComponent(result.task_id)}`);
@@ -1414,7 +1460,7 @@ async function runTask(text) {
       result.status === "completed"
         ? result.answer?.includes("substitute") || (result.plan?.steps || []).some((step) => step.substituted_from)
           ? "Chain self-healed with a compatible substitute."
-          : "Verified chain completed."
+          : "Task completed. Review the sources and limitations."
         : result.status === "partial"
           ? "Chain partially completed. Inspect the trace."
           : "Chain failed. Inspect the trace for the reason.";
@@ -1447,14 +1493,8 @@ async function loadHistory() {
   list.innerHTML = `<div class="empty-panel compact"><strong>Loading history</strong><p class="loading-dots"></p></div>`;
   try {
     const params = new URLSearchParams({ limit: "20" });
-    const query = $("#history-query")?.value?.trim();
-    const status = $("#history-status")?.value;
-    if (query) params.set("q", query);
-    if (status) params.set("status", status);
     const data = await api(`/api/tasks/recent?${params}`);
     state.recent = data.tasks || [];
-    const count = $("#history-count");
-    if (count) count.textContent = `${data.total || state.recent.length} run${Number(data.total) === 1 ? "" : "s"}`;
     list.innerHTML = state.recent.length
       ? state.recent
           .map(
@@ -1472,11 +1512,6 @@ async function loadHistory() {
 
 function bindHistory() {
   $("#open-history")?.addEventListener("click", () => openModal("history-modal"));
-  $("#history-apply")?.addEventListener("click", () => loadHistory());
-  $("#history-query")?.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") loadHistory();
-  });
-  $("#history-status")?.addEventListener("change", () => loadHistory());
   $("#history-list")?.addEventListener("click", async (event) => {
     const item = event.target.closest("[data-history-task]");
     if (!item) return;
@@ -1515,30 +1550,112 @@ function renderWorkspaceStrip() {
     ? `<strong class="skeleton" style="width:54px;height:22px">&nbsp;</strong><small>Loading catalogue</small>`
     : state.toolsError
       ? `<strong>—</strong><small>Catalogue unavailable</small>`
-      : `<strong>${state.tools.length}</strong><small>${new Set(state.tools.map((tool) => tool.capability)).size} capabilities</small>`;
+      : `<strong>${state.tools.length}</strong><small>ways to look up information</small>`;
   const trustMetric = !state.monitoring
     ? `<strong>—</strong><small>Monitoring unavailable</small>`
     : trust === null
-      ? `<strong>—</strong><small>No observations yet</small>`
-      : `<strong>${formatTrust(trust)}</strong><small>${observed.length} observed provider${observed.length === 1 ? "" : "s"}</small>`;
+      ? `<strong>—</strong><small>No request history yet</small>`
+      : `<strong>${formatTrust(trust)}</strong><small>from ${observed.length} service${observed.length === 1 ? "" : "s"} with request history</small>`;
   const breakerMetric = !state.monitoring
     ? `<strong>—</strong><small>Monitoring unavailable</small>`
-    : `<strong class="${open ? "alert" : ""}">${open}</strong><small>${(state.monitoring.breakers || []).length} links watched</small>`;
+    : `<strong class="${open ? "alert" : ""}">${open}</strong><small>paused after repeated errors</small>`;
   const auditorMetric = state.auditorError
     ? `<strong>—</strong><small>Auditor unavailable</small>`
     : !state.auditor
       ? `<strong class="skeleton" style="width:80px;height:22px">&nbsp;</strong><small>Checking coverage</small>`
-      : `<strong>${mapped}</strong><small>${esc(state.auditor.mode)} mode · ${state.auditor.catalog_tools} catalogue tools</small>`;
+      : `<strong>${mapped}</strong><small>services with response checks available</small>`;
   container.innerHTML = `
-    <div class="strip-metric"><span>Marketplace</span>${toolsMetric}</div>
-    <div class="strip-metric"><span>Average trust</span>${trustMetric}</div>
-    <div class="strip-metric"><span>Open circuits</span>${breakerMetric}</div>
-    <div class="strip-metric"><span>Auditor</span>${auditorMetric}</div>`;
+    <div class="strip-metric"><span>Connected services</span>${toolsMetric}</div>
+    <div class="strip-metric"><span>Service history</span>${trustMetric}</div>
+    <div class="strip-metric"><span>Temporarily paused</span>${breakerMetric}</div>
+    <div class="strip-metric"><span>Response checks</span>${auditorMetric}</div>`;
+}
+
+function persistTaskDocumentSelection() {
+  try {
+    localStorage.setItem("ab_task_documents", JSON.stringify(state.selectedTaskDocumentIds));
+  } catch {}
+}
+
+function updateTaskContextCount() {
+  const count = $("#task-context-count");
+  if (!count) return;
+  const selected = state.documents.filter((item) => state.selectedTaskDocumentIds.includes(item.document_id));
+  count.textContent = selected.length
+    ? `${selected.length} source${selected.length === 1 ? "" : "s"} selected`
+    : "No sources selected";
+}
+
+async function loadTaskContextSources() {
+  const container = $("#task-context-options");
+  if (!container) return;
+  container.innerHTML = `<span class="small muted">Loading workspace sources…</span>`;
+  try {
+    const result = await api("/api/documents");
+    state.documents = result.documents || [];
+    let stored = [];
+    try { stored = JSON.parse(localStorage.getItem("ab_task_documents") || "[]"); } catch {}
+    state.selectedTaskDocumentIds = (Array.isArray(stored) ? stored : []).filter((id) =>
+      state.documents.some((item) => item.document_id === id)
+    );
+    if (!state.documents.length) {
+      container.innerHTML = `<span class="small muted">No workspace sources yet. <a href="/documents" class="text-link">Add knowledge sources</a></span>`;
+      updateTaskContextCount();
+      return;
+    }
+    container.innerHTML = state.documents.map((item) => `
+      <label class="task-context-option">
+        <input type="checkbox" data-task-document="${esc(item.document_id)}" ${state.selectedTaskDocumentIds.includes(item.document_id) ? "checked" : ""}>
+        <span><strong>${esc(item.name)}</strong><small>${formatNumber(item.chunks, 0)} evidence passages · ${formatFileSize(item.size_bytes)}</small></span>
+      </label>`).join("");
+    container.addEventListener("change", (event) => {
+      const input = event.target.closest("[data-task-document]");
+      if (!input) return;
+      const selected = new Set(state.selectedTaskDocumentIds);
+      if (input.checked && selected.size >= 20) {
+        input.checked = false;
+        toast("A task can use up to 20 knowledge sources.", "bad");
+        return;
+      }
+      if (input.checked) selected.add(input.dataset.taskDocument);
+      else selected.delete(input.dataset.taskDocument);
+      state.selectedTaskDocumentIds = [...selected];
+      persistTaskDocumentSelection();
+      updateTaskContextCount();
+    });
+    updateTaskContextCount();
+  } catch (error) {
+    container.innerHTML = `<span class="small muted">Workspace sources unavailable: ${esc(error.message)}</span>`;
+  }
 }
 
 function initDashboard() {
   renderWorkspaceStrip();
   renderSamples();
+  loadPublicWorkflows();
+  $("#home-public-workflows")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-public-workflow]");
+    if (button) startPublicWorkflow(button.dataset.publicWorkflow);
+  });
+  $("#task-feedback")?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-task-feedback]");
+    if (!button || !state.result?.task_id) return;
+    button.disabled = true;
+    try {
+      await api(`/api/tasks/${encodeURIComponent(state.result.task_id)}/feedback`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ useful: button.dataset.taskFeedback === "yes" }),
+      });
+      const status = $("#task-feedback-status");
+      if (status) status.textContent = "Thanks. Your rating helps us improve these workflows.";
+      $$('[data-task-feedback]').forEach((item) => { item.disabled = true; });
+    } catch (error) {
+      button.disabled = false;
+      toast(`We couldn't save that rating: ${error.message}`, "bad");
+    }
+  });
+  loadTaskContextSources();
   bindHistory();
   $("#export-json")?.addEventListener("click", exportResult);
   const form = $("#task-form");
@@ -1588,10 +1705,10 @@ function catalogueStats() {
     : null;
   const monitoringMissing = !state.monitoring;
   return `
-    <div class="catalogue-stat"><strong>${state.toolsLoading ? "—" : tools.length}</strong><span>Registered<br>services</span></div>
-    <div class="catalogue-stat closed"><strong>${closed === null ? "—" : closed}</strong><span>Closed<br>circuits</span></div>
-    <div class="catalogue-stat ${open ? "open" : "closed"}"><strong>${monitoringMissing ? "—" : open}</strong><span>Open<br>circuits</span></div>
-    <div class="catalogue-stat"><strong>${trust === null ? "—" : formatTrust(trust)}</strong><span>${monitoringMissing ? "Monitoring unavailable" : observed.length ? `Average of ${observed.length} observed` : "No observations yet"}</span></div>`;
+    <div class="catalogue-stat"><strong>${state.toolsLoading ? "—" : tools.length}</strong><span>Connected<br>services</span></div>
+    <div class="catalogue-stat closed"><strong>${closed === null ? "—" : closed}</strong><span>Currently<br>available</span></div>
+    <div class="catalogue-stat ${open ? "open" : "closed"}"><strong>${monitoringMissing ? "—" : open}</strong><span>Temporarily<br>paused after errors</span></div>
+    <div class="catalogue-stat"><strong>${trust === null ? "—" : formatTrust(trust)}</strong><span>${monitoringMissing ? "Service history unavailable" : observed.length ? `Average from ${observed.length} services with request history` : "No request history yet"}</span></div>`;
 }
 
 function capabilityCounts() {
@@ -1625,6 +1742,66 @@ function renderCapabilityControls() {
   });
 }
 
+function renderPublicGoals() {
+  const container = $("#public-goal-chips");
+  if (!container) return;
+  container.innerHTML =
+    '<button class="public-goal-chip ' + (state.marketGoal ? "" : "is-active") + '" type="button" data-public-goal="">All tasks</button>' +
+    PUBLIC_GOALS.map((goal) =>
+      '<button class="public-goal-chip ' + (state.marketGoal === goal.id ? "is-active" : "") + '" type="button" data-public-goal="' + esc(goal.id) + '">' + esc(goal.label) + "</button>"
+    ).join("");
+}
+
+async function loadPublicWorkflows() {
+  try {
+    const params = new URLSearchParams();
+    if (state.marketGoal) params.set("goal", state.marketGoal);
+    const payload = await api(`/api/public/workflows${params.size ? `?${params}` : ""}`);
+    state.publicWorkflows = payload.workflows || [];
+  } catch {
+    state.publicWorkflows = [];
+  }
+  renderPublicWorkflowCards("home-public-workflows", 3);
+  renderPublicWorkflowCards("market-public-workflows");
+}
+
+async function loadPublicOutcomes() {
+  const container = $("#market-public-outcomes");
+  if (!container) return;
+  try {
+    state.publicOutcomes = await api("/api/public/outcomes");
+    const data = state.publicOutcomes;
+    const useful = data.useful_rate === null || data.useful_rate === undefined ? "No ratings yet" : `${Math.round(data.useful_rate * 100)}% of ratings said useful`;
+    container.innerHTML = `<span><strong>${formatNumber(data.tasks_completed || 0, 0)}</strong> tasks completed on this installation</span><span>${esc(useful)}</span><small>These numbers describe this installation only; they are not a measure of answer accuracy.</small>`;
+  } catch {
+    container.textContent = "Public outcome metrics are not available yet.";
+  }
+}
+
+function renderPublicWorkflowCards(containerId, limit = 0) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const query = containerId === "market-public-workflows" ? String(state.marketQuery || "").trim().toLowerCase() : "";
+  const matching = query
+    ? state.publicWorkflows.filter((workflow) => `${workflow.title} ${workflow.summary} ${workflow.task} ${workflow.audience}`.toLowerCase().includes(query))
+    : state.publicWorkflows;
+  const workflows = limit ? matching.slice(0, limit) : matching;
+  container.innerHTML = workflows.length ? workflows.map((workflow) => `
+    <article class="public-workflow-card">
+      <div class="public-workflow-top"><span class="badge neutral">Example request</span><span class="small muted">${esc(workflow.audience || "For anyone")}</span></div>
+      <h3>${esc(workflow.title)}</h3><p>${esc(workflow.summary)}</p>
+      <details><summary>What it asks and what to keep in mind</summary><ol>${(workflow.steps || []).map((step) => `<li>${esc(step)}</li>`).join("")}</ol><ul>${(workflow.safeguards || []).map((item) => `<li>${esc(item)}</li>`).join("")}</ul></details>
+      <button class="btn primary small" type="button" data-public-workflow="${esc(workflow.id)}">Use this example</button>
+    </article>`).join("") : '<p class="small muted">No workflows match this goal yet. Try another goal or describe your task above.</p>';
+}
+
+function startPublicWorkflow(workflowId) {
+  const workflow = state.publicWorkflows.find((entry) => entry.id === workflowId);
+  if (!workflow) return;
+  try { localStorage.setItem("agent-bazaar-task", workflow.task); } catch {}
+  window.location.href = "/dashboard#task-input";
+}
+
 function mappedToolIds() {
   return new Set((state.auditor?.mappings || []).map((mapping) => mapping.app_tool_id));
 }
@@ -1635,11 +1812,14 @@ function filteredTools() {
   const breakerByProvider = new Map((state.monitoring?.breakers || []).map((breaker) => [breaker.key.split("->").pop(), breaker.state]));
   return state.tools
     .filter((tool) => {
+      const goal = PUBLIC_GOALS.find((item) => item.id === state.marketGoal);
+      if (goal && !goal.capabilities.includes(tool.capability)) return false;
       if (state.marketCapability !== "all" && tool.capability !== state.marketCapability) return false;
       if (state.marketFilters.free && String(tool.pricing_tier || "").toLowerCase() !== "free") return false;
       if (state.marketFilters.keyless && String(tool.access_requirement || "").toLowerCase() !== "keyless") return false;
       if (state.marketFilters.executable && !tool.is_executable) return false;
       if (state.marketFilters.verifiable && !mapped.has(tool.id)) return false;
+      if (state.marketFilters.recommended && !tool.recommendable) return false;
       if (state.marketFilters.saved && !state.savedTools.has(tool.id)) return false;
       if (state.marketFilters.incidents) {
         const stateValue = breakerByProvider.get(tool.provider_id) || tool.breaker || "closed";
@@ -1688,6 +1868,8 @@ function toolCard(tool) {
   const quality = Number(tool.doc_quality || 0);
   const coverage = Number(tool.mapping_coverage || 0);
   const mapping = auditorMapping(tool.id);
+  const publicStatus = tool.verification_status || claim;
+  const evidenceCount = (tool.evidence_sources || []).length;
   const schema = `${(tool.inputs || []).map((input) => input.concept).join(" + ") || "No inputs"} → ${(tool.outputs || []).map((output) => output.concept).join(" + ") || "No outputs"}`;
   const priceLabel = tool.price ? `$${formatNumber(tool.price, 2)}` : titleCase(tool.pricing_tier || "unknown");
   return `<article class="window-card tool-card ${esc(breaker)}" data-tool-id="${esc(tool.id)}" tabindex="0" role="button" aria-label="Inspect ${esc(tool.name)}" aria-haspopup="dialog">
@@ -1700,13 +1882,14 @@ function toolCard(tool) {
         <button class="favorite-toggle ${state.savedTools.has(tool.id) ? "is-saved" : ""}" type="button" data-favorite-tool="${esc(tool.id)}" aria-pressed="${state.savedTools.has(tool.id)}" aria-label="${state.savedTools.has(tool.id) ? "Remove from saved tools" : "Save tool"}">${icon("star")}</button>
       </div>
       <p class="tool-description">${esc(tool.description)}</p>
-      <div class="tool-claim-row">${claimBadge(claim)}${mapping ? `<span class="badge neutral" title="Auditor catalogue mapping: ${esc(mapping.catalog_tool_id)}">${icon("shield")}Auditor mapped</span>` : ""}<span class="tool-probe">${probes} probe${probes === 1 ? "" : "s"} · ${calls} call${calls === 1 ? "" : "s"}</span></div>
+      <div class="tool-claim-row">${claimBadge(`Provider claim: ${claim}`)}${mapping ? `<span class="badge neutral" title="Auditor catalogue mapping: ${esc(mapping.catalog_tool_id)}">${icon("shield")}Auditor mapped</span>` : ""}<span class="tool-probe">${probes} probe${probes === 1 ? "" : "s"} · ${calls} call${calls === 1 ? "" : "s"}</span></div>
       <div class="tool-offering-row">
         ${tierBadge(tool.pricing_tier)}
         ${accessBadge(tool.access_requirement)}
         ${reason ? `<span class="badge contradicted">${esc(reason)}</span>` : ""}
       </div>
       <div class="tool-offering-meta">
+        <span class="public-evidence-summary">${esc(publicStatus)} · ${evidenceCount} linked source${evidenceCount === 1 ? "" : "s"}</span>
         ${ratingLabel(tool)}
         <span class="mono">docs ${quality.toFixed(2)} · coverage ${coverage.toFixed(2)}</span>
       </div>
@@ -1743,6 +1926,7 @@ function updateMarketQueryUrl() {
   const params = new URLSearchParams();
   if (state.marketCapability !== "all") params.set("capability", state.marketCapability);
   if (state.marketQuery.trim()) params.set("q", state.marketQuery.trim());
+  if (state.marketGoal) params.set("goal", state.marketGoal);
   const next = params.toString() ? `/marketplace?${params}` : "/marketplace";
   window.history.replaceState(null, "", next);
 }
@@ -1751,6 +1935,8 @@ function renderMarketplace() {
   const stats = $("#catalogue-stats");
   if (stats) stats.innerHTML = catalogueStats();
   renderCapabilityControls();
+  renderPublicGoals();
+  renderPublicWorkflowCards("market-public-workflows");
   const grid = $("#tools-grid");
   const empty = $("#tools-empty");
   const loading = $("#tools-loading");
@@ -1770,8 +1956,8 @@ function renderMarketplace() {
       if (emptyTitle) emptyTitle.textContent = state.tools.length ? "No tools match" : "Catalogue is empty";
       if (emptyCopy) {
         emptyCopy.textContent = state.tools.length
-          ? "Change the search or filter to inspect the rest of the catalogue."
-          : "No tools are registered in this sandbox yet.";
+          ? "Change your goal, search, or filter to inspect more public services."
+          : "No services are available in the public catalogue yet.";
       }
     }
   }
@@ -1785,11 +1971,89 @@ function renderMarketplace() {
   document.dispatchEvent(new CustomEvent("platform:market-rendered"));
 }
 
+function renderDiscoveryCandidates() {
+  const panel = $("#public-discovery-panel");
+  const container = $("#public-discovery-candidates");
+  const count = $("#public-discovery-count");
+  if (!panel || !container) return;
+  const candidates = state.discoveryCandidates || [];
+  panel.classList.toggle("hidden", candidates.length === 0);
+  if (count) count.textContent = candidates.length + " candidate" + (candidates.length === 1 ? "" : "s");
+  container.innerHTML = candidates.map((candidate) => {
+    const title = candidate.name || candidate.id || candidate.tool_id || "API candidate";
+    const status = String(candidate.state || "discovered");
+    const details = (candidate.endpoint_count || 0) + " operations" +
+      (candidate.duplicate_of ? " · duplicates " + candidate.duplicate_of : "") +
+      (candidate.installed ? " · available in catalogue" : "");
+    return '<article class="public-discovery-row"><div><strong>' + esc(title) +
+      '</strong><small>' + esc(candidate.base_url || candidate.provider_id || "Source URL unavailable") +
+      '</small><small>' + esc(details) + '</small></div><span class="status-pill ' +
+      esc(status) + '">' + esc(titleCase(status)) + '</span></article>';
+  }).join("");
+}
+
+async function loadDiscoveryCandidates() {
+  try {
+    const payload = await api("/api/discovery/candidates");
+    state.discoveryCandidates = payload.candidates || [];
+    renderDiscoveryCandidates();
+  } catch {
+    state.discoveryCandidates = [];
+    renderDiscoveryCandidates();
+  }
+}
+
+async function autodetectApi(event) {
+  event.preventDefault();
+  const input = $("#api-autodetect-url");
+  const button = $("#api-autodetect-submit");
+  const resultBox = $("#api-autodetect-result");
+  const baseUrl = input?.value.trim();
+  if (!baseUrl || !resultBox) return;
+  resultBox.classList.remove("hidden", "good", "bad");
+  resultBox.textContent = "Checking for an OpenAPI specification…";
+  if (button) { button.disabled = true; button.textContent = "Detecting…"; }
+  try {
+    const result = await api("/api/discovery/autodetect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ base_url: baseUrl }),
+    });
+    const pipeline = result.pipeline || {};
+    await loadDiscoveryCandidates();
+    const details = [
+      `${pipeline.tool_id || "API"}: ${pipeline.registered ? "verified and added to the marketplace" : "detected; not yet available to task routing"}`,
+      result.spec_url,
+      ...(pipeline.notes || []).slice(-2),
+      ...(pipeline.errors || []),
+    ].filter(Boolean);
+    resultBox.classList.add(pipeline.registered ? "good" : "bad");
+    resultBox.textContent = details.join(" · ");
+    if (pipeline.registered) {
+      if (input) input.value = "";
+      await loadToolsData();
+      renderMarketplace();
+      toast("API discovered, mapped and verified for the marketplace.", "ok");
+    } else {
+      toast("API was detected but did not pass the mapping and verification gates.", "bad");
+    }
+  } catch (error) {
+    resultBox.classList.add("bad");
+    resultBox.textContent = error.message;
+    toast(`API discovery failed: ${error.message}`, "bad");
+  } finally {
+    if (button) { button.disabled = false; button.innerHTML = `${icon("search")}Auto-detect API`; }
+  }
+}
+
 function initMarketplace() {
   const params = new URLSearchParams(window.location.search);
   const capability = params.get("capability");
   state.marketCapability = capability || "all";
   state.marketQuery = params.get("q") || "";
+  state.marketGoal = PUBLIC_GOALS.some((goal) => goal.id === params.get("goal")) ? params.get("goal") : "";
+  loadPublicWorkflows();
+  loadPublicOutcomes();
   const search = $("#market-search");
   const recentBox = $("#recent-searches");
   function recentSearches() {
@@ -1808,6 +2072,19 @@ function initMarketplace() {
     } catch {}
     renderRecentSearchDropdown(search.value);
   }
+  $("#public-goal-chips")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-public-goal]");
+    if (!button) return;
+    state.marketGoal = button.dataset.publicGoal || "";
+    state.marketCapability = "all";
+    updateMarketQueryUrl();
+    loadPublicWorkflows();
+    renderMarketplace();
+  });
+  $("#market-public-workflows")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-public-workflow]");
+    if (button) startPublicWorkflow(button.dataset.publicWorkflow);
+  });
   function renderRecentSearchDropdown(filter = "") {
     if (!recentBox) return;
     const normalized = String(filter || "").trim().toLowerCase();
@@ -1903,7 +2180,187 @@ function initMarketplace() {
     openToolModal(card.dataset.toolId);
   });
   $("#onboard-button")?.addEventListener("click", () => openModal("onboard-modal"));
+  $("#api-autodetect-form")?.addEventListener("submit", autodetectApi);
   renderMarketplace();
+  loadDiscoveryCandidates();
+}
+
+function agentCard(agent, installed = false) {
+  const capabilities = Array.isArray(agent.capabilities) ? agent.capabilities : [];
+  const services = capabilities.map((id) => state.tools.find((tool) => tool.id === id)?.name || id);
+  const versionText = `Version ${agent.version || 1}`;
+  const status = agent.version_status === "published" ? "Published" : "Private draft";
+  const action = installed
+    ? `<form class="agent-run-form" data-agent-run="${esc(agent.installation_id)}"><label>What do you need? <textarea name="task" required minlength="3" placeholder="For example, get the forecast for Lahore"></textarea></label><button class="btn primary" type="submit">Run this agent</button><div class="agent-run-result small" role="status"></div><button class="btn secondary" type="button" data-agent-toggle="${esc(agent.installation_id)}" data-enabled="${agent.enabled ? "true" : "false"}">${agent.enabled ? "Pause agent" : "Resume agent"}</button></form>`
+    : agent.version_status === "published"
+      ? `<button class="btn primary" type="button" data-agent-install="${esc(agent.agent_id)}" data-version="${esc(agent.version_id)}">Add to workspace</button>`
+      : `<button class="btn secondary" type="button" data-agent-publish="${esc(agent.agent_id)}">Publish version</button>`;
+  return `<article class="agent-product-card"><div class="agent-meta">${esc(agent.category || "Agent")} · ${esc(status)} · ${esc(versionText)}</div><h2>${esc(agent.name)}</h2><p>${esc(agent.summary)}</p><p class="agent-meta">Allowed services: ${services.length ? services.map(esc).join(", ") : "No external services"}</p><div class="agent-card-actions">${action}</div></article>`;
+}
+
+async function loadAgentMarketplace() {
+  const list = $("#agent-marketplace-list");
+  if (!list) return;
+  list.innerHTML = `<p class="small muted">Loading published agents…</p>`;
+  try {
+    const data = await api("/api/marketplace/agents");
+    const agents = data.agents || [];
+    list.innerHTML = agents.length ? agents.map((agent) => agentCard(agent)).join("") : `<article class="card"><h2>No published agents yet</h2><p>Build a private draft in My agents, then publish it to make it available here.</p><a class="btn secondary" href="/agents">Open My agents</a></article>`;
+  } catch (error) {
+    list.innerHTML = `<article class="card"><h2>Could not load agents</h2><p>${esc(error.message)}</p></article>`;
+  }
+}
+
+async function loadMyAgents() {
+  const installedList = $("#my-agents-list");
+  if (!installedList) return;
+  const message = $("#my-agents-message");
+  try {
+    const [installData, definitionData] = await Promise.all([api("/api/installations"), api("/api/agents")]);
+    const installed = installData.installations || [];
+    const drafts = (definitionData.agents || []).filter((agent) => agent.version_status === "draft");
+    installedList.innerHTML = installed.length ? installed.map((agent) => agentCard(agent, true)).join("") : `<article class="card"><h2>No agents added yet</h2><p>Browse the marketplace and add an agent to make it available in this workspace.</p><a class="btn secondary" href="/agent-marketplace">Browse agents</a></article>`;
+    const draftHost = $("#agent-draft-list");
+    if (draftHost) draftHost.innerHTML = drafts.length ? drafts.map((agent) => agentCard(agent)).join("") : `<p class="small muted">No drafts yet. Use the form above to create one.</p>`;
+    message?.classList.add("hidden");
+  } catch (error) {
+    installedList.innerHTML = `<article class="card"><h2>Sign in to manage workspace agents</h2><p>${esc(error.message)}</p><button class="btn primary" type="button" data-open-modal="auth-modal">Sign in</button></article>`;
+  }
+}
+
+function initAgentPages() {
+  if (state.page === "agent-marketplace") loadAgentMarketplace();
+  if (state.page !== "agents") return;
+  const select = $("#agent-capabilities");
+  if (select && !select.options.length) {
+    select.innerHTML = state.tools
+      .filter((tool) => tool.id && tool.capability)
+      .sort((a, b) => `${a.capability} ${a.name}`.localeCompare(`${b.capability} ${b.name}`))
+      .slice(0, 300)
+      .map((tool) => `<option value="${esc(tool.id)}">${esc(tool.name)} · ${esc(tool.capability)}</option>`).join("");
+  }
+  loadMyAgents();
+  $("#agent-create-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const capabilities = Array.from(form.elements.capabilities.selectedOptions).map((option) => option.value);
+    try {
+      const data = await api("/api/agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: values.get("name"), summary: values.get("summary"), instructions: values.get("instructions"), capabilities }) });
+      toast(`Draft “${data.agent.name}” created.`, "ok");
+      form.reset();
+      await loadMyAgents();
+    } catch (error) { toast(error.message, "bad"); }
+  });
+  document.addEventListener("click", async (event) => {
+    const install = event.target.closest("[data-agent-install]");
+    const publish = event.target.closest("[data-agent-publish]");
+    const toggle = event.target.closest("[data-agent-toggle]");
+    try {
+      if (install) {
+        await api(`/api/agents/${encodeURIComponent(install.dataset.agentInstall)}/install`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version_id: install.dataset.version }) });
+        toast("Agent added to your workspace.", "ok");
+        await loadAgentMarketplace();
+      } else if (publish) {
+        await api(`/api/agents/${encodeURIComponent(publish.dataset.agentPublish)}/publish`, { method: "POST" });
+        toast("Agent version published.", "ok");
+        await loadMyAgents();
+      } else if (toggle) {
+        const enabled = toggle.dataset.enabled !== "true";
+        await api(`/api/installations/${encodeURIComponent(toggle.dataset.agentToggle)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
+        await loadMyAgents();
+      }
+    } catch (error) { toast(error.message, "bad"); }
+  });
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-agent-run]");
+    if (!form) return;
+    event.preventDefault();
+    const submit = form.querySelector('button[type="submit"]');
+    const output = form.querySelector(".agent-run-result");
+    submit.disabled = true;
+    output.textContent = "Running…";
+    try {
+      const data = await api(`/api/installations/${encodeURIComponent(form.dataset.agentRun)}/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ task: form.elements.task.value }) });
+      output.textContent = data.run.answer || `Run ${data.run.status}`;
+    } catch (error) { output.textContent = error.message; }
+    finally { submit.disabled = false; }
+  });
+}
+
+async function initWorkflowPage() {
+  const list = $("#workflow-list");
+  const select = $("#workflow-installations");
+  if (!list || !select) return;
+  try {
+    const [installData, workflowData] = await Promise.all([api("/api/installations"), api("/api/workflows/graph")]);
+    const installations = (installData.installations || []).filter((item) => item.enabled);
+    select.innerHTML = installations.map((item) => `<option value="${esc(item.installation_id)}">${esc(item.name)}</option>`).join("");
+    const workflows = workflowData.workflows || [];
+    list.innerHTML = workflows.length ? workflows.map((flow) => `<article class="agent-product-card"><div class="agent-meta">Version ${flow.version} · ${flow.graph.nodes.length} step(s)</div><h2>${esc(flow.name)}</h2><p>${flow.graph.nodes.map((node) => esc(installations.find((item) => item.installation_id === node.installation_id)?.name || "Unavailable agent")).join(" → ")}</p><form class="agent-run-form" data-workflow-run="${esc(flow.workflow_id)}"><label>Request<input name="input" required minlength="3" placeholder="What should these agents do?"></label><button class="btn primary" type="submit">Run workflow</button><div class="agent-run-result small" role="status"></div></form></article>`).join("") : `<article class="card"><h2>No saved workflows</h2><p>Add at least one agent to this workspace, then choose the steps to create a workflow.</p><a class="btn secondary" href="/agent-marketplace">Find an agent</a></article>`;
+  } catch (error) {
+    list.innerHTML = `<article class="card"><h2>Sign in to use workflows</h2><p>${esc(error.message)}</p></article>`;
+  }
+  $("#workflow-create-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const installations = Array.from(select.selectedOptions).map((option) => option.value);
+    const nodes = installations.map((installation_id, index) => ({ id: `step-${index + 1}`, installation_id, depends_on: index ? [`step-${index}`] : [] }));
+    const message = $("#workflow-create-message");
+    try {
+      await api("/api/workflows/graph", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: new FormData(form).get("name"), graph: { nodes } }) });
+      message.textContent = "Workflow saved. You can run it below.";
+      window.location.reload();
+    } catch (error) { message.textContent = error.message; }
+  });
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-workflow-run]");
+    if (!form) return;
+    event.preventDefault();
+    const output = form.querySelector(".agent-run-result");
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    output.textContent = "Running steps in order…";
+    try {
+      const data = await api(`/api/workflows/${encodeURIComponent(form.dataset.workflowRun)}/runs`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: form.elements.input.value }) });
+      output.innerHTML = data.run.steps.map((step) => `<p><strong>${esc(step.agent)} · ${esc(step.status)}</strong><br>${esc(step.answer || step.error || "No result")}</p>`).join("");
+    } catch (error) { output.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+}
+
+async function initExecutionCenter() {
+  const list = $("#execution-run-list");
+  const detail = $("#execution-run-detail");
+  if (!list || !detail) return;
+  const load = async () => {
+    const params = new URLSearchParams({ limit: "50" });
+    const q = $("#run-search")?.value.trim();
+    const status = $("#run-status-filter")?.value;
+    if (q) params.set("q", q);
+    if (status) params.set("status", status);
+    try {
+      const data = await api(`/api/tasks/recent?${params}`);
+      const rows = data.tasks || [];
+      list.innerHTML = rows.length ? rows.map((run) => `<button type="button" class="agent-product-card execution-run-item" data-run-id="${esc(run.task_id)}"><span class="agent-meta">${esc(run.status)} · ${esc(run.created_at || "")}</span><strong>${esc(run.task || "Task run")}</strong><span class="agent-meta">${esc((run.capabilities || []).join(", ") || "Task orchestration")}</span></button>`).join("") : `<article class="card"><h2>No runs found</h2><p>Runs you start from the dashboard or an installed agent will appear here.</p><a class="btn secondary" href="/dashboard">Start a task</a></article>`;
+    } catch (error) {
+      list.innerHTML = `<article class="card"><h2>Could not load runs</h2><p>${esc(error.message)}</p></article>`;
+    }
+  };
+  await load();
+  $("#run-search")?.addEventListener("input", load);
+  $("#run-status-filter")?.addEventListener("change", load);
+  list.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-run-id]");
+    if (!button) return;
+    detail.innerHTML = `<h2>Loading run…</h2>`;
+    try {
+      const result = await api(`/api/tasks/${encodeURIComponent(button.dataset.runId)}`);
+      const steps = result.plan?.steps || [];
+      const trace = result.trace || [];
+      detail.innerHTML = `<div class="agent-meta">${esc(result.status)} · ${esc(result.task_id)}</div><h2>Result</h2><p>${esc(result.task)}</p><div class="run-answer">${esc(result.answer || result.error || "No answer was saved.")}</div><h3>Execution steps</h3>${steps.length ? `<ol>${steps.map((step) => `<li><strong>${esc(step.tool_name || step.capability || step.tool_id)}</strong> · ${esc(step.status)}${step.error ? `<p>${esc(step.error)}</p>` : ""}</li>`).join("")}</ol>` : `<p class="small muted">No provider steps were recorded.</p>`}<details><summary>Trace events (${trace.length})</summary><pre class="run-trace">${esc(JSON.stringify(trace, null, 2))}</pre></details>`;
+    } catch (error) { detail.innerHTML = `<h2>Run details unavailable</h2><p>${esc(error.message)}</p>`; }
+  });
 }
 
 function schemaLines(items, emptyLabel) {
@@ -2000,6 +2457,33 @@ async function runToolAuditor(toolId, mode) {
   }
 }
 
+function safeEvidenceUrl(value) {
+  try {
+    const url = new URL(String(value || ""), window.location.origin);
+    return ["http:", "https:"].includes(url.protocol) ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function publicEvidenceMarkup(tool) {
+  const sources = tool.evidence_sources || [];
+  if (!sources.length) return '<p class="small muted">No public documentation or specification source is linked yet.</p>';
+  return sources.map((source) => {
+    const href = safeEvidenceUrl(source.url);
+    return '<a class="public-evidence-source" href="' + esc(href || "#") + '"' +
+      (href ? ' target="_blank" rel="noreferrer"' : ' aria-disabled="true"') +
+      '><span><strong>' + esc(source.kind || "Source") + '</strong><small>' +
+      esc(source.url || "No source URL") + '</small></span></a>';
+  }).join("");
+}
+
+function publicVerificationMarkup(tool) {
+  const checks = [...(tool.verification_checks || [])];
+  if (!checks.length) return '<p class="small muted">No independent verification checks are published for this service yet. Provider claims are listed separately.</p>';
+  return '<ul class="public-verification-checks">' + checks.slice(0, 8).map((check) => '<li>' + esc(check) + '</li>').join("") + '</ul>';
+}
+
 function openToolModal(toolId) {
   const tool = toolById(toolId);
   if (!tool) {
@@ -2028,12 +2512,21 @@ function openToolModal(toolId) {
     <div class="detail-grid">
       <div class="detail-block"><span>Live trust</span><strong>${formatTrust(tool.trust)}</strong><small>${provider?.calls || 0} calls · ${provider?.probes || 0} probes · ${provider?.contradictions || 0} contradictions</small></div>
       <div class="detail-block"><span>Circuit breaker</span><strong>${titleCase(breaker)}</strong><small>${provider?.failure_mode ? `failure mode: ${esc(provider.failure_mode)}` : "link-level isolation"}</small></div>
-      <div class="detail-block"><span>Evidence label</span><strong>${claim}</strong><small>${tool.claims?.length || 0} provider claim${tool.claims?.length === 1 ? "" : "s"} on record</small></div>
+      <div class="detail-block"><span>Provider claim label</span><strong>${claim}</strong><small>${tool.claims?.length || 0} claim${tool.claims?.length === 1 ? "" : "s"} submitted; this is not independent verification</small></div>
       <div class="detail-block"><span>Pricing &amp; access</span><strong>${esc(titleCase(tool.pricing_tier || "unknown"))} · ${esc(titleCase(tool.access_requirement || "unknown"))}</strong><small>${tool.price ? `$${formatNumber(tool.price, 2)}` : "No listed price"} · ${esc((tool.tags || []).join(" · ") || "No tags")}</small></div>
       <div class="detail-block"><span>Quality</span><strong>${tool.rating_value === null || tool.rating_value === undefined ? "No ratings" : `${Number(tool.rating_value).toFixed(2)} / 5`}</strong><small>${Number(tool.rating_count || 0)} rating${Number(tool.rating_count || 0) === 1 ? "" : "s"} · docs ${Number(tool.doc_quality || 0).toFixed(2)} · mapping ${Number(tool.mapping_coverage || 0).toFixed(2)}</small></div>
       <div class="detail-block"><span>Execution</span><strong>${tool.is_executable ? "Executable" : "Not executable"}</strong><small>${esc(reason || "Free and keyless: the Client may call this tool.")}</small></div>
     </div>
-    <div class="claim-list">
+    <section class="public-evidence-block">
+      <h3>Public evidence</h3>
+      <p class="small muted">Review the documentation linked to this service and how AgentBazaar currently classifies its claims.</p>
+      <div class="public-evidence-status">Catalogue status: <strong>${esc(tool.verification_status || claim)}</strong> ${tool.recommendable ? '<span class="badge verified">Eligible for verified recommendations</span>' : '<span class="badge neutral">Not yet verified for recommendation</span>'}</div>
+      <h4>Verification basis and notes</h4>
+      <p class="small muted">${esc(tool.verification_basis || "Provider-submitted claims are not independent verification.")}</p>
+      ${publicVerificationMarkup(tool)}
+      <div class="public-evidence-sources">${publicEvidenceMarkup(tool)}</div>
+    </section>
+    <h4 class="public-claims-heading">Provider-submitted claims</h4><div class="claim-list">
       ${(tool.claims || [])
         .map(
           (holder) => `<div class="claim-card">${claimBadge(holder.label)}<div><strong>${esc(holder.text)}</strong><small>${esc(holder.evidence || "No evidence recorded.")}</small></div></div>`
@@ -2167,14 +2660,7 @@ async function submitToolCorrection(event) {
 }
 
 function resetOnboardState() {
-  const select = $("#onboard-category");
-  if (!select) return;
-  const capabilities = Object.keys(state.ontology?.capabilities || {}).sort();
-  select.innerHTML = capabilities
-    .map((capability) => `<option value="${esc(capability)}">${esc(capability)}</option>`)
-    .join("");
-  if (capabilities.length) select.value = capabilities.includes("AnswerFromDocument") ? "AnswerFromDocument" : capabilities[0];
-  updateOnboardOntology();
+  $("#onboard-form")?.reset();
   $("#onboard-file-row")?.classList.add("hidden");
   $("#onboard-result")?.classList.add("hidden");
   $$("#onboard-queue .queue-row").forEach((row) => {
@@ -2185,20 +2671,11 @@ function resetOnboardState() {
   const queueStatus = $("#onboard-queue-status");
   if (queueStatus) {
     queueStatus.className = "badge neutral";
-    queueStatus.textContent = "Ready";
+    queueStatus.textContent = "Not submitted";
   }
 }
 
-function updateOnboardOntology() {
-  const capability = $("#onboard-category")?.value;
-  const details = state.ontology?.capabilities?.[capability];
-  const field = $("#onboard-ontology");
-  if (!field) return;
-  field.innerHTML = `${icon("layers")}<span>${esc(capability || "Select a category")}${details?.inputs?.length ? ` · ${esc(details.inputs.join(", "))}` : ""}</span>${icon("chevron-down")}`;
-}
-
 function bindOnboarding() {
-  $("#onboard-category")?.addEventListener("change", updateOnboardOntology);
   const fileInput = $("#onboard-file");
   fileInput?.addEventListener("change", () => {
     const file = fileInput.files?.[0];
@@ -2243,93 +2720,47 @@ function setQueueRow(stage, status, summary, label) {
 
 async function submitListing(event) {
   event.preventDefault();
-  const name = $("#onboard-name")?.value.trim() || "";
-  const capability = $("#onboard-category")?.value || "";
-  const docsUrl = $("#onboard-url")?.value.trim() || "";
   const file = $("#onboard-file")?.files?.[0];
   const resultBox = $("#onboard-result");
   const submit = $("#onboard-submit");
-  if (!name || !capability || !file || !docsUrl) {
-    toast("Name, category, URL and a specification file are required.", "bad");
+  if (!file) {
+    toast("Choose an OpenAPI JSON or YAML file first.", "bad");
     return;
   }
   if (submit) {
     submit.disabled = true;
-    submit.innerHTML = `${icon("loader")}Validating`;
+    submit.innerHTML = `${icon("loader")}Submitting`;
   }
   const queueStatus = $("#onboard-queue-status");
   if (queueStatus) {
     queueStatus.className = "badge running";
-    queueStatus.textContent = "Running";
+    queueStatus.textContent = "Submitting";
   }
   resultBox?.classList.add("hidden");
   try {
-    setQueueRow("parser", "running", `Reading ${file.name}…`, "Running");
-    await delay(360);
-    setQueueRow("parser", "done", `Spec attached · ${file.name}`, "Complete");
-    setQueueRow("mapper", "running", "Resolving data types…", "Running");
-    await delay(420);
-    const capabilitySpec = state.ontology?.capabilities?.[capability] || { inputs: [], outputs: [] };
-    const inputs = (capabilitySpec.inputs || []).map((concept) => ({
-      concept,
-      name: titleCase(concept).replaceAll(" ", "").replace(/^./, (letter) => letter.toLowerCase()),
-      datatype: "string",
-      required: true,
-    }));
-    const outputs = (capabilitySpec.outputs || []).map((concept) => ({
-      concept,
-      name: titleCase(concept).replaceAll(" ", "").replace(/^./, (letter) => letter.toLowerCase()),
-      datatype: "string",
-      required: true,
-    }));
-    setQueueRow("mapper", "done", `${inputs.length} inputs · ${outputs.length} outputs resolved`, "Complete");
-    setQueueRow("shacl", "running", "Validating mapped shape…", "Running");
-    const result = await api("/api/listings", {
+    setQueueRow("parser", "running", `Uploading ${file.name}…`, "Running");
+    const form = new FormData();
+    form.append("file", file);
+    const result = await api("/api/discovery/upload", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        description: `Sandbox listing for ${capability}, submitted from the Agent Bazaar interface.`,
-        capability,
-        inputs,
-        outputs,
-        docs_url: docsUrl,
-      }),
+      body: form,
     });
-    const accepted = Boolean(result.accepted);
-    const staged = Boolean(result.staged);
-    const promoted = accepted && !staged;
-    const violations = result.violations || [];
-    setQueueRow(
-      "shacl",
-      accepted ? "done" : "failed",
-      violations.length ? violations.join("; ") : promoted ? "Mapped shape accepted and promoted" : "Mapped shape accepted and staged",
-      accepted ? "Passed" : "Rejected"
-    );
+    await loadDiscoveryCandidates();
+    setQueueRow("parser", result.parsed ? "done" : "failed", result.parsed ? `${result.name || result.uploaded} parsed successfully` : result.message || "This file is not a valid OpenAPI specification.", result.parsed ? "Parsed" : "Failed");
+    setQueueRow("mapper", "running", "Awaiting independent mapping and review", "Queued");
+    setQueueRow("shacl", "running", "Not executable until approved", "Pending");
     if (queueStatus) {
-      queueStatus.className = `badge ${accepted ? (promoted ? "verified" : "warning") : "contradicted"}`;
-      queueStatus.innerHTML = `${icon(accepted ? (promoted ? "check" : "clock") : "x")}${accepted ? (promoted ? "Promoted" : "Staged") : "Rejected"}`;
+      queueStatus.className = `badge ${result.parsed ? "warning" : "contradicted"}`;
+      queueStatus.textContent = result.parsed ? "Review pending" : "Not accepted";
     }
     if (resultBox) {
       resultBox.classList.remove("hidden", "bad", "pending");
-      if (!accepted) resultBox.classList.add("bad");
-      else if (staged) resultBox.classList.add("pending");
-      resultBox.textContent = accepted
-        ? promoted
-          ? `Listing promoted into the knowledge graph as ${result.tool_id}. It is eligible for retrieval immediately.`
-          : `Listing accepted and staged as ${result.tool_id}. The Mapper will review the typed mapping before promotion.`
-        : `Rejected: ${(violations.length ? violations : ["The mapped shape did not pass validation."]).join("; ")}`;
+      resultBox.classList.add(result.parsed ? "pending" : "bad");
+      resultBox.textContent = result.parsed
+        ? `${result.name || result.uploaded} was added to the review queue (${result.tool_id}). It has not been published or enabled for task routing.`
+        : result.message || "The uploaded file could not be parsed as OpenAPI.";
     }
-    toast(
-      accepted ? (promoted ? "Listing promoted into the knowledge graph." : "Listing staged for Mapper review.") : "Listing rejected by validation.",
-      accepted ? "ok" : "bad"
-    );
-    if (accepted) {
-      await loadToolsData();
-      await loadOntologyData();
-      renderMarketplace();
-      await loadStagedData();
-    }
+    toast(result.parsed ? "API specification submitted for review." : "OpenAPI specification needs attention.", result.parsed ? "ok" : "bad");
   } catch (error) {
     setQueueRow("shacl", "failed", error.message, "Failed");
     if (queueStatus) {
@@ -2341,11 +2772,11 @@ async function submitListing(event) {
       resultBox.classList.add("bad");
       resultBox.textContent = error.message;
     }
-    toast(`We couldn't register that tool: ${error.message}`, "bad");
+    toast(`We couldn't submit that specification: ${error.message}`, "bad");
   } finally {
     if (submit) {
       submit.disabled = false;
-      submit.innerHTML = `${icon("shield")}Register tool`;
+      submit.innerHTML = `${icon("upload")}Submit for review`;
     }
   }
 }
@@ -2382,7 +2813,7 @@ function renderDocumentList() {
     .map(
       (item) => `<button class="document-row ${item.document_id === state.selectedDocument ? "is-selected" : ""}" type="button" data-document-id="${esc(item.document_id)}" aria-pressed="${item.document_id === state.selectedDocument}">
         <span class="document-row-icon">${icon("file-text")}</span>
-        <span class="document-row-copy"><strong>${esc(item.name)}</strong><small>${formatFileSize(item.size_bytes)} · ${formatNumber(item.text_chars, 0)} characters · ${formatNumber(item.chunks, 0)} chunks</small>${(item.tags || []).length ? `<span class="document-row-tags">${(item.tags || []).map((tag) => `<span class="badge neutral">${esc(tag)}</span>`).join("")}</span>` : ""}</span>
+        <span class="document-row-copy"><strong>${esc(item.name)}</strong><small>${formatFileSize(item.size_bytes)} · ${formatNumber(item.text_chars, 0)} characters · ${formatNumber(item.chunks, 0)} passages · ${esc(item.visibility || "private")}</small>${(item.tags || []).length ? `<span class="document-row-tags">${(item.tags || []).map((tag) => `<span class="badge neutral">${esc(tag)}</span>`).join("")}</span>` : ""}</span>
         ${icon("chevron-right")}
       </button>`
     )
@@ -2392,23 +2823,23 @@ function renderDocumentList() {
 function clearDocumentDetail(message, detail = "") {
   const empty = $("#document-empty");
   const panel = $("#document-detail");
-  const answer = $("#document-answer");
   if (panel) panel.classList.add("hidden");
-  if (answer) {
-    answer.classList.add("hidden");
-    answer.innerHTML = "";
-  }
   if (empty) {
     empty.classList.remove("hidden");
     empty.innerHTML = `<svg><use href="#i-file-text"></use></svg><strong>${esc(message)}</strong><p>${esc(detail)}</p>`;
   }
-  const ask = $("#document-ask");
-  if (ask) ask.disabled = true;
-  const status = $("#document-ask-status");
-  if (status) {
-    status.className = "badge neutral";
-    status.textContent = "No document";
-  }
+  const tags = $("#document-tags");
+  if (tags) tags.value = "";
+  const saveTags = $("#document-save-tags");
+  if (saveTags) saveTags.disabled = true;
+  const visibilityToggle = $("#document-visibility-toggle");
+  if (visibilityToggle) visibilityToggle.disabled = true;
+  const visibilityLabel = $("#document-visibility-label");
+  if (visibilityLabel) visibilityLabel.textContent = "Visibility: private";
+  const status = $("#document-knowledge-status");
+  if (status) status.textContent = "Select a source";
+  const useButton = $("#document-use-in-task");
+  if (useButton) useButton.classList.add("disabled");
   state.documentDetail = null;
 }
 
@@ -2428,13 +2859,6 @@ async function selectDocument(documentId) {
     empty.innerHTML = `<div class="loading-line">${icon("loader")}Loading document…</div>`;
   }
   if (panel) panel.classList.add("hidden");
-  const ask = $("#document-ask");
-  if (ask) ask.disabled = true;
-  const status = $("#document-ask-status");
-  if (status) {
-    status.className = "badge neutral";
-    status.textContent = "Loading";
-  }
   try {
     const payload = await api(`/api/documents/${encodeURIComponent(documentId)}`);
     if (state.selectedDocument !== documentId) return;
@@ -2450,24 +2874,30 @@ async function selectDocument(documentId) {
     }
     const preview = $("#document-preview");
     if (preview) preview.textContent = document.text || "No text could be extracted.";
-    if (ask) ask.disabled = false;
+    const tags = $("#document-tags");
+    if (tags) tags.value = (document.tags || []).join(", ");
+    const saveTags = $("#document-save-tags");
+    if (saveTags) saveTags.disabled = false;
+    const visibility = document.visibility || "private";
+    const visibilityLabel = $("#document-visibility-label");
+    if (visibilityLabel) visibilityLabel.textContent = `Visibility: ${visibility}`;
+    const visibilityToggle = $("#document-visibility-toggle");
+    if (visibilityToggle) {
+      visibilityToggle.disabled = !document.can_edit;
+      visibilityToggle.textContent = visibility === "public" ? "Make private" : "Make public";
+    }
+    const status = $("#document-knowledge-status");
     if (status) {
-      status.className = "badge neutral";
-      status.textContent = "Ready";
+      status.className = "badge supported";
+      status.textContent = `${formatNumber(document.chunks || 0, 0)} evidence passages indexed`;
     }
-    const answer = $("#document-answer");
-    if (answer) {
-      answer.classList.add("hidden");
-      answer.innerHTML = "";
-    }
+    const useButton = $("#document-use-in-task");
+    if (useButton) useButton.classList.remove("disabled");
   } catch (error) {
     if (state.selectedDocument !== documentId) return;
     clearDocumentDetail("Document unavailable", error.message);
-    const status = $("#document-ask-status");
-    if (status) {
-      status.className = "badge contradicted";
-      status.textContent = "Unavailable";
-    }
+    const status = $("#document-knowledge-status");
+    if (status) { status.className = "badge contradicted"; status.textContent = "Source unavailable"; }
   }
 }
 
@@ -2489,7 +2919,7 @@ async function loadDocuments(preferredId = "") {
       renderDocumentList();
       clearDocumentDetail(
         "Upload your first document",
-        "Add a file on the left to preview its extracted text and ask a grounded question."
+        "Add a source to make its passages available for selected agent tasks."
       );
     }
     return state.documents;
@@ -2557,6 +2987,8 @@ async function deleteDocument() {
     await api(`/api/documents/${encodeURIComponent(documentId)}`, { method: "DELETE" });
     state.selectedDocument = "";
     state.documentDetail = null;
+    state.selectedTaskDocumentIds = state.selectedTaskDocumentIds.filter((item) => item !== documentId);
+    persistTaskDocumentSelection();
     await loadDocuments();
     toast("Document removed.", "ok");
   } catch (error) {
@@ -2566,105 +2998,63 @@ async function deleteDocument() {
   }
 }
 
-function renderDocumentAnswer(result) {
-  const container = $("#document-answer");
-  if (!container) return;
-  const steps = result.plan?.steps || [];
-  const step = steps.find((entry) => entry.capability === "AnswerFromDocument");
-  const raw = step?.output?.answer;
-  const payload = raw && typeof raw === "object" ? raw : {};
-  const answer = payload.answer || result.answer || "No answer returned.";
-  const citations = Array.isArray(payload.citations) ? payload.citations : [];
-  const status = String(result.status || "completed");
-  const statusClass =
-    status === "completed" ? "supported" : status === "partial" ? "warning" : "contradicted";
-  const statusIcon =
-    status === "completed" ? "check-circle" : status === "partial" ? "alert" : "x-circle";
-  const citationMarkup = citations.length
-    ? `<div class="document-citations">
-        <p class="document-citations-label">Cited passages</p>
-        ${citations
-          .map(
-            (citation) => `<blockquote>
-              <p>${esc(citation.quote || "No quote returned.")}</p>
-              <footer>${icon("file-text")}<span>${esc(citation.name || citation.document_id)}</span>${citation.score === undefined ? "" : `<small>relevance ${Number(citation.score).toFixed(2)}</small>`}</footer>
-            </blockquote>`
-          )
-          .join("")}
-      </div>`
-    : `<p class="small muted">This answer had no cited passage. Try rephrasing with terms from the document.</p>`;
-  container.classList.remove("hidden");
-  container.innerHTML = `<div class="document-answer-head">
-      <div>
-        <span class="badge ${statusClass}">${icon(statusIcon)}${esc(titleCase(status))}</span>
-        <span class="small muted">${formatNumber(result.duration_ms || 0, 0)} ms · ${formatNumber(state.documentDetail?.chunks, 0)} chunks · ${esc(payload.document_id || state.selectedDocument)}</span>
-      </div>
-      <a class="text-link" href="/dashboard?task=${encodeURIComponent(result.task_id)}">Open full trace ${icon("arrow-up-right")}</a>
-    </div>
-    <p class="document-answer-text">${esc(answer)}</p>
-    ${citationMarkup}`;
+async function saveDocumentTags() {
+  const documentId = state.selectedDocument;
+  const input = $("#document-tags");
+  const button = $("#document-save-tags");
+  if (!documentId || !input || !button) return;
+  const tags = [...new Set(input.value.split(",").map((tag) => tag.trim()).filter(Boolean))].slice(0, 20);
+  button.disabled = true;
+  try {
+    const result = await api(`/api/documents/${encodeURIComponent(documentId)}/tags`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tags }),
+    });
+    state.documents = state.documents.map((item) => item.document_id === documentId ? { ...item, tags } : item);
+    state.documentDetail = { ...(state.documentDetail || {}), ...(result.document || {}), tags };
+    renderDocumentList();
+    toast("Knowledge source tags saved.", "ok");
+  } catch (error) {
+    toast(`Couldn't save source tags: ${error.message}`, "bad");
+  } finally {
+    button.disabled = false;
+  }
 }
 
-async function askDocument(event) {
-  event.preventDefault();
-  const question = $("#document-question")?.value.trim() || "";
+async function toggleDocumentVisibility() {
   const documentId = state.selectedDocument;
-  const button = $("#document-ask");
-  const status = $("#document-ask-status");
-  if (!documentId) {
-    toast("Select a document before asking a question.", "bad");
-    return;
-  }
-  if (!question) return;
-  const task = question.toLowerCase().startsWith("according")
-    ? question
-    : `According to the uploaded document, ${question}`;
-  if (button) {
-    button.disabled = true;
-    button.innerHTML = `${icon("loader")}Asking`;
-  }
-  if (status) {
-    status.className = "badge neutral";
-    status.textContent = "Running";
-  }
+  const current = state.documentDetail?.visibility || "private";
+  if (!documentId || !state.documentDetail?.can_edit) return;
+  const visibility = current === "public" ? "private" : "public";
+  if (visibility === "public" && !window.confirm("Publish this source so other AgentBazaar visitors can read and use it in agent tasks?")) return;
+  const button = $("#document-visibility-toggle");
+  if (button) button.disabled = true;
   try {
-    const result = await api("/api/tasks", {
-      method: "POST",
+    const result = await api(`/api/documents/${encodeURIComponent(documentId)}/visibility`, {
+      method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ task, document_id: documentId }),
+      body: JSON.stringify({ visibility }),
     });
-    renderDocumentAnswer(result);
-    if (status) {
-      const complete = result.status === "completed";
-      status.className = `badge ${complete ? "supported" : "contradicted"}`;
-      status.textContent = complete ? "Answered" : titleCase(result.status);
-    }
-    toast(
-      result.status === "completed" ? "Document answer ready." : "Document question needs attention.",
-      result.status === "completed" ? "ok" : "bad"
-    );
+    state.documentDetail = { ...state.documentDetail, ...(result.document || {}), can_edit: true };
+    await loadDocuments(documentId);
+    toast(visibility === "public" ? "Source published to the public knowledge library." : "Source is private again.", "ok");
   } catch (error) {
-    const container = $("#document-answer");
-    if (container) {
-      container.classList.remove("hidden");
-      container.innerHTML = noticeMarkup("error", "Document question failed.", error.message);
-    }
-    if (status) {
-      status.className = "badge contradicted";
-      status.textContent = "Failed";
-    }
-    toast(`We couldn't answer that question: ${error.message}`, "bad");
+    toast(`Couldn't update source visibility: ${error.message}`, "bad");
   } finally {
-    if (button) {
-      button.disabled = !state.selectedDocument;
-      button.innerHTML = `${icon("play")}Ask document`;
-    }
+    if (button) button.disabled = false;
   }
+}
+
+function useDocumentInTask() {
+  if (!state.selectedDocument) return;
+  state.selectedTaskDocumentIds = [state.selectedDocument];
+  persistTaskDocumentSelection();
+  window.location.href = "/dashboard";
 }
 
 function bindDocuments() {
   $("#upload-form")?.addEventListener("submit", uploadDocument);
-  $("#document-question-form")?.addEventListener("submit", askDocument);
   $("#document-list")?.addEventListener("click", (event) => {
     const row = event.target.closest("[data-document-id]");
     if (row) selectDocument(row.dataset.documentId);
@@ -2672,6 +3062,12 @@ function bindDocuments() {
   $("#document-search")?.addEventListener("input", (event) => {
     state.documentQuery = event.target.value.trim().toLowerCase();
     renderDocumentList();
+  });
+  $("#document-save-tags")?.addEventListener("click", saveDocumentTags);
+  $("#document-visibility-toggle")?.addEventListener("click", toggleDocumentVisibility);
+  $("#document-use-in-task")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    useDocumentInTask();
   });
   $("#document-delete")?.addEventListener("click", deleteDocument);
 }
@@ -3348,16 +3744,6 @@ function renderTrustMetrics() {
     trustMetricMarkup("Staged records", stagedValue, stagedDetail),
   ].join("");
 
-  const summary = $("#trust-summary");
-  if (summary) {
-    if (!auditor) {
-      summary.innerHTML = `<span class="badge neutral">Checking checks</span> Gathering the latest evidence.`;
-    } else {
-      const passed = mappings;
-      const total = Math.max(catalog, mappings);
-      summary.innerHTML = `<span class="badge ${total && passed === total ? "verified" : "neutral"}">${total ? `${passed} of ${total} checks passed` : "No checks recorded"}</span> ${total && passed === total ? "Every mapped tool passed its latest check." : `${Math.max(0, total - passed)} tool${total - passed === 1 ? "" : "s"} still need a check.`}`;
-    }
-  }
 
   const mode = $("#trust-mode");
   if (mode) {
@@ -3721,78 +4107,6 @@ function populateTrustSelectors() {
   if (monitor) monitor.disabled = !hasMapping;
 }
 
-function renderTrustDetail(payload) {
-  const container = $("#trust-detail");
-  const badge = $("#trust-replay-badge");
-  if (!container) return;
-  if (!payload) {
-    container.innerHTML = `<div class="empty-state inline"><strong>No provider selected</strong><p>Choose a provider to inspect its signals and replay consistency.</p></div>`;
-    if (badge) {
-      badge.className = "badge neutral";
-      badge.textContent = "—";
-    }
-    return;
-  }
-  const stateRow = payload.state || {};
-  const history = payload.history || [];
-  const replay = payload.replay || {};
-  if (badge) {
-    badge.className = `badge ${replay.matches ? "supported" : "contradicted"}`;
-    badge.innerHTML = `${icon(replay.matches ? "check" : "alert")}${replay.matches ? "Replay matches" : "Replay differs"}`;
-  }
-  container.innerHTML = `
-    <div class="trust-detail-grid">
-      <div><span>Current score</span><strong>${formatTrust(stateRow.score)}</strong></div>
-      <div><span>Observed calls</span><strong>${Number(stateRow.calls || 0)}</strong></div>
-      <div><span>Probes</span><strong>${Number(stateRow.probes || 0)}</strong></div>
-      <div><span>Contradictions</span><strong>${Number(stateRow.contradictions || 0)}</strong></div>
-    </div>
-    <div class="replay-line ${replay.matches ? "" : "bad"}">
-      ${icon(replay.matches ? "check-circle" : "alert")}
-      <span>Replayed ${formatTrust(replay.replayed_score)} from ${replay.updates || 0} update${replay.updates === 1 ? "" : "s"} (${formatNumber(replay.replayed_successes || 0, 2)} success / ${formatNumber(replay.replayed_failures || 0, 2)} failure weight). ${replay.matches ? "Ledger and live state agree." : "Ledger replay does not match the live score."}</span>
-    </div>
-    ${
-      history.length
-        ? `<div class="trust-history">${history
-            .slice(0, 12)
-            .map(
-              (row) => `<div class="trust-history-row">
-                <time>${formatDateTime(row.created_at)}</time>
-                <span><strong>${esc(row.signal || "signal")}</strong> · ${row.success ? "success" : "failure"} · weight ${formatNumber(row.weight || 0, 2)} · ${esc(row.source || "")}</span>
-                <strong>${formatTrust(row.score)}</strong>
-              </div>`
-            )
-            .join("")}</div>`
-        : emptyMarkup("No trust signals yet", "This provider has no recorded execution or probe evidence. Its score is the default prior, not an observation.", "clock")
-    }`;
-}
-
-async function loadTrustDetail(providerId) {
-  const container = $("#trust-detail");
-  const badge = $("#trust-replay-badge");
-  if (!providerId) {
-    state.trustProvider = "";
-    renderTrustDetail(null);
-    return;
-  }
-  state.trustProvider = providerId;
-  if (container) container.innerHTML = `<div class="loading-line">${icon("loader")}Loading trust history for ${esc(providerId)}…</div>`;
-  if (badge) {
-    badge.className = "badge neutral";
-    badge.textContent = "…";
-  }
-  try {
-    const payload = await api(`/api/trust/${encodeURIComponent(providerId)}`);
-    renderTrustDetail(payload);
-  } catch (error) {
-    if (container) container.innerHTML = noticeMarkup("error", "Trust history unavailable.", error.message);
-    if (badge) {
-      badge.className = "badge contradicted";
-      badge.textContent = "offline";
-    }
-  }
-}
-
 async function runTrustVerification(mode) {
   const toolId = state.verifyTool;
   const output = $("#verify-output");
@@ -4068,7 +4382,7 @@ function scrollToPageHash() {
 const ONBOARDING_STEPS = [
   {
     title: "Ask one question",
-    copy: "Describe a task in plain language. Agent Bazaar finds trusted tools, runs them, and shows the verified answer and evidence.",
+    copy: "Describe a task in plain language. AgentBazaar plans a workflow, runs available providers, and shows the result and source evidence.",
   },
   {
     title: "Search the marketplace",
@@ -4191,6 +4505,9 @@ async function bootstrap() {
     ]);
     if (state.page === "dashboard") initDashboard();
     if (state.page === "marketplace") initMarketplace();
+    if (state.page === "agent-marketplace" || state.page === "agents") initAgentPages();
+    if (state.page === "workflows") initWorkflowPage();
+    if (state.page === "runs") initExecutionCenter();
     if (state.page === "monitor") {
       await loadMonitorActivity();
       initMonitor();
@@ -4217,222 +4534,4 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   });
-}
-
-// ============================================================================
-// Knowledge Center (Discovery) - Phase 3
-// ============================================================================
-
-const KNOWLEDGE_CENTER_SECTIONS = {
-  specs: {
-    label: "API Specifications",
-    icon: "code-bracket",
-    description: "Discovered and staged API specifications",
-  },
-  graph: {
-    label: "Knowledge Graph",
-    icon: "sitemap",
-    description: "Concepts, capabilities, and relationships",
-  },
-  evidence: {
-    label: "Evidence & Verification",
-    icon: "shield-check",
-    description: "Claims, probes, and verification results",
-  },
-  ingestion: {
-    label: "Research & Ingestion",
-    icon: "upload-cloud",
-    description: "Upload specs or trigger discovery",
-  },
-};
-
-async function loadDiscoveryData() {
-  state.stagedError = null;
-  try {
-    const [staged, verified, sources] = await Promise.all([
-      api("/api/discovery/staged").catch(() => ({ providers: [] })),
-      api("/api/discovery/verified").catch(() => ({ providers: [] })),
-      api("/api/discovery/sources").catch(() => ({ sources: [] })),
-    ]);
-    state.staged = staged.providers || [];
-    state.verifiedProviders = verified.providers || [];
-    state.discoverySources = sources.sources || [];
-  } catch (error) {
-    state.stagedError = error.message;
-    state.staged = [];
-    state.verifiedProviders = [];
-    state.discoverySources = [];
-  }
-}
-
-async function triggerDiscovery(sourceType = "apis-guru", limit = 20) {
-  state.stagedError = null;
-  try {
-    const result = await api(`/api/discovery/run?source=${encodeURIComponent(sourceType)}&limit=${limit}`, {
-      method: "POST",
-    });
-    toast(`Discovered ${result.discovered} new API specifications`, "good");
-    await loadDiscoveryData();
-    return result;
-  } catch (error) {
-    state.stagedError = error.message;
-    toast(`Discovery failed: ${error.message}`, "bad");
-    return null;
-  }
-}
-
-async function stageProviders(toolIds) {
-  state.stagedError = null;
-  try {
-    const result = await api("/api/discovery/stage", {
-      method: "POST",
-      body: JSON.stringify({ tool_ids: toolIds }),
-    });
-    toast(`Staged ${result.staged} providers for verification`, "good");
-    await loadDiscoveryData();
-    return result;
-  } catch (error) {
-    toast(`Staging failed: ${error.message}`, "bad");
-    return null;
-  }
-}
-
-async function verifyProviders(toolIds, force = false) {
-  state.stagedError = null;
-  try {
-    const result = await api("/api/discovery/verify", {
-      method: "POST",
-      body: JSON.stringify({ tool_ids: toolIds, force }),
-    });
-    toast(`Verified ${result.verified} providers`, "good");
-    await loadDiscoveryData();
-    return result;
-  } catch (error) {
-    toast(`Verification failed: ${error.message}`, "bad");
-    return null;
-  }
-}
-
-async function uploadSpec(file) {
-  state.stagedError = null;
-  const formData = new FormData();
-  formData.append("file", file);
-  
-  try {
-    const result = await api("/api/discovery/upload", {
-      method: "POST",
-      body: formData,
-    });
-    if (result.parsed) {
-      toast(`Uploaded and parsed ${result.uploaded} as ${result.tool_id}`, "good");
-    } else {
-      toast(`Uploaded ${result.uploaded}. Run discovery to parse.`, "");
-    }
-    await loadDiscoveryData();
-    return result;
-  } catch (error) {
-    toast(`Upload failed: ${error.message}`, "bad");
-    return null;
-  }
-}
-
-function renderDiscoverySources() {
-  const container = $("#discovery-sources");
-  if (!container) return;
-  
-  if (!state.discoverySources.length) {
-    container.innerHTML = `<p class="muted small">No discovery sources configured.</p>`;
-    return;
-  }
-  
-  container.innerHTML = state.discoverySources.map(source => {
-    const isFetchable = source.type === "apis-guru" || source.type === "openapi-url";
-    return `
-      <div class="source-card" data-source-type="${source.type}">
-        <div class="source-header">
-          <span class="source-icon">${icon(source.type === "apis-guru" ? "globe" : source.type === "local" ? "folder" : "link")}</span>
-          <div class="source-meta">
-            <strong>${source.name}</strong>
-            <span class="source-type">${source.type}</span>
-          </div>
-        </div>
-        <p class="source-description">${source.description || ""}</p>
-        ${source.specs_available !== undefined ? `<small class="source-count">${source.specs_available} specs available</small>` : ""}
-        <div class="source-actions">
-          ${isFetchable ? `<button class="btn small" data-action="discover">Discover APIs</button>` : ""}
-          ${source.type === "openapi-url" ? `<button class="btn small secondary" data-action="ingest-url">Ingest from URL</button>` : ""}
-          ${source.type === "local" ? `<button class="btn small secondary" data-action="upload">Upload Spec</button>` : ""}
-        </div>
-      </div>
-    `;
-  }).join("");
-  
-  // Attach event handlers
-  container.querySelectorAll("[data-action='discover']").forEach(btn => {
-    btn.addEventListener("click", async (e) => {
-      const card = e.target.closest(".source-card");
-      const sourceType = card?.dataset.sourceType || "apis-guru";
-      await triggerDiscovery(sourceType);
-    });
-  });
-  
-  container.querySelectorAll("[data-action='ingest-url']").forEach(btn => {
-    btn.addEventListener("click", () => {
-      showIngestUrlModal();
-    });
-  });
-  
-  container.querySelectorAll("[data-action='upload']").forEach(btn => {
-    btn.addEventListener("click", () => {
-      showUploadModal();
-    });
-  });
-}
-
-function renderStagedProviders() {
-  const container = $("#staged-providers");
-  if (!container) return;
-  
-  if (!state.staged.length) {
-    container.innerHTML = `<div class="empty-state">
-      <span class="empty-icon">${icon("box")}</span>
-      <p>No API specifications discovered yet.</p>
-      <p class="small muted">Use the sources below to discover new APIs.</p>
-    </div>`;
-    return;
-  }
-  
-  container.innerHTML = state.staged.map(provider => {
-    const isDuplicate = provider.duplicate_of !== undefined;
-    return `
-      <div class="provider-card ${isDuplicate ? "duplicate" : ""}" data-tool-id="${provider.tool_id}">
-        <div class="provider-header">
-          <span class="provider-state ${provider.state}">${provider.state}</span>
-          <div class="provider-meta">
-            <strong>${esc(provider.name)}</strong>
-            <span class="provider-id">${esc(provider.provider_id)}</span>
-          </div>
-          <div class="provider-actions">
-            ${provider.state === "discovered" ? `<button class="btn small" data-action="stage">Stage</button>` : ""}
-            ${provider.state === "staged" ? `<button class="btn small" data-action="verify">Verify</button>` : ""}
-            ${provider.state === "suspended" ? `<button class="btn small secondary" data-action="reactivate">Reactivate</button>` : ""}
-          </div>
-        </div>
-        <div class="provider-details">
-          <div class="detail-row">
-            <span class="detail-label">Capabilities:</span>
-            <span class="detail-value">${provider.capabilities?.join(", ") || "—"}</span>
-          </div>
-          ${provider.base_url ? `<div class="detail-row"><span class="detail-label">Base URL:</span><span class="detail-value code">${esc(provider.base_url)}</span></div>` : ""}
-          ${isDuplicate ? `<div class="detail-row duplicate-warning"><span class="detail-label">Duplicate of:</span><span class="detail-value">${esc(provider.duplicate_of)}</span></div>` : ""}
-          <div class="detail-row">
-            <span class="detail-label">Discovered:</span>
-            <span class="detail-value muted">${formatTime(provider.discovered_at * 1000)}</span>
-          </div>
-          ${provider.staged_at ? `<div class="detail-row"><span class="detail-label">Staged:</span><span class="detail-value muted">${formatTime(provider.staged_at * 1000)}</span></div>` : ""}
-          ${provider.verified_at ? `<div class="detail-row"><span class="detail-label">Verified:</span><span class="detail-value muted">${formatTime(provider.verified_at * 1000)}</span></div>` : ""}
-        </div>
-      </div>
-    `;
-  }).join("");
 }

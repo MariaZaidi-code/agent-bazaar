@@ -50,6 +50,10 @@ function platformRenderIdentity() {
   const user = payload?.user || { display_name: "Demo user", email: "" };
   const workspace = payload?.workspace || { name: "Demo workspace", role: "admin" };
   const authenticated = Boolean(payload?.authenticated);
+  const documentUploadForm = document.getElementById("upload-form");
+  const documentSignIn = document.getElementById("documents-signin");
+  if (documentUploadForm) documentUploadForm.classList.toggle("hidden", !authenticated);
+  if (documentSignIn) documentSignIn.classList.toggle("hidden", authenticated);
   const initials = platformInitial(user.display_name);
   const workspaceInitials = String(workspace.name || "AB").slice(0, 2).toUpperCase();
   const name = document.getElementById("sidebar-user-name");
@@ -696,122 +700,6 @@ function platformRenderSavedWork() {
     });
 }
 
-function platformBindSettings() {
-  const displayForm = document.getElementById("settings-display-form");
-  displayForm?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const theme = document.getElementById("settings-theme")?.value || "dark";
-    const highContrast = Boolean(document.getElementById("settings-contrast")?.checked);
-    const notifications = Boolean(document.getElementById("settings-notifications")?.checked);
-    const emailNotifications = Boolean(document.getElementById("settings-email-notifications")?.checked);
-    try {
-      const resolved = platformResolveTheme(theme);
-      applyTheme(resolved);
-      try {
-        localStorage.setItem("agent-bazaar-theme-preference", theme);
-        localStorage.setItem("agent-bazaar-theme", resolved);
-      } catch (error) {}
-      platformSetContrast(highContrast);
-      await api("/api/platform/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ theme, high_contrast: highContrast, notifications, email_notifications: emailNotifications }),
-      });
-      toast("Display settings saved.", "ok");
-    } catch (error) {
-      toast(`Could not save settings: ${error.message}`, "bad");
-    }
-  });
-  document.getElementById("settings-workspace-form")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const name = document.getElementById("settings-workspace-name")?.value?.trim();
-    if (!name) return;
-    try {
-      await api("/api/workspaces", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
-      window.location.reload();
-    } catch (error) {
-      toast(`Could not create workspace: ${error.message}`, "bad");
-    }
-  });
-  document.getElementById("settings-key-form")?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const provider = document.getElementById("settings-key-provider")?.value?.trim();
-    const key = document.getElementById("settings-key-value")?.value || "";
-    if (!provider || !key) return;
-    try {
-      await api("/api/api-keys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, key }),
-      });
-      document.getElementById("settings-key-value").value = "";
-      await platformLoadKeys();
-      toast("Credential saved.", "ok");
-    } catch (error) {
-      toast(`Could not save credential: ${error.message}`, "bad");
-    }
-  });
-  document.getElementById("settings-import")?.addEventListener("change", async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const payload = JSON.parse(await file.text());
-      const result = await api("/api/workspace/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      toast(`Imported ${JSON.stringify(result.imported || {})}.`, "ok");
-      window.location.reload();
-    } catch (error) {
-      toast(`Could not import workspace: ${error.message}`, "bad");
-    }
-  });
-  document.getElementById("settings-saved")?.addEventListener("click", async (event) => {
-    const favorite = event.target.closest("[data-delete-favorite]");
-    const saved = event.target.closest("[data-delete-saved]");
-    const workflow = event.target.closest("[data-delete-workflow]");
-    const replay = event.target.closest("[data-replay-task]");
-    const run = event.target.closest("[data-run-workflow]");
-    try {
-      if (favorite) {
-        await api(`/api/favorites/${encodeURIComponent(favorite.dataset.deleteFavorite)}`, { method: "DELETE" });
-        platformRenderSavedWork();
-      } else if (saved) {
-        await api(`/api/saved-tasks/${encodeURIComponent(saved.dataset.deleteSaved)}`, { method: "DELETE" });
-        platformRenderSavedWork();
-      } else if (workflow) {
-        await api(`/api/workflows/${encodeURIComponent(workflow.dataset.deleteWorkflow)}`, { method: "DELETE" });
-        platformRenderSavedWork();
-      } else if (replay) {
-        window.location.href = `/dashboard?task=${encodeURIComponent(replay.dataset.replayTask)}`;
-      } else if (run) {
-        window.location.href = `/dashboard?run=${encodeURIComponent(run.dataset.runWorkflow)}`;
-      }
-    } catch (error) {
-      toast(`Could not update saved work: ${error.message}`, "bad");
-    }
-  });
-  document.getElementById("settings-workspaces")?.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-switch-workspace]");
-    if (!button) return;
-    try {
-      await api("/api/platform/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workspace_id: button.dataset.switchWorkspace }),
-      });
-      window.location.reload();
-    } catch (error) {
-      toast(`Could not switch workspace: ${error.message}`, "bad");
-    }
-  });
-}
-
 async function platformLoadKeys() {
   const container = document.getElementById("settings-key-list");
   if (!container) return;
@@ -1316,7 +1204,6 @@ function platformBindGlobal() {
   platformBindResult();
   platformBindShare();
   platformBindMarketplace();
-  platformBindSettings();
   platformBindKeys();
   platformBindAdmin();
   platformBindConfirm();
@@ -1358,3 +1245,80 @@ async function platformBootstrap() {
 }
 
 document.addEventListener("DOMContentLoaded", platformBootstrap);
+// =========================================================================
+// =========================================================================
+// Trust Center detail panel (split from app.js to meet the per-file bundle
+// budget; global functions called from app.js event handlers)
+// =========================================================================
+
+function renderTrustDetail(payload) {
+  const container = $("#trust-detail");
+  const badge = $("#trust-replay-badge");
+  if (!container) return;
+  if (!payload) {
+    container.innerHTML = `<div class="empty-state inline"><strong>No provider selected</strong><p>Choose a provider to inspect its signals and replay consistency.</p></div>`;
+    if (badge) {
+      badge.className = "badge neutral";
+      badge.textContent = "—";
+    }
+    return;
+  }
+  const stateRow = payload.state || {};
+  const history = payload.history || [];
+  const replay = payload.replay || {};
+  if (badge) {
+    badge.className = `badge ${replay.matches ? "supported" : "contradicted"}`;
+    badge.innerHTML = `${icon(replay.matches ? "check" : "alert")}${replay.matches ? "Replay matches" : "Replay differs"}`;
+  }
+  container.innerHTML = `
+    <div class="trust-detail-grid">
+      <div><span>Current score</span><strong>${formatTrust(stateRow.score)}</strong></div>
+      <div><span>Observed calls</span><strong>${Number(stateRow.calls || 0)}</strong></div>
+      <div><span>Probes</span><strong>${Number(stateRow.probes || 0)}</strong></div>
+      <div><span>Contradictions</span><strong>${Number(stateRow.contradictions || 0)}</strong></div>
+    </div>
+    <div class="replay-line ${replay.matches ? "" : "bad"}">
+      ${icon(replay.matches ? "check-circle" : "alert")}
+      <span>Replayed ${formatTrust(replay.replayed_score)} from ${replay.updates || 0} update${replay.updates === 1 ? "" : "s"} (${formatNumber(replay.replayed_successes || 0, 2)} success / ${formatNumber(replay.replayed_failures || 0, 2)} failure weight). ${replay.matches ? "Ledger and live state agree." : "Ledger replay does not match the live score."}</span>
+    </div>
+    ${
+      history.length
+        ? `<div class="trust-history">${history
+            .slice(0, 12)
+            .map(
+              (row) => `<div class="trust-history-row">
+                <time>${formatDateTime(row.created_at)}</time>
+                <span><strong>${esc(row.signal || "signal")}</strong> · ${row.success ? "success" : "failure"} · weight ${formatNumber(row.weight || 0, 2)} · ${esc(row.source || "")}</span>
+                <strong>${formatTrust(row.score)}</strong>
+              </div>`
+            )
+            .join("")}</div>`
+        : emptyMarkup("No trust signals yet", "This provider has no recorded execution or probe evidence. Its score is the default prior, not an observation.", "clock")
+    }`;
+}
+
+async function loadTrustDetail(providerId) {
+  const container = $("#trust-detail");
+  const badge = $("#trust-replay-badge");
+  if (!providerId) {
+    state.trustProvider = "";
+    renderTrustDetail(null);
+    return;
+  }
+  state.trustProvider = providerId;
+  if (container) container.innerHTML = `<div class="loading-line">${icon("loader")}Loading trust history for ${esc(providerId)}…</div>`;
+  if (badge) {
+    badge.className = "badge neutral";
+    badge.textContent = "…";
+  }
+  try {
+    const payload = await api(`/api/trust/${encodeURIComponent(providerId)}`);
+    renderTrustDetail(payload);
+  } catch (error) {
+    if (container) container.innerHTML = noticeMarkup("error", "Trust history unavailable.", error.message);
+    if (badge) {
+      badge.className = "badge contradicted";
+      badge.textContent = "offline";
+    }
+  }
+}
