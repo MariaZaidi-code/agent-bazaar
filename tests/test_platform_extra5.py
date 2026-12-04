@@ -1,16 +1,15 @@
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
-
 from app.config import Settings
 from app.main import create_app
+from tests.conftest import BrowserTestClient, register_workspace_user
 
 
 def make_api(tmp_path):
     settings = Settings(
         offline_mode=True, runtime_dir=tmp_path / "runtime", rate_limit_enabled=True, rate_limit_requests=100
     )
-    return TestClient(create_app(settings))
+    return BrowserTestClient(create_app(settings))
 
 
 def test_metrics_endpoint(tmp_path):
@@ -41,6 +40,7 @@ def test_rate_limit_headers(tmp_path):
 
 def test_admin_webhooks_endpoint(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         response = api.get("/api/admin/webhooks")
         assert response.status_code == 200
         data = response.json()
@@ -49,6 +49,7 @@ def test_admin_webhooks_endpoint(tmp_path):
 
 def test_admin_webhook_create_endpoint(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         response = api.post(
             "/api/admin/webhooks",
             json={"url": "https://example.test/hooks/agent-bazaar", "events": ["task.completed"]},
@@ -60,6 +61,7 @@ def test_admin_webhook_create_endpoint(tmp_path):
 
 def test_admin_webhook_delete_endpoint(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         created = api.post(
             "/api/admin/webhooks",
             json={"url": "https://example.test/hooks/agent-bazaar", "events": ["task.completed"]},
@@ -73,6 +75,7 @@ def test_admin_webhook_delete_endpoint(tmp_path):
 
 def test_admin_jobs_endpoint(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         response = api.get("/api/admin/jobs")
         assert response.status_code == 200
         data = response.json()
@@ -81,6 +84,7 @@ def test_admin_jobs_endpoint(tmp_path):
 
 def test_admin_jobs_submit_endpoint(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         response = api.post("/api/admin/jobs", json={"kind": "export_graph"})
         assert response.status_code == 200
         data = response.json()
@@ -90,6 +94,7 @@ def test_admin_jobs_submit_endpoint(tmp_path):
 
 def test_admin_jobs_invalid_kind(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         response = api.post("/api/admin/jobs", json={"kind": "invalid_kind"})
         assert response.status_code == 422
 
@@ -117,6 +122,7 @@ def test_health_ready_endpoint(tmp_path):
 
 def test_admin_stats_endpoint(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         response = api.get("/api/admin/stats")
         assert response.status_code == 200
         data = response.json()
@@ -132,6 +138,7 @@ def test_admin_stats_endpoint(tmp_path):
 
 def test_admin_versions_endpoint(tmp_path):
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         response = api.get("/api/admin/versions")
         assert response.status_code == 200
         data = response.json()

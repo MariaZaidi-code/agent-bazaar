@@ -85,7 +85,7 @@ class AppServices:
         for provider_def in self.discovery.verified():
             try:
                 # Check if already registered
-                if self.providers.get(provider_def.tool_id):
+                if self.providers.by_tool(provider_def.tool_id):
                     continue
 
                 # Create a GenericProvider for this verified definition
@@ -293,6 +293,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
             "starttls": resolved.smtp_starttls,
         },
     )
+    traces.recover_legacy_owners(platform.completed_task_owners())
     trust = TrustRegistry(
         resolved.trust_db,
         signal_weights=resolved.trust_signal_weights,
@@ -345,6 +346,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         planner,
         bus,
         traces,
+        mapper=mapper,
     )
     b1 = B1ToolCalling(resolved, graph, providers, planner, llm)
     b2 = B2RagOnly(resolved, graph, providers, planner, llm)

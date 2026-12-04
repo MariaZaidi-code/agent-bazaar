@@ -105,6 +105,7 @@ class ClientAgent:
         planner: TaskPlanner,
         bus: MessageBus,
         traces: TraceStore,
+        mapper: Any = None,
     ) -> None:
         self.settings = settings
         self.ontology = ontology
@@ -117,6 +118,8 @@ class ClientAgent:
         self.planner = planner
         self.bus = bus
         self.traces = traces
+        self.mapper = mapper
+        self.mcp = None
 
     def ranking_policy(self) -> RankingPolicy:
         """Build the free-first ranking policy from the settings."""
@@ -143,27 +146,39 @@ class ClientAgent:
         self,
         task: str,
         document_id: str | None = None,
+        document_ids: Sequence[str] | None = None,
         reasoning_mode: str | None = None,
         approved: bool = False,
+        allowed_tool_ids: Sequence[str] | None = None,
     ) -> TaskResult:
         task_id = new_id("task")
         started = time.perf_counter()
         reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
+        selected_document_ids = list(dict.fromkeys(str(item) for item in (document_ids or []) if str(item)))
+        if document_id and document_id not in selected_document_ids:
+            selected_document_ids.append(document_id)
         self._trace(
             task_id,
             "task_started",
             "client",
             "Task received by the Client agent.",
-            {"task": task, "mode": self._mode(), "document_id": document_id, "reasoning_mode": reasoning_mode},
+            {
+                "task": task,
+                "mode": self._mode(),
+                "document_id": document_id,
+                "document_ids": selected_document_ids,
+                "reasoning_mode": reasoning_mode,
+            },
         )
         try:
             result = await self._run(
                 task_id,
                 task,
                 started,
-                document_id=document_id,
+                document_ids=selected_document_ids,
                 reasoning_mode=reasoning_mode,
                 approved=approved,
+                allowed_tool_ids=allowed_tool_ids,
             )
         except Exception as exc:
             self._trace(
@@ -196,15 +211,24 @@ class ClientAgent:
         task: str,
         started: float,
         document_id: str | None = None,
+        document_ids: Sequence[str] | None = None,
         reasoning_mode: str | None = None,
         approved: bool = False,
+        allowed_tool_ids: Sequence[str] | None = None,
     ) -> TaskResult:
         reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
+        selected_document_ids = list(dict.fromkeys(str(item) for item in (document_ids or []) if str(item)))
+        if document_id and document_id not in selected_document_ids:
+            selected_document_ids.append(document_id)
         metrics = TaskMetrics()
         document_chunks: list[dict[str, Any]] = []
-        if document_id:
+        if selected_document_ids:
             try:
-                document_chunks = self.providers.document_store.search_documents(task, top_k=5)
+                document_chunks = self.providers.document_store.search_documents(
+                    task,
+                    top_k=8,
+                    document_ids=selected_document_ids,
+                )
             except Exception:
                 document_chunks = []
             self._trace(
@@ -212,7 +236,7 @@ class ClientAgent:
                 "document_context_retrieved",
                 "client",
                 f"Retrieved {len(document_chunks)} document chunk(s).",
-                {"document_id": document_id, "chunks": document_chunks},
+                {"document_ids": selected_document_ids, "chunks": document_chunks},
             )
         await self._publish(
             TaskRequestMessage(
@@ -242,10 +266,25 @@ class ClientAgent:
         subgoals, warnings = await self.planner.decompose(
             task, correlation_id=task_id, reasoning_mode=reasoning_mode
         )
-        if document_id:
-            for subgoal in subgoals:
-                if subgoal.capability == "AnswerFromDocument":
-                    subgoal.slots["document_id"] = document_id
+        if selected_document_ids:
+            document_goals = [item for item in subgoals if item.capability == "AnswerFromDocument"]
+            if not document_goals:
+                document_goals = [
+                    SubGoal(
+                        id=f"g{len(subgoals) + 1}",
+                        capability="AnswerFromDocument",
+                        description=(
+                            f"Retrieve relevant evidence from the selected workspace knowledge sources for: {task}"
+                        ),
+                        intent="workspace knowledge evidence retrieval",
+                        slots={"question": task},
+                        branch="workspace-knowledge",
+                    )
+                ]
+                subgoals.append(document_goals[0])
+            for subgoal in document_goals:
+                subgoal.slots["document_id"] = selected_document_ids[0]
+                subgoal.slots["document_ids"] = selected_document_ids
         metrics.tokens = 0
         subgoal_map = {subgoal.id: subgoal for subgoal in subgoals}
         self._trace(
@@ -258,7 +297,10 @@ class ClientAgent:
 
         candidate_lists: list[CandidateList] = []
         for subgoal in subgoals:
-            candidate_list = await self._candidates(task_id, task, subgoal, subgoals, metrics)
+            candidate_list = await self._candidates(
+                task_id, task, subgoal, subgoals, metrics,
+                allowed_tool_ids=set(allowed_tool_ids) if allowed_tool_ids is not None else None,
+            )
             candidate_lists.append(candidate_list)
         self._trace(
             task_id,
@@ -323,6 +365,7 @@ class ClientAgent:
             metrics,
             warnings,
             approved=approved,
+            allowed_tool_ids=set(allowed_tool_ids) if allowed_tool_ids is not None else None,
         )
         metrics.execution_ms = round((time.perf_counter() - execution_started) * 1000, 2)
 
@@ -381,6 +424,7 @@ class ClientAgent:
         subgoal: SubGoal,
         subgoals: list[SubGoal],
         metrics: TaskMetrics,
+        allowed_tool_ids: set[str] | None = None,
     ) -> CandidateList:
         retrieval_started = time.perf_counter()
         query = " ".join([subgoal.description, *[str(value) for value in subgoal.slots.values()]])
@@ -390,6 +434,38 @@ class ClientAgent:
             capability=subgoal.capability,
             expand=True,
         )
+        # Also query MCP server registry tools and merge by capability keywords.
+        mcp_raw = []
+        registry = getattr(self, "mcp", None)
+        if registry is not None:
+            try:
+                tools = await registry.discover_tools()
+            except Exception:
+                tools = []
+            from app.mcp.adapter import mcp_tool_to_spec
+
+            for tool in tools or []:
+                try:
+                    spec = mcp_tool_to_spec(tool.get("_server", ""), tool)
+                except Exception:
+                    continue
+                mcp_raw.append((spec, 0.5, ["mcp registry"]))
+        if mcp_raw:
+            from app.knowledge.retrieval import tokenize as _tokenize
+
+            sub_tokens = set(_tokenize(subgoal.capability))
+            retrieved = list(retrieved)
+            seen_ids = {item[0].id for item in retrieved}
+            for spec, relevance, reasons in mcp_raw:
+                if spec.id in seen_ids:
+                    continue
+                spec_tokens = set(_tokenize(spec.capability)) | set(_tokenize(spec.name))
+                if sub_tokens and not (sub_tokens & spec_tokens):
+                    continue
+                retrieved.append((spec, relevance, reasons))
+                seen_ids.add(spec.id)
+        if allowed_tool_ids is not None:
+            retrieved = [item for item in retrieved if item[0].id in allowed_tool_ids]
         metrics.retrieval_ms += (time.perf_counter() - retrieval_started) * 1000
         available = self._available_concepts(subgoal, subgoals)
         candidates: list[Candidate] = []
@@ -845,6 +921,7 @@ class ClientAgent:
         metrics: TaskMetrics,
         warnings: list[str],
         approved: bool = False,
+        allowed_tool_ids: set[str] | None = None,
     ) -> list[str]:
         if self.settings.require_approval and not approved:
             for step in plan.steps:
@@ -895,12 +972,13 @@ class ClientAgent:
                         outputs,
                         metrics,
                         warnings,
+                        allowed_tool_ids,
                     )
                     for step in level
                 ],
                 return_exceptions=True,
             )
-            for step, result in zip(level, results):
+            for step, result in zip(level, results, strict=True):
                 if isinstance(result, Exception):
                     step.status = StepStatus.failed
                     step.error = str(result)
@@ -922,6 +1000,7 @@ class ClientAgent:
         outputs: dict[str, dict[str, Any]],
         metrics: TaskMetrics,
         warnings: list[str],
+        allowed_tool_ids: set[str] | None = None,
     ) -> str | None:
         subgoal = subgoal_map[step.subgoal_id]
         if not step.tool_id:
@@ -977,6 +1056,7 @@ class ClientAgent:
             metrics,
             warnings,
             reason,
+            allowed_tool_ids,
         )
         if recovered:
             return None
@@ -1108,6 +1188,19 @@ class ClientAgent:
         provider_id = provider.provider_id
         key = self.breakers.link_key("client", provider_id)
         success = bool(response and response.status == "success" and response.schema_valid)
+        self._record_mapper_outcome(
+            {
+                "task_id": task_id,
+                "step_id": step.id,
+                "tool_id": step.tool_id,
+                "provider_id": provider_id,
+                "capability": step.capability,
+                "success": success,
+                "call_attempted": call_attempted,
+                "error": response.error if response and response.error else None,
+                "schema_errors": list(response.schema_errors or []) if response else [],
+            }
+        )
         if self.settings.use_circuit_breaker:
             if success:
                 self.breakers.record_success(key, "call returned a schema-valid result")
@@ -1149,6 +1242,25 @@ class ClientAgent:
                     f"schema validation for {step.tool_id}",
                 )
 
+    def _record_mapper_outcome(self, outcome: dict[str, Any]) -> None:
+        """Hand a real execution outcome to the Mapper.
+
+        The pipeline used to publish a feedback message addressed to
+        "mapper,auditor" that nothing consumed. The Mapper now receives what
+        actually happened at execution time, so it learns from real runs
+        instead of only from staged listings and user corrections.
+        """
+        mapper = self.mapper
+        if mapper is None:
+            return
+        record = getattr(mapper, "record_execution", None)
+        if not callable(record):
+            return
+        try:
+            record(outcome)
+        except Exception:  # pragma: no cover - telemetry must never fail a run
+            return
+
     async def _publish_trust_update(
         self,
         task_id: str,
@@ -1180,6 +1292,7 @@ class ClientAgent:
         metrics: TaskMetrics,
         warnings: list[str],
         reason: str,
+        allowed_tool_ids: set[str] | None = None,
     ) -> bool:
         if not self.settings.use_substitution:
             return False
@@ -1195,6 +1308,8 @@ class ClientAgent:
         evaluated: list[tuple[float, ToolSpec]] = []
         policy = self.ranking_policy()
         for tool in candidates:
+            if allowed_tool_ids is not None and tool.id not in allowed_tool_ids:
+                continue
             if tool.id == original_tool:
                 continue
             provider = self.providers.by_tool(tool.id)

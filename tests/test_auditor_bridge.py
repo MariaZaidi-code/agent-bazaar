@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.agents.auditor_bridge import TOOL_ALIASES
 from app.schemas import Candidate, ClaimLabel
 from app.services import AppServices
+from tests.conftest import register_workspace_user
 
 
 def _candidate(services: AppServices, tool_id: str) -> Candidate:
@@ -94,6 +95,7 @@ def test_auditor_api_exposes_catalog_verify_monitor_and_trust(api: TestClient) -
 
 
 def test_monitoring_and_demo_routes_include_the_real_auditor(api: TestClient) -> None:
+    register_workspace_user(api)
     monitoring = api.get("/api/monitoring").json()
     assert monitoring["auditor"]["available"] is True
     assert monitoring["auditor"]["mapped_tools"] == len(TOOL_ALIASES)

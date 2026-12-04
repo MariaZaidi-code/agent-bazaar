@@ -1,6 +1,6 @@
 ﻿from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from tests.conftest import BrowserTestClient
 
 from app.config import Settings
 from app.main import create_app
@@ -8,7 +8,7 @@ from app.main import create_app
 
 def test_auth_flow_and_user_data(tmp_path) -> None:
     settings = Settings(offline_mode=True, runtime_dir=tmp_path / "runtime", rate_limit_enabled=False)
-    with TestClient(create_app(settings)) as api:
+    with BrowserTestClient(create_app(settings)) as api:
         signup = api.post("/api/auth/signup", json={"email": "user@example.com", "password": "password123"})
         assert signup.status_code == 200
         user = signup.json()["user"]

@@ -56,12 +56,74 @@ class DocumentStore:
             ("tags", "TEXT NOT NULL DEFAULT '[]'"),
             ("version", "INTEGER NOT NULL DEFAULT 1"),
             ("chunk_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("owner_user_id", "TEXT NOT NULL DEFAULT 'user_demo'"),
+            ("owner_workspace_id", "TEXT NOT NULL DEFAULT 'ws_demo'"),
+            ("visibility", "TEXT NOT NULL DEFAULT 'private'"),
         ):
             try:
                 self._connection.execute(f"ALTER TABLE documents ADD COLUMN {column} {definition}")
                 self._connection.commit()
             except sqlite3.OperationalError:
                 pass
+        seed_project_text = (
+            b"Agent Bazaar project brief. Agent Bazaar is a multi-agent system that "
+            b"validates third-party services before a developer relies on them. "
+            b"The system maps service listings to a shared ontology and stores them in "
+            b"a knowledge graph. The Client agent finds, ranks, composes and executes "
+            b"tools, while the Auditor verifies provider claims with documentation and "
+            b"live probes. The Mapper learns from corrections and repairs drifted "
+            b"mappings. The project uses free resources and reports its results against "
+            b"two baselines: plain LLM tool-calling and retrieval without the ontology. "
+            b"The main goal is to make third-party service use discoverable, verifiable, "
+            b"composable and self-healing. The demonstration chains geocoding, weather "
+            b"and currency tools, shows claim badges, and recovers from an injected "
+            b"provider outage using a compatible substitute."
+        ).decode("utf-8")
+        # Older startup code made every file with this filename public and rewrote
+        # its owner. Keep the known seed public, but quarantine mismatched rows.
+        # Their original owner cannot be reconstructed after that old rewrite.
+        self._connection.execute(
+            "UPDATE documents SET visibility = 'private', "
+            "owner_user_id = CASE WHEN owner_user_id = 'system' THEN 'legacy_unclaimed' ELSE owner_user_id END, "
+            "owner_workspace_id = CASE WHEN owner_user_id = 'system' THEN '' ELSE owner_workspace_id END "
+            "WHERE name = 'agent_bazaar_project_brief.txt' AND text <> ?",
+            (seed_project_text,),
+        )
+        self._connection.execute(
+            "UPDATE documents SET visibility = 'public', owner_user_id = 'system', owner_workspace_id = '' "
+            "WHERE name = 'agent_bazaar_project_brief.txt' AND text = ? AND owner_user_id IN ('system', 'user_demo')",
+            (seed_project_text,),
+        )
+        self._connection.commit()
+        # Older installs stored extracted text without materialized chunks.
+        # Backfill those rows so they work with scoped task evidence retrieval.
+        with self._lock:
+            legacy_rows = self._connection.execute(
+                """
+                SELECT d.document_id, d.text
+                FROM documents d
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM document_chunks dc WHERE dc.document_id = d.document_id
+                )
+                """
+            ).fetchall()
+            for row in legacy_rows:
+                chunks = self._chunk_text(str(row["text"] or ""), 500)
+                if not chunks or not chunks[0]:
+                    continue
+                for index, chunk in enumerate(chunks):
+                    self._connection.execute(
+                        """
+                        INSERT INTO document_chunks (chunk_id, document_id, chunk_index, text)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (f"{row['document_id']}_{index}", row["document_id"], index, chunk),
+                    )
+                self._connection.execute(
+                    "UPDATE documents SET chunk_count = ? WHERE document_id = ?",
+                    (len(chunks), row["document_id"]),
+                )
+            self._connection.commit()
         if settings.seed_document and not self.list():
             self.add_document(
                 "agent_bazaar_project_brief.txt",
@@ -79,6 +141,9 @@ class DocumentStore:
                     b"and currency tools, shows claim badges, and recovers from an injected "
                     b"provider outage using a compatible substitute."
                 ),
+                owner_user_id="system",
+                owner_workspace_id="",
+                visibility="public",
             )
 
     @staticmethod
@@ -133,7 +198,15 @@ class DocumentStore:
             ]
         return chunks or [text[:max_chars]]
 
-    def add_document(self, name: str, data: bytes) -> DocumentInfo:
+    def add_document(
+        self,
+        name: str,
+        data: bytes,
+        *,
+        owner_user_id: str = "user_demo",
+        owner_workspace_id: str = "ws_demo",
+        visibility: str = "private",
+    ) -> DocumentInfo:
         if not data:
             raise ValueError("document is empty")
         text = self._extract_text(name, data)
@@ -149,8 +222,9 @@ class DocumentStore:
             self._connection.execute(
                 """
                 INSERT INTO documents
-                    (document_id, name, path, size_bytes, text, tags, version, chunk_count, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (document_id, name, path, size_bytes, text, tags, version, chunk_count,
+                     owner_user_id, owner_workspace_id, visibility, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     document_id,
@@ -161,6 +235,9 @@ class DocumentStore:
                     "[]",
                     1,
                     len(chunks),
+                    owner_user_id,
+                    owner_workspace_id,
+                    visibility,
                     created_at.isoformat(),
                 ),
             )
@@ -181,6 +258,7 @@ class DocumentStore:
             tags=[],
             version=1,
             chunks=len(chunks),
+            visibility=visibility,
             created_at=created_at,
         )
 
@@ -201,7 +279,8 @@ class DocumentStore:
         with self._lock:
             rows = self._connection.execute(
                 """
-                SELECT document_id, name, size_bytes, length(text) AS text_chars, tags, version, chunk_count, created_at
+                SELECT document_id, name, size_bytes, length(text) AS text_chars, tags, version,
+                       chunk_count, visibility, owner_user_id, owner_workspace_id, created_at
                 FROM documents ORDER BY created_at DESC
                 """
             ).fetchall()
@@ -213,6 +292,49 @@ class DocumentStore:
             item["chunks"] = int(item.get("chunk_count") or 0)
             result.append(item)
         return result
+
+    def list_accessible(self, user_id: str, workspace_id: str, authenticated: bool) -> list[dict[str, Any]]:
+        result = []
+        for item in self.list():
+            owned = (
+                authenticated
+                and item.get("owner_user_id") == user_id
+                and item.get("owner_workspace_id") == workspace_id
+            )
+            if item.get("visibility") != "public" and not owned:
+                continue
+            visible = {key: value for key, value in item.items() if key not in {"owner_user_id", "owner_workspace_id"}}
+            visible["can_edit"] = bool(owned)
+            result.append(visible)
+        return result
+
+    def can_access(self, document_id: str, user_id: str, workspace_id: str, authenticated: bool) -> bool:
+        document = self.get(document_id)
+        if document is None:
+            return False
+        return document.get("visibility") == "public" or (
+            authenticated
+            and document.get("owner_user_id") == user_id
+            and document.get("owner_workspace_id") == workspace_id
+        )
+
+    def set_visibility(self, document_id: str, user_id: str, workspace_id: str, visibility: str) -> bool:
+        if visibility not in {"private", "public"}:
+            raise ValueError("Visibility must be private or public.")
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT document_id FROM documents "
+                "WHERE document_id = ? AND owner_user_id = ? AND owner_workspace_id = ?",
+                (document_id, user_id, workspace_id),
+            ).fetchone()
+            if row is None:
+                return False
+            self._connection.execute(
+                "UPDATE documents SET visibility = ?, version = version + 1 WHERE document_id = ?",
+                (visibility, document_id),
+            )
+            self._connection.commit()
+        return True
 
     def get(self, document_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -257,14 +379,26 @@ class DocumentStore:
             self._connection.commit()
         return True
 
-    def search_documents(self, query: str, top_k: int = 5) -> list[dict[str, Any]]:
+    def search_documents(
+        self,
+        query: str,
+        top_k: int = 5,
+        document_ids: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        selected_ids = list(dict.fromkeys(str(item) for item in (document_ids or []) if str(item)))
         with self._lock:
-            rows = self._connection.execute(
-                """
+            query_sql = """
                 SELECT dc.document_id, dc.chunk_index, dc.text, d.name
                 FROM document_chunks dc JOIN documents d ON d.document_id = dc.document_id
-                """
-            ).fetchall()
+            """
+            if selected_ids:
+                placeholders = ",".join("?" for _ in selected_ids)
+                rows = self._connection.execute(
+                    f"{query_sql} WHERE dc.document_id IN ({placeholders})",
+                    selected_ids,
+                ).fetchall()
+            else:
+                rows = self._connection.execute(query_sql).fetchall()
         if not rows:
             return []
         documents = {f"{row['document_id']}:{row['chunk_index']}": row["text"] for row in rows}
@@ -337,18 +471,54 @@ class DocumentQAProvider(BaseProvider):
         question = str(params.get("question", "")).strip()
         if not question:
             raise ValueError("question is required")
+        requested_ids = params.get("document_ids") or []
         document_id = str(params.get("document_id", "") or "")
-        document = self.document_store.get(document_id) if document_id else self.document_store.latest()
-        if document is None:
-            raise ValueError("upload a document before asking a document question")
-        chunks = self._chunks(document["text"])
-        index = TfidfIndex({str(number): chunk for number, chunk in enumerate(chunks)})
-        ranked = index.search(question, top_k=3)
+        if isinstance(requested_ids, str):
+            requested_ids = [requested_ids]
+        selected_ids = list(dict.fromkeys(str(item) for item in requested_ids if str(item)))
+        if document_id and document_id not in selected_ids:
+            selected_ids.append(document_id)
+        available = {str(item["document_id"]): item for item in self.document_store.list()}
+        documents = [available.get(item) for item in selected_ids] if selected_ids else []
+        documents = [item for item in documents if item is not None]
+        if not documents:
+            if selected_ids:
+                # An explicit selection that resolves to nothing is an error:
+                # never silently answer from a different knowledge source.
+                raise ValueError("select a knowledge source before asking a document question")
+            # No selection was made (agent runs, seeded demos). Fall back to the
+            # newest *public* knowledge source so document questions keep working
+            # without exposing private documents.
+            fallback = next(
+                (item for item in self.document_store.list() if item.get("visibility") == "public"),
+                None,
+            )
+            if fallback is None:
+                raise ValueError("select a knowledge source before asking a document question")
+            documents = [fallback]
+        hits = self.document_store.search_documents(
+            question,
+            top_k=5,
+            document_ids=[str(item["document_id"]) for item in documents],
+        )
+        if not hits:
+            hits = [
+                {
+                    "document_id": document["document_id"],
+                    "name": document["name"],
+                    "chunk_index": first_chunk.get("chunk_index", 0),
+                    "text": first_chunk.get("text", ""),
+                    "score": 0.0,
+                }
+                for document in documents
+                for first_chunk in self.document_store.get_chunks(str(document["document_id"]))[:1]
+            ]
         query_tokens = set(tokenize(question))
         best = ""
         best_score = 0.0
-        for doc_id, score in ranked:
-            chunk = chunks[int(doc_id)]
+        for hit in hits:
+            chunk = str(hit["text"])
+            score = float(hit.get("score") or 0.0)
             for sentence in SENTENCE_SPLIT.split(chunk):
                 overlap = len(query_tokens & set(tokenize(sentence)))
                 weighted = score + overlap * 0.05
@@ -356,24 +526,26 @@ class DocumentQAProvider(BaseProvider):
                     best = sentence.strip()
                     best_score = weighted
         if not best or best_score <= 0.0:
-            best = chunks[0]
+            best = str(hits[0]["text"])
             answer = f"The document does not directly answer that question. The closest passage is: {best}"
         else:
             answer = best
         citations = [
             {
-                "document_id": document["document_id"],
-                "name": document["name"],
-                "quote": chunks[int(doc_id)][:350],
-                "score": round(score, 4),
+                "document_id": hit["document_id"],
+                "name": hit["name"],
+                "chunk_index": hit["chunk_index"],
+                "quote": str(hit["text"])[:350],
+                "score": round(float(hit.get("score") or 0.0), 4),
             }
-            for doc_id, score in ranked[:2]
+            for hit in hits[:3]
         ]
         return {
             "answer": {
                 "answer": answer,
                 "citations": citations,
-                "document_id": document["document_id"],
+                "document_id": documents[0]["document_id"],
+                "document_ids": [item["document_id"] for item in documents],
             }
         }
 

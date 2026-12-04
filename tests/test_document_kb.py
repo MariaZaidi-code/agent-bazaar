@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from tests.conftest import register_workspace_user
+
 
 def test_document_chunks_and_search(api) -> None:
+    register_workspace_user(api)
     facts = b"The demo capital is Lahore. The demo has forty two tools."
     upload = api.post(
         "/api/documents",

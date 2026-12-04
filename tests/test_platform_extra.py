@@ -1,14 +1,13 @@
 ﻿from __future__ import annotations
 
-from fastapi.testclient import TestClient
-
 from app.config import Settings
 from app.main import create_app
+from tests.conftest import BrowserTestClient, register_workspace_user
 
 
 def make_api(tmp_path):
     settings = Settings(offline_mode=True, runtime_dir=tmp_path / "runtime", rate_limit_enabled=False)
-    return TestClient(create_app(settings))
+    return BrowserTestClient(create_app(settings))
 
 
 def test_provider_health_endpoint(tmp_path) -> None:
@@ -28,18 +27,16 @@ def test_provider_selection_endpoint(tmp_path) -> None:
 
 def test_scheduled_runs_crud(tmp_path) -> None:
     with make_api(tmp_path) as api:
-        response = api.post(
-            "/api/scheduled-runs",
-            json={"task": "What is the weather in Paris?", "interval_seconds": 3600},
-        )
-        created = response.json()["scheduled_run"]
-        assert api.get("/api/scheduled-runs").status_code == 200
-        assert api.post(f"/api/scheduled-runs/{created['id']}/run").status_code == 200
-        assert api.delete(f"/api/scheduled-runs/{created['id']}").status_code == 200
+        register_workspace_user(api)
+        response = api.post("/api/schedules", json={"task": "What is the weather in Paris?", "cadence": "hourly"})
+        created = response.json()["schedule"]
+        assert api.get("/api/schedules").status_code == 200
+        assert api.delete(f"/api/schedules/{created['schedule_id']}").status_code == 200
 
 
 def test_export_import_endpoints(tmp_path) -> None:
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         exported = api.get("/api/admin/export")
         assert exported.status_code == 200
         assert "providers" in exported.json()
@@ -51,9 +48,16 @@ def test_export_import_endpoints(tmp_path) -> None:
 
 def test_agents_endpoints(tmp_path) -> None:
     with make_api(tmp_path) as api:
-        agents = api.get("/api/agents").json()["agents"]
-        assert len(agents) == 8
-        assert api.post("/api/agents/planner/run", json={}).status_code == 200
+        payload = api.get("/api/agents").json()
+        # Persisted user definitions are separate from the legacy in-memory agents.
+        assert payload["agents"] == []
+        assert len(payload["runtime_agents"]) == 8
+        # Legacy runtime agents are retired: the endpoint no longer reports a
+        # canned success, and agent execution requires a signed-in user.
+        register_workspace_user(api)
+        retired = api.post("/api/agents/planner/run", json={})
+        assert retired.status_code == 410
+        assert "installation_id" in retired.json()["detail"]
 
 
 def test_mcp_endpoints(tmp_path) -> None:
@@ -82,8 +86,9 @@ def test_override_endpoints(tmp_path) -> None:
         "tools:\n  open-meteo-forecast:\n    pricing_tier: free\n    reviewer: \"\"\n",
         encoding="utf-8",
     )
-    # Endpoint reads the repository override file.
+    # Endpoint reads the repository override file and requires workspace admin.
     with make_api(tmp_path) as api:
+        register_workspace_user(api)
         assert api.get("/api/admin/overrides").status_code == 200
 
 

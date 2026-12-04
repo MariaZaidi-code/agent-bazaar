@@ -29,6 +29,7 @@ class MapperStub:
         self.ontology = ontology
         self.corrections: list[dict[str, Any]] = []
         self.listings: list[dict[str, Any]] = []
+        self.executions: list[dict[str, Any]] = []
 
     def submit_listing(self, request: ListingIngestRequest, correlation_id: str) -> MapResultMessage:
         tool_id = f"listing_{uuid4().hex[:10]}"
@@ -116,9 +117,16 @@ class MapperStub:
     def staged(self) -> dict[str, Any]:
         return {"corrections": self.corrections, "listings": self.listings}
 
+    def record_execution(self, outcome: dict[str, Any]) -> dict[str, Any]:
+        """Record a real tool execution outcome delivered by the client pipeline."""
+        entry = {**outcome, "recorded_at": datetime.now(UTC).isoformat()}
+        self.executions.append(entry)
+        return entry
+
     def reset(self) -> None:
         self.corrections.clear()
         self.listings.clear()
+        self.executions.clear()
 
     def get_mapper_prompt(self, tool_spec: Any) -> str:
         """Generate a prompt for the LLM Mapper based on tool spec."""

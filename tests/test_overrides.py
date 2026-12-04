@@ -3,10 +3,10 @@
 from pathlib import Path
 
 import yaml
-from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from tests.conftest import BrowserTestClient, register_workspace_user
 
 
 def test_override_review(tmp_path) -> None:
@@ -18,7 +18,8 @@ def test_override_review(tmp_path) -> None:
             encoding="utf-8",
         )
         settings = Settings(offline_mode=True, runtime_dir=tmp_path / "runtime", rate_limit_enabled=False)
-        with TestClient(create_app(settings)) as api:
+        with BrowserTestClient(create_app(settings)) as api:
+            register_workspace_user(api)
             listed = api.get("/api/admin/overrides").json()["overrides"]
             assert any(item.get("tool_id") == "open-meteo-forecast" for item in listed)
             reviewed = api.post("/api/admin/overrides/open-meteo-forecast/review", json={"reviewer": "Rameen"}).json()

@@ -4,11 +4,12 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from tests.conftest import BrowserTestClient, register_workspace_user
 
 
 def test_mcp_and_agents(tmp_path) -> None:
     settings = Settings(offline_mode=True, runtime_dir=tmp_path / "runtime", rate_limit_enabled=False)
-    with TestClient(create_app(settings)) as api:
+    with BrowserTestClient(create_app(settings)) as api:
         servers = api.get("/api/mcp/servers").json()["servers"]
         assert any(server["id"] == "local" for server in servers)
         discovered = api.post("/api/mcp/discover/local").json()["tools"]
@@ -23,9 +24,15 @@ def test_mcp_and_agents(tmp_path) -> None:
         rpc = api.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
         assert rpc.status_code == 200 and "result" in rpc.json()
 
-        agents = api.get("/api/agents").json()["agents"]
-        assert len(agents) == 8
-        assert api.post("/api/agents/planner/run", json={}).status_code == 200
+        payload = api.get("/api/agents").json()
+        assert payload["agents"] == []
+        assert len(payload["runtime_agents"]) == 8
+        register_workspace_user(api)
+        # The canned "success" agent runner is retired; real execution goes
+        # through the bounded installation path.
+        retired = api.post("/api/agents/planner/run", json={})
+        assert retired.status_code == 410
+        assert "installation_id" in retired.json()["detail"]
 
 
 def test_provider_health_and_selection(tmp_path) -> None:

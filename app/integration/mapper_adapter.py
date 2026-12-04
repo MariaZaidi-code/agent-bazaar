@@ -81,6 +81,7 @@ class KnowledgeMapper:
         self.local_stub = local_stub
         self.corrections: list[dict[str, Any]] = []
         self.listings: list[dict[str, Any]] = []
+        self.executions: list[dict[str, Any]] = []
 
     def submit_listing(self, request: ListingIngestRequest, correlation_id: str) -> MapResultMessage:
         """Map a submitted listing and promote it into the knowledge graph."""
@@ -182,10 +183,17 @@ class KnowledgeMapper:
         """Return the submitted listings and corrections for inspection."""
         return {"corrections": self.corrections, "listings": self.listings}
 
+    def record_execution(self, outcome: dict[str, Any]) -> dict[str, Any]:
+        """Record a real tool execution outcome delivered by the client pipeline."""
+        entry = {**outcome, "recorded_at": datetime.now(UTC).isoformat()}
+        self.executions.append(entry)
+        return entry
+
     def reset(self) -> None:
         """Clear the staging ledger. The knowledge graph is never touched."""
         self.corrections.clear()
         self.listings.clear()
+        self.executions.clear()
 
     def _concept_info(self, concept: str | None) -> ConceptInfo | None:
         if not concept:

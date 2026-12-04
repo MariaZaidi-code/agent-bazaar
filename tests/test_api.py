@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from tests.conftest import register_workspace_user
+
 
 def test_health_and_interface(api: TestClient) -> None:
     health = api.get("/api/health").json()
@@ -12,7 +14,7 @@ def test_health_and_interface(api: TestClient) -> None:
     assert "Agent Bazaar" in api.get("/").text
     pages = {
         "/dashboard": ("Ask anything", "dashboard"),
-        "/marketplace": ("Find tools", "marketplace"),
+        "/marketplace": ("API catalogue", "marketplace"),
         "/monitor": ("System health", "monitor"),
         "/library": ("Why trust this", "library"),
         "/documents": ("Your files", "documents"),
@@ -78,6 +80,7 @@ def test_tools_ontology_and_monitoring(api: TestClient) -> None:
 
 
 def test_demo_failure_drift_and_reset(api: TestClient) -> None:
+    register_workspace_user(api)
     scheduled = api.post("/api/demo/fail-next/open-meteo-forecast", json={"times": 1})
     assert scheduled.status_code == 200
     result = api.post("/api/tasks", json={"task": "What is the temperature in Lahore tomorrow?"}).json()
@@ -98,6 +101,7 @@ def test_demo_failure_drift_and_reset(api: TestClient) -> None:
 
 
 def test_document_upload_and_question(api: TestClient) -> None:
+    register_workspace_user(api)
     facts = b"The demo capital is Lahore. The demo has forty two tools."
     upload = api.post(
         "/api/documents",
@@ -117,7 +121,7 @@ def test_document_upload_and_question(api: TestClient) -> None:
 
     implicit = api.post(
         "/api/tasks",
-        json={"task": "According to the uploaded document, what is the demo capital?"},
+        json={"task": "According to the uploaded document, what is the demo capital?", "document_id": document_id},
     ).json()
     assert implicit["status"] == "completed"
     assert "Lahore" in implicit["answer"]
@@ -186,6 +190,8 @@ def test_corrections_listings_and_baselines(api: TestClient) -> None:
         },
     )
     assert rejected.json()["accepted"] is False
+
+    register_workspace_user(api)
 
     listing = api.post(
         "/api/listings",

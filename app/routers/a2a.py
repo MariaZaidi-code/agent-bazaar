@@ -17,6 +17,7 @@ from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from starlette.concurrency import run_in_threadpool
 
 from app.a2a import A2ATask, Broker
 from app.a2a.broker import Broker as _Broker
@@ -80,7 +81,10 @@ def register_a2a_routes(app: FastAPI) -> None:
         try:
             if method in ("message/send", "tasks/send"):
                 task = _params_to_task(params)
-                result = broker.route(task).model_dump(mode="json")
+                # Broker.route runs the target agent's handler synchronously;
+                # dispatch it off the event loop so a slow agent cannot block
+                # every other request on this worker.
+                result = (await run_in_threadpool(broker.route, task)).model_dump(mode="json")
                 return _ok(rpc_id, result)
             if method == "tasks/get":
                 tid = params.get("id") or params.get("task_id")

@@ -36,6 +36,23 @@ async def test_document_task_uses_seeded_brief(services: AppServices) -> None:
     assert "agent_bazaar_project_brief.txt" in result.answer
 
 
+async def test_execution_outcomes_reach_the_mapper(services: AppServices) -> None:
+    """The Mapper sits in the real execution pipeline, not only in staging."""
+    mapper = services.mapper
+    assert mapper is not None
+    assert services.client.mapper is mapper
+
+    result = await services.client.run("What is the temperature in Lahore tomorrow, and what is 200 USD in PKR?")
+    assert result.status == "completed"
+
+    executions = getattr(mapper, "executions", None)
+    assert executions, "the Mapper never received an execution outcome"
+    assert all(item["task_id"] == result.task_id for item in executions)
+    assert all({"tool_id", "provider_id", "success", "call_attempted"} <= set(item) for item in executions)
+    assert "open-meteo-forecast" in {item["tool_id"] for item in executions}
+    assert any(item["success"] for item in executions)
+
+
 async def test_substitution_after_injected_failure(services: AppServices) -> None:
     assert services.providers.force_failure("open-meteo-forecast", times=1) is True
     result = await services.client.run("What is the temperature in Lahore tomorrow?")

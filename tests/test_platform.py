@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
+from tests.conftest import register_workspace_user
+
 
 def run_task(api: TestClient) -> dict:
     response = api.post(
@@ -60,6 +62,7 @@ def test_account_workspace_and_settings(api: TestClient) -> None:
 
 
 def test_saved_work_shares_and_exports(api: TestClient) -> None:
+    register_workspace_user(api)
     result = run_task(api)
     tools = result["plan"]["steps"]
     tool_id = tools[0]["tool_id"]
@@ -109,6 +112,7 @@ def test_saved_work_shares_and_exports(api: TestClient) -> None:
 
 
 def test_notifications_credentials_and_admin(api: TestClient) -> None:
+    register_workspace_user(api)
     result = run_task(api)
     notifications = api.get("/api/notifications").json()
     assert notifications["unread"] >= 1
@@ -191,6 +195,7 @@ def test_pwa_routes_and_tool_previews(api: TestClient) -> None:
     assert "<svg" in preview.text
     assert api.get("/api/tools/not-a-tool/preview.svg").status_code == 404
 
+    register_workspace_user(api)
     due = api.post("/api/schedules/run-due")
     assert due.status_code == 200
     assert due.json()["ran"] == []
