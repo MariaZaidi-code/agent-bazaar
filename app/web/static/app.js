@@ -2357,10 +2357,19 @@ async function initWorkflowPage() {
     const installations = (installData.installations || []).filter((item) => item.enabled);
     select.innerHTML = installations.map((item) => `<option value="${esc(item.installation_id)}">${esc(item.name)}</option>`).join("");
     const workflows = workflowData.workflows || [];
-    list.innerHTML = workflows.length ? workflows.map((flow) => `<article class="agent-product-card"><div class="agent-meta">Version ${flow.version} · ${flow.graph.nodes.length} step(s)</div><h2>${esc(flow.name)}</h2><p>${flow.graph.nodes.map((node) => esc(installations.find((item) => item.installation_id === node.installation_id)?.name || "Unavailable agent")).join(" → ")}</p><form class="agent-run-form" data-workflow-run="${esc(flow.workflow_id)}"><label>Request<input name="input" required minlength="3" placeholder="What should these agents do?"></label><button class="btn primary" type="submit">Run workflow</button><div class="agent-run-result small" role="status"></div></form></article>`).join("") : `<article class="card"><h2>No saved workflows</h2><p>Add at least one agent to this workspace, then choose the steps to create a workflow.</p><a class="btn secondary" href="/agent-marketplace">Find an agent</a></article>`;
+    list.innerHTML = workflows.length ? workflows.map((flow) => `<article class="agent-product-card"><div class="agent-meta">Version ${flow.version} · ${flow.graph.nodes.length} step(s)</div><h2>${esc(flow.name)}</h2><p>${flow.graph.nodes.map((node) => esc(installations.find((item) => item.installation_id === node.installation_id)?.name || "Unavailable agent")).join(" → ")}</p><button class="btn small secondary" type="button" data-wf data-id="${esc(flow.workflow_id)}">Check</button><div class="wf-out"></div><form class="agent-run-form" data-workflow-run="${esc(flow.workflow_id)}"><label>Request<input name="input" required minlength="3" placeholder="What should these agents do?"></label><button class="btn primary" type="submit">Run workflow</button><div class="agent-run-result small" role="status"></div></form></article>`).join("") : `<article class="card"><h2>No saved workflows</h2><p>Add at least one agent to this workspace, then choose the steps to create a workflow.</p><a class="btn secondary" href="/agent-marketplace">Find an agent</a></article>`;
   } catch (error) {
     list.innerHTML = `<article class="card"><h2>Sign in to use workflows</h2><p>${esc(error.message)}</p></article>`;
   }
+  list.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-wf]");
+    if (!btn) return;
+    const box = event.target.closest(".agent-product-card")?.querySelector(".wf-out");
+    try {
+      const r = await api(`/api/workflows/${encodeURIComponent(btn.dataset.id)}/validate`, { method: "POST" });
+      box.innerHTML = r.valid ? "Valid." : `Not valid.${(r.errors || []).map(esc).join("<br>")}`;
+    } catch (error) { if (box) box.textContent = error.message; }
+  });
   $("#workflow-create-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
