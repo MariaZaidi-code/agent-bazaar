@@ -54,3 +54,30 @@ The requirement labels below are taken from the proposal's functional and non-fu
 - The real Mapper's promotion of staged corrections into the production graph and learning step.
 - Distributed/shared RDF graph hosting.
 - Authentication and multi-user deployment; this is a local demonstration application.
+
+## Completion-evidence criteria
+
+Ported from the AgentBazaar integration roadmap; a unit/phase/stage is complete only when its evidence is verified, not when code is merely written. No fake success, no fabricated metrics, no weakened tests, no generic-LLM fallback, no raised bundle budgets.
+
+### Per-change invariants (always required)
+
+- Full test suite green (`python -m pytest -q`, 0 failures); no test removed/weakened; `data/overrides/pricing.yaml` byte-identical to HEAD after runs (guarded backup/hash/restore; `test_override_review` hazard recorded).
+- Frontend: `node --check` on every shipped JS file; bundle budgets unchanged (`scripts/check_bundle_budget.py` exit 0; JS raw ≤300,000, gzip ≤65,000, per-file ≤210,000; CSS within budget); `npm test` frontend utilities.
+- Lint clean in touched files (`ruff`); no new mandatory network in offline tests; `AB_OFFLINE_MODE` respected.
+- Read-only ontology preserved; **NVIDIA Auto Ontology mandatory sole engine**; no KG writes; no admin/secret exposure; read-only provenance (`app/integration/nvidia_provenance_view.py`, secret-scrubbed).
+- Honest states: real backend data, explicit empty/loading/error/permission states, no dead buttons, no fake trust/metrics, retired fake-success routes return `410` not success. No fabricated public metrics.
+- One focused commit per stage after its gate; stage only that stage's files; nothing pushed unless authorized; preserve user work (Reject ≠ delete); no reset/checkout/clean/stash; no new branch; no `pricing.yaml` change.
+- API contract consistency with `docs/API_SPECIFICATION.md`; schema with `docs/DATABASE_SCHEMA.md`; UI with `docs/UI_DESIGN_SYSTEM.md`; docs reconciled.
+
+### Stage gates (AgentBazaar integration sequence)
+
+- **I1 Discovery/registry**: discovery pipeline + verified providers promoted into ProviderRegistry; real registration (no stubs/fake registration); targeted discovery tests green incl. previously-failing registration tests; ruff clean. Committed; unified multi-agent orchestration intact. Sample `agent_weather_guide` remains public sample data; marketplaces separate.
+- **I2 Execution/trust**: real execution pipeline; no fake-success/410-correct retirement; `/api/public/outcomes` honest public metrics; `/api/public/workflows`; workspace data isolation + agent lifecycle tests; full suite green except only the I3-bound `test_bundle_budget`; `pricing.yaml` unchanged. (Superseded by I3 green.)
+- **I3 Frontend/bundle**: full suite 0 failures; `scripts/check_bundle_budget.py` exit 0; `node --check` exit 0 on all shipped + CI-listed JS; no budget increase; no dead code/fake UI; ontology governance integration preserved. Committed.
+- **I4 Ontology governance**: `ontology_governance.html` integrated read-only; NVIDIA mandatory; `/api/ontology/*` GET-only, `read_only: true`, no KG writes; provenance/evidence/confidence/version shown; suite unchanged at 0 failures. Committed.
+- **I5 Docs**: `docs/API_SPECIFICATION.md`, `docs/DATABASE_SCHEMA.md`, `docs/UI_DESIGN_SYSTEM.md` adapted to real routes/schema/nav; naming divergence corrected; completion-evidence criteria ported into this official roadmap/traceability doc; **docs consistency review** (cross-doc + against live route/schema/nav, no contradictions, no fake features); full suite green; committed.
+- **Final report**: what was built per stage, what was verified, what is left, honest caveats (known deferred items), evidence pointers. Nothing pushed unless authorized.
+
+### Roadmap phases (unchanged; completion evidence)
+
+Phase 1 unified multi-agent + real registration + stubs/fake-success removal · Phase 2 NVIDIA ontology + Ontology Explorer · Phase 3 synonym + relationship retrieval · Phase 4 differentiated marketplaces · Phase 5 Execution/Trust Center · Phase 6 Analytics/Settings/Admin · Phase 7 security, green CI, full tests, docs, demos. Each phase preserves existing orchestration, includes migration/API/UI/evidence work, and ships no UI-only feature. (The untracked `docs/IMPLEMENTATION_ROADMAP.md`, a separate Phase 0–10 draft, is Rejected at Gate-0 and not integrated.)
