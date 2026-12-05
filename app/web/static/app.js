@@ -171,12 +171,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
 function esc(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
+  return window.ABUtils ? window.ABUtils.escapeHtml(value) : String(value ?? "");
 }
 
 function icon(name, className = "") {
@@ -690,7 +685,6 @@ function bindSidebar() {
   mobileQuery.addEventListener("change", () => setOpen(false));
   setOpen(false);
 
-  // Desktop rail: collapse the sidebar to icons (mobile drawer unaffected).
   const collapse = $("#sidebar-collapse");
   if (collapse) {
     const applyRail = (rail) => {
@@ -4550,7 +4544,6 @@ function initOnboarding() {
   } catch {}
 }
 
-// CSSOM assignment (not inline style attributes) so CSP `style-src 'self'` holds.
 function applyFills(root) {
   const nodes = [...(root?.querySelectorAll?.("[data-fill]") || [])];
   if (root?.matches?.("[data-fill]")) nodes.push(root);
@@ -4561,7 +4554,6 @@ async function bootstrap() {
   try {
     setActivePage();
     applyFills(document);
-    // CSSOM width/height is CSP-safe; class-less inline styles are not.
     new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         mutation.addedNodes.forEach((node) => { if (node.nodeType === 1) applyFills(node); });

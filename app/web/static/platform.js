@@ -1240,7 +1240,6 @@ async function platformBootstrap() {
   }
 }
 
-// U2 — Task Workspace (/tasks): real composer, document selection, no fabricated success.
 async function platformInitTasks() {
   const form = document.getElementById("tasks-form");
   if (!form) return;
@@ -1254,7 +1253,6 @@ async function platformInitTasks() {
     status.classList.remove("hidden");
   };
   try {
-    // Document selection: only real, accessible workspace documents (GET /api/documents).
     const { documents = [] } = await api("/api/documents");
     if (options) {
       options.innerHTML = documents.length
@@ -1283,11 +1281,6 @@ async function platformInitTasks() {
 }
 
 document.addEventListener("DOMContentLoaded", platformBootstrap);
-// =========================================================================
-// =========================================================================
-// Trust Center detail panel (split from app.js to meet the per-file bundle
-// budget; global functions called from app.js event handlers)
-// =========================================================================
 
 function renderTrustDetail(payload) {
   const container = $("#trust-detail");

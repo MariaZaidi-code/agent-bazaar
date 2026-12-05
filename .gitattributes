@@ -6,3 +6,5 @@
 *.yaml text eol=lf
 *.toml text eol=lf
 *.ps1 text eol=crlf
+*.js eol=lf
+*.css eol=lf
