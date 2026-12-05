@@ -89,6 +89,9 @@
         <a class="nav-item" data-nav="dashboard" data-label="Dashboard" href="/dashboard">
           <svg><use href="#i-grid"></use></svg><span>Dashboard</span>
         </a>
+        <a class="nav-item" data-nav="tasks" data-label="Task workspace" href="/tasks">
+          <svg><use href="#i-terminal"></use></svg><span>Task workspace</span>
+        </a>
         <a class="nav-item" data-nav="workflows" data-label="Workflows" href="/workflows">
           <svg><use href="#i-map"></use></svg><span>Workflows</span>
         </a>
@@ -194,6 +197,7 @@
               <p class="page-subtitle">Ask a question or choose an example. AgentBazaar looks up information from connected services, then shows you the answer and where it came from.</p>
             </div>
             <div class="heading-actions">
+              <a class="btn secondary" href="/tasks">Task workspace</a>
               <button class="btn secondary" type="button" id="open-history"><svg><use href="#i-history"></use></svg>Execution history</button>
             </div>
           </div>
@@ -281,6 +285,14 @@
             </div>
           </article>
 
+          <article class="window-card recent-card" id="recent-card" aria-label="Recent activity">
+            <header class="window-bar"><span class="window-route">Recent activity</span><button class="text-button" type="button" id="recent-refresh" title="Refresh recent activity"><svg><use href="#i-refresh"></use></svg>Refresh</button></header>
+            <div class="window-body">
+              <p class="small muted">Your most recent tasks on this workspace.</p>
+              <div id="recent-tasks" class="recent-tasks" role="status" aria-live="polite"><span class="small muted">Loading…</span></div>
+            </div>
+          </article>
+
           <article class="window-card trace-card" id="trace-card">
             <header class="window-bar">
               <span class="window-route">For developers: task details</span>
@@ -330,6 +342,47 @@
             <span>Sandbox execution<span id="footer-task-id"></span></span>
             <span>Agent Bazaar v{{ version }}</span>
           </footer>
+        </section>
+
+        <section class="page-view" data-view="tasks">
+          <header class="page-header">
+            <p class="eyebrow">Task workspace</p>
+            <h1>Describe the task</h1>
+            <p class="page-subtitle">Tell AgentBazaar what to do in plain language. It finds connected services, builds a plan from real data, and shows the result on the execution detail page.</p>
+          </header>
+
+          <article class="window-card">
+            <header class="window-bar"><span class="window-route">New request</span></header>
+            <div class="window-body">
+              <form id="tasks-form">
+                <div class="form-group">
+                  <label for="tasks-input">What should AgentBazaar do?</label>
+                  <textarea id="tasks-input" rows="3" placeholder="e.g. Compare current weather in two cities" aria-label="Task request" required minlength="3"></textarea>
+                </div>
+                <fieldset class="form-group">
+                  <legend>Knowledge sources <span class="muted small">(optional)</span></legend>
+                  <p class="small muted" id="tasks-context-hint">Select workspace documents to use as extra background. Only files you can already see are listed.</p>
+                  <div id="tasks-context-options" class="task-context-options" role="group" aria-label="Knowledge sources">
+                    <span class="small muted">Loading workspace documents…</span>
+                  </div>
+                </fieldset>
+                <p class="task-privacy-note" role="note">Your request may be sent to the services used to answer it. Don't include passwords, private records, or confidential information you aren't allowed to share.</p>
+                <div class="task-actions">
+                  <button class="btn primary" type="submit" id="tasks-run-button"><svg><use href="#i-play"></use></svg>Run task</button>
+                  <a class="btn secondary" href="/documents">Add a document</a>
+                </div>
+              </form>
+              <div id="tasks-status" class="inline-result hidden" role="status" aria-live="polite"></div>
+            </div>
+          </article>
+
+          <article class="window-card" aria-label="What happens next">
+            <header class="window-bar"><span class="window-route">What happens</span></header>
+            <div class="window-body">
+              <p class="small muted">After you run a task, you'll see its returned id and status, then open the execution detail. Task understanding and execution-plan sections show only information actually present in the response — nothing is assumed or fabricated.</p>
+              <p><a class="text-link" href="/dashboard">Back to dashboard <svg><use href="#i-arrow-up-right"></use></svg></a> · <a class="text-link" href="/runs">Execution center <svg><use href="#i-arrow-up-right"></use></svg></a></p>
+            </div>
+          </article>
         </section>
 
         <section class="page-view" data-view="marketplace">

@@ -14,6 +14,7 @@ def test_health_and_interface(api: TestClient) -> None:
     assert "Agent Bazaar" in api.get("/").text
     pages = {
         "/dashboard": ("Ask anything", "dashboard"),
+        "/tasks": ("Task workspace", "tasks"),
         "/marketplace": ("API catalogue", "marketplace"),
         "/monitor": ("System health", "monitor"),
         "/library": ("Why trust this", "library"),

@@ -1239,9 +1239,52 @@ async function platformBootstrap() {
     if (page === "settings") await platformRenderSettingsPage();
     if (page === "analytics") await platformRenderAnalytics();
     if (page === "admin") await platformAdminLoad();
+    if (page === "tasks") await platformInitTasks();
   } catch (error) {
     platformShowErrorBoundary(error);
   }
+}
+
+// U2 — Task Workspace (/tasks): real composer, document selection, no fabricated success.
+async function platformInitTasks() {
+  const form = document.getElementById("tasks-form");
+  if (!form) return;
+  const input = document.getElementById("tasks-input");
+  const status = document.getElementById("tasks-status");
+  const button = document.getElementById("tasks-run-button");
+  const options = document.getElementById("tasks-context-options");
+  const say = (html, cls) => {
+    status.innerHTML = html;
+    status.className = `inline-result ${cls}`.trim();
+    status.classList.remove("hidden");
+  };
+  try {
+    // Document selection: only real, accessible workspace documents (GET /api/documents).
+    const { documents = [] } = await api("/api/documents");
+    if (options) {
+      options.innerHTML = documents.length
+        ? documents.map((d) => `<label class="check"><input type="checkbox" value="${platformEsc(d.document_id)}"> <span>${platformEsc(d.name)}</span></label>`).join("")
+        : `<span class="small muted">No workspace documents yet.</span>`;
+    }
+  } catch {
+    if (options) options.innerHTML = `<span class="small muted">Workspace documents unavailable.</span>`;
+  }
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const task = String(input?.value || "").trim();
+    if (task.length < 3) return say("Enter a task of at least 3 characters.", "bad");
+    const document_ids = options ? [...options.querySelectorAll("input[type=checkbox]:checked")].map((b) => b.value) : [];
+    if (button) button.disabled = true;
+    say("Running task…", "neutral");
+    try {
+      const result = await api("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ task, document_ids }) });
+      say(`Task <code>${platformEsc(result.task_id)}</code> returned <strong>${platformEsc(result.status)}</strong>. Opening execution detail…`, result.status === "completed" ? "ok" : "neutral");
+      window.location.href = `/dashboard?task=${encodeURIComponent(result.task_id)}`; // execution detail; understanding/plan only if present
+    } catch (error) {
+      say(`Couldn't run that task: ${platformEsc(error.message)}`, "bad");
+      if (button) button.disabled = false;
+    }
+  });
 }
 
 document.addEventListener("DOMContentLoaded", platformBootstrap);

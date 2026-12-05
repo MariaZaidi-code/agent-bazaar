@@ -706,6 +706,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def dashboard(request: Request) -> HTMLResponse:
         return render_page(request, "dashboard", "Ask anything")
 
+    @application.get("/tasks", response_class=HTMLResponse)
+    async def tasks_page(request: Request) -> HTMLResponse:
+        return render_page(request, "tasks", "Task workspace")
+
     @application.get("/marketplace", response_class=HTMLResponse)
     async def marketplace(request: Request) -> HTMLResponse:
         return render_page(request, "marketplace", "API catalogue")
