@@ -521,7 +521,8 @@
               <label>Instructions<textarea name="instructions" required rows="3" placeholder="Tell the agent how to use its tools and format the answer"></textarea></label>
               <label>Allowed services<select name="capabilities" id="agent-capabilities" multiple size="5" aria-describedby="agent-capabilities-help"></select></label>
               <small id="agent-capabilities-help">Hold Ctrl (Windows) or Command (Mac) to choose more than one. The agent can only call the services you select.</small>
-              <button class="btn primary" type="submit">Create private draft</button>
+              <label>Visibility<select name="visibility"><option value="private">Private (workspace only)</option><option value="public">Public (marketplace when published)</option></select></label>
+              <button class="btn primary" type="submit">Create draft</button>
             </form>
           </article>
           <h2>Your installed agents</h2>

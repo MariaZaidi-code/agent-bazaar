@@ -2287,7 +2287,7 @@ function initAgentPages() {
     const values = new FormData(form);
     const capabilities = Array.from(form.elements.capabilities.selectedOptions).map((option) => option.value);
     try {
-      const data = await api("/api/agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: values.get("name"), summary: values.get("summary"), instructions: values.get("instructions"), capabilities }) });
+      const data = await api("/api/agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: values.get("name"), summary: values.get("summary"), instructions: values.get("instructions"), capabilities, visibility: values.get("visibility") || "private" }) });
       toast(`Draft “${data.agent.name}” created.`, "ok");
       form.reset();
       await loadMyAgents();
@@ -4527,13 +4527,9 @@ function initOnboarding() {
 
 // CSSOM assignment (not inline style attributes) so CSP `style-src 'self'` holds.
 function applyFills(root) {
-  const scope = root?.querySelectorAll ? root : document;
-  if (root?.nodeType === 1 && root.matches?.("[data-fill]")) {
-    root.style.setProperty(root.dataset.fillProp || "width", root.dataset.fill);
-  }
-  scope.querySelectorAll("[data-fill]").forEach((el) => {
-    el.style.setProperty(el.dataset.fillProp || "width", el.dataset.fill);
-  });
+  const nodes = [...(root?.querySelectorAll?.("[data-fill]") || [])];
+  if (root?.matches?.("[data-fill]")) nodes.push(root);
+  for (const el of nodes) el.style.setProperty(el.dataset.fillProp || "width", el.dataset.fill);
 }
 
 async function bootstrap() {

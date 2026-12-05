@@ -14,11 +14,6 @@ const platformState = {
 
 const platformQuery = (selector, root = document) => root.querySelector(selector);
 
-function platformEsc(value) {
-  if (typeof esc === "function") return esc(value);
-  if (window.ABUtils) return window.ABUtils.escapeHtml(value);
-  return String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
-}
 
 function platformFormatPercent(value) {
   return window.ABUtils ? window.ABUtils.formatPercent(value) : `${Math.round(Number(value || 0) * 100)}%`;
@@ -78,7 +73,7 @@ function platformRenderIdentity() {
   const settingsAccount = document.getElementById("settings-account");
   if (settingsAccount) {
     settingsAccount.innerHTML = authenticated
-      ? `<div class="api-note">${icon("user")}<div><strong>${platformEsc(user.display_name)}</strong><p>${platformEsc(user.email)}</p></div></div>
+      ? `<div class="api-note">${icon("user")}<div><strong>${esc(user.display_name)}</strong><p>${esc(user.email)}</p></div></div>
          <div class="settings-data-actions"><a class="btn secondary" href="/settings">Manage account</a><button class="btn danger" type="button" data-platform-logout>Sign out</button></div>`
       : `<p class="small muted">You are using a shared demo workspace. Create an account to keep saved tasks, favorites and settings.</p>
          <div class="settings-data-actions"><button class="btn primary" type="button" data-open-auth="register">Create an account</button><button class="btn secondary" type="button" data-open-auth="login">Sign in</button></div>`;
@@ -230,7 +225,7 @@ function platformEnhanceToolModal(toolId) {
     preview.className = "tool-preview";
     preview.dataset.toolPreview = "true";
     preview.innerHTML = `<div class="tool-preview-bar"><span>Example result</span><span class="badge verified">${icon("check")}Checked</span></div>
-      <div class="tool-preview-body"><span class="tool-icon">${icon(capabilityIcon(tool.capability))}</span><div><strong>${platformEsc(tool.name)}</strong><p>${platformEsc(tool.description || "A short, plain description of this tool.")}</p><small>Inputs: ${platformEsc((tool.inputs || []).map((input) => input.concept).join(", ") || "none")}</small></div></div>`;
+      <div class="tool-preview-body"><span class="tool-icon">${icon(capabilityIcon(tool.capability))}</span><div><strong>${esc(tool.name)}</strong><p>${esc(tool.description || "A short, plain description of this tool.")}</p><small>Inputs: ${esc((tool.inputs || []).map((input) => input.concept).join(", ") || "none")}</small></div></div>`;
     body.insertBefore(preview, body.querySelector(".detail-grid") || body.firstChild);
   }
   const panel = document.createElement("div");
@@ -238,8 +233,8 @@ function platformEnhanceToolModal(toolId) {
   panel.dataset.favoritePanel = "true";
   panel.innerHTML = `<div class="inline-head"><h3 class="m-0">${icon("star")}${saved ? "Saved tool" : "Save this tool"}</h3><button class="btn small ${saved ? "danger" : "secondary"}" type="button" data-toggle-tool-save>${saved ? "Remove" : "Save tool"}</button></div>
     <form class="form-stack" data-favorite-note-form>
-      <label>Note<input name="note" maxlength="500" value="${platformEsc(row?.note || "")}" placeholder="Why is this tool useful?"></label>
-      <label>Tags<input name="tags" maxlength="200" value="${platformEsc(row?.tags || "")}" placeholder="weather, free, keyless"></label>
+      <label>Note<input name="note" maxlength="500" value="${esc(row?.note || "")}" placeholder="Why is this tool useful?"></label>
+      <label>Tags<input name="tags" maxlength="200" value="${esc(row?.tags || "")}" placeholder="weather, free, keyless"></label>
       <button class="btn small secondary" type="submit">${saved ? "Update note and tags" : "Save with note"}</button>
     </form>`;
   const footer = body.querySelector(".tool-modal-footer");
@@ -305,7 +300,7 @@ function platformRenderNotifications() {
         .map(
           (item) => `<div class="notification-item ${item.read_at ? "" : "is-unread"}">
             ${item.read_at ? "" : '<span class="notification-dot" aria-hidden="true"></span>'}
-            <div><strong>${platformEsc(item.title)}</strong><p class="small">${platformEsc(item.body)}</p><small>${formatDateTime(item.created_at)}</small></div>
+            <div><strong>${esc(item.title)}</strong><p class="small">${esc(item.body)}</p><small>${formatDateTime(item.created_at)}</small></div>
           </div>`
         )
         .join("")
@@ -338,8 +333,8 @@ function platformRenderWorkspaceMenu() {
   const workspaces = platformState.me?.workspaces || [];
   list.innerHTML = workspaces
     .map(
-      (workspace) => `<button type="button" role="menuitem" data-platform-workspace="${platformEsc(workspace.workspace_id)}" aria-current="${workspace.workspace_id === platformState.me?.workspace?.workspace_id}">
-        <span><strong>${platformEsc(workspace.name)}</strong><small>${platformEsc(workspace.role)}</small></span>
+      (workspace) => `<button type="button" role="menuitem" data-platform-workspace="${esc(workspace.workspace_id)}" aria-current="${workspace.workspace_id === platformState.me?.workspace?.workspace_id}">
+        <span><strong>${esc(workspace.name)}</strong><small>${esc(workspace.role)}</small></span>
       </button>`
     )
     .join("");
@@ -501,15 +496,15 @@ async function platformLoadRecent() {
     container.innerHTML = tasks.length
       ? tasks
           .map(
-            (task) => `<button class="recent-task" type="button" data-platform-recent="${platformEsc(task.task_id)}">
-              <span><strong>${platformEsc(task.task)}</strong><small>${platformEsc(task.status)} · ${formatDateTime(task.created_at)}</small></span>
+            (task) => `<button class="recent-task" type="button" data-platform-recent="${esc(task.task_id)}">
+              <span><strong>${esc(task.task)}</strong><small>${esc(task.status)} · ${formatDateTime(task.created_at)}</small></span>
               ${icon("chevron-right")}
             </button>`
           )
           .join("")
       : `<div class="empty-panel compact"><strong>No tasks yet</strong><p>Ask your first question above. It will appear here.</p></div>`;
   } catch (error) {
-    container.innerHTML = `<div class="empty-panel compact"><strong>Recent tasks unavailable</strong><p>${platformEsc(error.message)}</p></div>`;
+    container.innerHTML = `<div class="empty-panel compact"><strong>Recent tasks unavailable</strong><p>${esc(error.message)}</p></div>`;
   }
 }
 
@@ -575,12 +570,12 @@ function platformRenderCalculation() {
     ? steps
         .map(
           (step, index) => `<div class="calc-step">
-            <strong>${index + 1}. ${platformEsc(step.tool_name || step.tool_id)}</strong>
-            <div>Did: ${platformEsc(step.capability || "a step")} · Result: ${platformEsc(step.status)}${step.cached ? " · reused a saved result" : ""}</div>
-            ${step.error ? `<div class="small muted">Problem: ${platformEsc(step.error)}</div>` : ""}
+            <strong>${index + 1}. ${esc(step.tool_name || step.tool_id)}</strong>
+            <div>Did: ${esc(step.capability || "a step")} · Result: ${esc(step.status)}${step.cached ? " · reused a saved result" : ""}</div>
+            ${step.error ? `<div class="small muted">Problem: ${esc(step.error)}</div>` : ""}
           </div>`
         )
-        .join("") + (warnings.length ? `<div class="calc-step"><strong>Notes</strong><div>${warnings.map((warning) => platformEsc(warning)).join("<br>")}</div></div>` : "")
+        .join("") + (warnings.length ? `<div class="calc-step"><strong>Notes</strong><div>${warnings.map((warning) => esc(warning)).join("<br>")}</div></div>` : "")
     : "<p>No tools were needed for this answer.</p>";
 }
 
@@ -682,13 +677,13 @@ function platformRenderSavedWork() {
   Promise.all([platformLoadFavoritesList(), api("/api/saved-tasks"), api("/api/workflows")])
     .then(([, tasksPayload, workflowsPayload]) => {
       const favoriteRows = platformState.favoriteRows
-        .map((row) => `<div class="list-row"><span><strong>${platformEsc(row.tool_id)}</strong><small>${platformEsc(row.tags || row.note || "Saved tool")}</small></span><button class="btn danger small" type="button" data-delete-favorite="${platformEsc(row.tool_id)}">Remove</button></div>`)
+        .map((row) => `<div class="list-row"><span><strong>${esc(row.tool_id)}</strong><small>${esc(row.tags || row.note || "Saved tool")}</small></span><button class="btn danger small" type="button" data-delete-favorite="${esc(row.tool_id)}">Remove</button></div>`)
         .join("");
       const taskRows = (tasksPayload.saved_tasks || [])
-        .map((row) => `<div class="list-row"><span><strong>${platformEsc(row.title)}</strong><small>Saved task</small></span><button class="btn secondary small" type="button" data-replay-task="${platformEsc(row.task_id)}">Open</button><button class="btn danger small" type="button" data-delete-saved="${platformEsc(row.task_id)}">Remove</button></div>`)
+        .map((row) => `<div class="list-row"><span><strong>${esc(row.title)}</strong><small>Saved task</small></span><button class="btn secondary small" type="button" data-replay-task="${esc(row.task_id)}">Open</button><button class="btn danger small" type="button" data-delete-saved="${esc(row.task_id)}">Remove</button></div>`)
         .join("");
       const workflowRows = (workflowsPayload.workflows || [])
-        .map((row) => `<div class="list-row"><span><strong>${platformEsc(row.name)}</strong><small>${platformEsc(row.task)}</small></span><button class="btn secondary small" type="button" data-run-workflow="${platformEsc(row.task)}">Run</button><button class="btn danger small" type="button" data-delete-workflow="${platformEsc(row.workflow_id)}">Remove</button></div>`)
+        .map((row) => `<div class="list-row"><span><strong>${esc(row.name)}</strong><small>${esc(row.task)}</small></span><button class="btn secondary small" type="button" data-run-workflow="${esc(row.task)}">Run</button><button class="btn danger small" type="button" data-delete-workflow="${esc(row.workflow_id)}">Remove</button></div>`)
         .join("");
       container.innerHTML =
         `<h3>Saved tools</h3>${favoriteRows || '<p class="small muted">No saved tools yet.</p>'}` +
@@ -696,7 +691,7 @@ function platformRenderSavedWork() {
         `<h3>Workflows</h3>${workflowRows || '<p class="small muted">No workflows yet.</p>'}`;
     })
     .catch((error) => {
-      container.innerHTML = `<p class="small muted">Saved work unavailable: ${platformEsc(error.message)}</p>`;
+      container.innerHTML = `<p class="small muted">Saved work unavailable: ${esc(error.message)}</p>`;
     });
 }
 
@@ -706,10 +701,10 @@ async function platformLoadKeys() {
   try {
     const payload = await api("/api/api-keys");
     container.innerHTML = (payload.keys || [])
-      .map((key) => `<div class="list-row"><span><strong>${platformEsc(key.provider)}</strong><small>${platformEsc(key.masked)} · updated ${formatDateTime(key.updated_at)}</small></span><button class="btn danger small" type="button" data-delete-key="${platformEsc(key.provider)}">Remove</button></div>`)
+      .map((key) => `<div class="list-row"><span><strong>${esc(key.provider)}</strong><small>${esc(key.masked)} · updated ${formatDateTime(key.updated_at)}</small></span><button class="btn danger small" type="button" data-delete-key="${esc(key.provider)}">Remove</button></div>`)
       .join("") || '<p class="small muted pad-y-12">No saved credentials.</p>';
   } catch (error) {
-    container.innerHTML = `<p class="small muted">Credentials unavailable: ${platformEsc(error.message)}</p>`;
+    container.innerHTML = `<p class="small muted">Credentials unavailable: ${esc(error.message)}</p>`;
   }
 }
 
@@ -733,7 +728,7 @@ async function platformRenderSettingsPage() {
     const payload = await api("/api/workspaces");
     workspaces.innerHTML = (payload.workspaces || [])
       .map(
-        (workspace) => `<div class="list-row"><span><strong>${platformEsc(workspace.name)}</strong><small>${platformEsc(workspace.role)}</small></span>${workspace.workspace_id === payload.active?.workspace_id ? '<span class="badge verified">Current</span>' : `<button class="btn secondary small" type="button" data-switch-workspace="${platformEsc(workspace.workspace_id)}">Switch</button>`}</div>`
+        (workspace) => `<div class="list-row"><span><strong>${esc(workspace.name)}</strong><small>${esc(workspace.role)}</small></span>${workspace.workspace_id === payload.active?.workspace_id ? '<span class="badge verified">Current</span>' : `<button class="btn secondary small" type="button" data-switch-workspace="${esc(workspace.workspace_id)}">Switch</button>`}</div>`
       )
       .join("");
   }
@@ -742,7 +737,7 @@ async function platformRenderSettingsPage() {
 }
 
 function platformMetric(label, value, detail) {
-  return `<div class="metric-card"><span>${platformEsc(label)}</span><strong>${platformEsc(value)}</strong><small>${platformEsc(detail)}</small></div>`;
+  return `<div class="metric-card"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(detail)}</small></div>`;
 }
 
 async function platformRenderAnalytics() {
@@ -765,21 +760,21 @@ async function platformRenderAnalytics() {
       const max = Math.max(1, ...days.map((day) => Number(day.tasks || 0)));
       const summary = days.map((day) => `${day.date}: ${day.tasks} task${day.tasks === 1 ? "" : "s"}`).join(". ");
       chart.innerHTML = days.length
-        ? `<div class="chart-bars" role="img" aria-label="Tasks per day. ${platformEsc(summary)}">${days
+        ? `<div class="chart-bars" role="img" aria-label="Tasks per day. ${esc(summary)}">${days
             .map(
-              (day) => `<div class="chart-bar" aria-hidden="true"><span data-fill="${Math.max(6, Math.round((Number(day.tasks || 0) / max) * 120))}px" data-fill-prop="height" title="${platformEsc(day.date)}: ${day.tasks} tasks"></span><small>${platformEsc(day.date.slice(5))}</small></div>`
+              (day) => `<div class="chart-bar" aria-hidden="true"><span data-fill="${Math.max(6, Math.round((Number(day.tasks || 0) / max) * 120))}px" data-fill-prop="height" title="${esc(day.date)}: ${day.tasks} tasks"></span><small>${esc(day.date.slice(5))}</small></div>`
             )
-            .join("")}</div><table class="sr-only"><caption>Tasks per day</caption><thead><tr><th>Date</th><th>Tasks</th></tr></thead><tbody>${days.map((day) => `<tr><td>${platformEsc(day.date)}</td><td>${day.tasks}</td></tr>`).join("")}</tbody></table>`
+            .join("")}</div><table class="sr-only"><caption>Tasks per day</caption><thead><tr><th>Date</th><th>Tasks</th></tr></thead><tbody>${days.map((day) => `<tr><td>${esc(day.date)}</td><td>${day.tasks}</td></tr>`).join("")}</tbody></table>`
         : `<div class="empty-panel compact"><strong>No activity yet</strong><p>Run a task to start the chart.</p></div>`;
     }
     const listMarkup = (rows, labelKey, valueKey) =>
       rows.length
-        ? rows.map((row) => `<div class="list-row"><span><strong>${platformEsc(row[labelKey])}</strong></span><span class="badge neutral">${row[valueKey]} task${row[valueKey] === 1 ? "" : "s"}</span></div>`).join("")
+        ? rows.map((row) => `<div class="list-row"><span><strong>${esc(row[labelKey])}</strong></span><span class="badge neutral">${row[valueKey]} task${row[valueKey] === 1 ? "" : "s"}</span></div>`).join("")
         : '<p class="small muted pad-y-12">No data yet.</p>';
     if (tools) tools.innerHTML = listMarkup(payload.top_tools || [], "tool_id", "tasks");
     if (capabilities) capabilities.innerHTML = listMarkup(payload.top_capabilities || [], "capability", "tasks");
   } catch (error) {
-    if (chart) chart.innerHTML = `<div class="empty-panel compact"><strong>Analytics unavailable</strong><p>${platformEsc(error.message)}</p></div>`;
+    if (chart) chart.innerHTML = `<div class="empty-panel compact"><strong>Analytics unavailable</strong><p>${esc(error.message)}</p></div>`;
   }
 }
 
@@ -797,26 +792,26 @@ async function platformAdminLoad() {
     if (flagsContainer) {
       flagsContainer.innerHTML = (flags.flags || [])
         .map(
-          (flag) => `<label class="check-row list-row"><input type="checkbox" data-admin-flag="${platformEsc(flag.name)}" ${flag.enabled ? "checked" : ""}><span><strong>${platformEsc(flag.name)}</strong><small>${platformEsc(flag.description || "")}</small></span></label>`
+          (flag) => `<label class="check-row list-row"><input type="checkbox" data-admin-flag="${esc(flag.name)}" ${flag.enabled ? "checked" : ""}><span><strong>${esc(flag.name)}</strong><small>${esc(flag.description || "")}</small></span></label>`
         )
         .join("");
     }
     const overrideList = document.getElementById("admin-overrides");
     if (overrideList) {
       overrideList.innerHTML = (overrides.overrides || [])
-        .map((row) => `<div class="list-row"><span><strong>${platformEsc(row.tool_id)}</strong><small>${platformEsc(row.field_name)} = ${platformEsc(row.value)}</small></span></div>`)
+        .map((row) => `<div class="list-row"><span><strong>${esc(row.tool_id)}</strong><small>${esc(row.field_name)} = ${esc(row.value)}</small></span></div>`)
         .join("") || '<p class="small muted pad-y-12">No overrides.</p>';
     }
     const webhookList = document.getElementById("admin-webhooks");
     if (webhookList) {
       webhookList.innerHTML = (webhooks.webhooks || [])
-        .map((hook) => `<div class="list-row"><span><strong>${platformEsc(hook.event)}</strong><small>${platformEsc(hook.url)}</small></span><button class="btn danger small" type="button" data-delete-webhook="${platformEsc(hook.webhook_id)}">Remove</button></div>`)
+        .map((hook) => `<div class="list-row"><span><strong>${esc(hook.event)}</strong><small>${esc(hook.url)}</small></span><button class="btn danger small" type="button" data-delete-webhook="${esc(hook.webhook_id)}">Remove</button></div>`)
         .join("") || '<p class="small muted pad-y-12">No webhooks.</p>';
     }
     const scheduleList = document.getElementById("admin-schedules");
     if (scheduleList) {
       scheduleList.innerHTML = (schedules.schedules || [])
-        .map((schedule) => `<div class="list-row"><span><strong>${platformEsc(schedule.task)}</strong><small>${platformEsc(schedule.cadence)} · next ${formatDateTime(schedule.next_run_at)}</small></span><button class="btn danger small" type="button" data-delete-schedule="${platformEsc(schedule.schedule_id)}">Remove</button></div>`)
+        .map((schedule) => `<div class="list-row"><span><strong>${esc(schedule.task)}</strong><small>${esc(schedule.cadence)} · next ${formatDateTime(schedule.next_run_at)}</small></span><button class="btn danger small" type="button" data-delete-schedule="${esc(schedule.schedule_id)}">Remove</button></div>`)
         .join("") || '<p class="small muted pad-y-12">No schedules.</p>';
     }
     const cacheContainer = document.getElementById("admin-cache");
@@ -826,13 +821,13 @@ async function platformAdminLoad() {
     const auditContainer = document.getElementById("admin-audit");
     if (auditContainer) {
       auditContainer.innerHTML = (audit.entries || [])
-        .map((entry) => `<div class="list-row"><span><strong>${platformEsc(entry.action)}</strong><small>${platformEsc(entry.detail || "")}</small></span><small>${formatDateTime(entry.created_at)}</small></div>`)
+        .map((entry) => `<div class="list-row"><span><strong>${esc(entry.action)}</strong><small>${esc(entry.detail || "")}</small></span><small>${formatDateTime(entry.created_at)}</small></div>`)
         .join("") || '<p class="small muted pad-y-12">No audit entries yet.</p>';
     }
     const toolSelect = document.getElementById("admin-override-tool");
     if (toolSelect && !toolSelect.options.length) {
       const toolsPayload = state?.tools?.length ? { tools: state.tools } : await api("/api/tools");
-      toolSelect.innerHTML = (toolsPayload.tools || []).map((tool) => `<option value="${platformEsc(tool.id)}">${platformEsc(tool.name)}</option>`).join("");
+      toolSelect.innerHTML = (toolsPayload.tools || []).map((tool) => `<option value="${esc(tool.id)}">${esc(tool.name)}</option>`).join("");
     }
   } catch (error) {
     toast(`Admin data unavailable: ${error.message}`, "bad");
@@ -1132,7 +1127,7 @@ function platformShowErrorBoundary(error) {
         <button class="btn primary" type="button" id="error-boundary-reload">Refresh page</button>
         <a class="btn secondary" href="/dashboard">Go to start</a>
       </div>
-      <details class="calc-details"><summary>Technical details</summary><div>${platformEsc(error?.message || error || "Unknown error")}</div></details>
+      <details class="calc-details"><summary>Technical details</summary><div>${esc(error?.message || error || "Unknown error")}</div></details>
     </div>
   </div>`;
   document.getElementById("error-boundary-reload")?.addEventListener("click", () => window.location.reload());
@@ -1263,7 +1258,7 @@ async function platformInitTasks() {
     const { documents = [] } = await api("/api/documents");
     if (options) {
       options.innerHTML = documents.length
-        ? documents.map((d) => `<label class="check"><input type="checkbox" value="${platformEsc(d.document_id)}"> <span>${platformEsc(d.name)}</span></label>`).join("")
+        ? documents.map((d) => `<label class="check"><input type="checkbox" value="${esc(d.document_id)}"> <span>${esc(d.name)}</span></label>`).join("")
         : `<span class="small muted">No workspace documents yet.</span>`;
     }
   } catch {
@@ -1278,10 +1273,10 @@ async function platformInitTasks() {
     say("Running task…", "neutral");
     try {
       const result = await api("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ task, document_ids }) });
-      say(`Task <code>${platformEsc(result.task_id)}</code> returned <strong>${platformEsc(result.status)}</strong>. Opening execution detail…`, result.status === "completed" ? "ok" : "neutral");
+      say(`Task <code>${esc(result.task_id)}</code> returned <strong>${esc(result.status)}</strong>. Opening execution detail…`, result.status === "completed" ? "ok" : "neutral");
       window.location.href = `/dashboard?task=${encodeURIComponent(result.task_id)}`; // execution detail; understanding/plan only if present
     } catch (error) {
-      say(`Couldn't run that task: ${platformEsc(error.message)}`, "bad");
+      say(`Couldn't run that task: ${esc(error.message)}`, "bad");
       if (button) button.disabled = false;
     }
   });
