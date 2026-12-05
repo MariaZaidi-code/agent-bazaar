@@ -171,7 +171,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
 function esc(value) {
-  return window.ABUtils ? window.ABUtils.escapeHtml(value) : String(value ?? "");
+  return window.ABUtils.escapeHtml(value);
 }
 
 function icon(name, className = "") {
