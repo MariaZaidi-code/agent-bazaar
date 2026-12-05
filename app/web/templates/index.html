@@ -444,6 +444,14 @@
             <div class="window-body catalogue-stats" id="catalogue-stats" role="status" aria-live="polite"><span class="skeleton sk-120">&nbsp;</span></div>
           </article>
 
+          <article class="window-card provider-health-card">
+            <header class="window-bar">
+              <span class="window-route">Provider health</span>
+            </header>
+            <div class="window-body provider-health" id="provider-health" role="status" aria-live="polite"><span class="skeleton sk-120">&nbsp;</span></div>
+            <p class="small muted provider-health-note">Source: <code>GET /api/providers/health</code>. Health is the recorded trust score; calls and probes are counted requests on this installation.</p>
+          </article>
+
           <details class="builder-service-directory"><summary>Browse individual services and technical details</summary>
           <div class="market-controls">
             <label class="search-field">

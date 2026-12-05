@@ -7209,3 +7209,38 @@ button.mapping-list-row:focus-visible {
     opacity: 1;
   }
 }
+
+/* U4 Provider marketplace: provider health evidence (GET /api/providers, /api/providers/health) */
+.provider-health-card .provider-health-note {
+  margin: 0;
+  padding: 0 16px 16px;
+}
+
+.provider-health-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.provider-health-rows li {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.1fr) minmax(90px, 1fr) auto auto auto;
+  gap: 6px 14px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.provider-health-rows li > span {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .provider-health-rows li {
+    grid-template-columns: 1fr 1fr;
+  }
+}

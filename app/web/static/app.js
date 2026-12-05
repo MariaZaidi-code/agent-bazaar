@@ -1759,6 +1759,30 @@ function capabilityCounts() {
   }, {});
 }
 
+async function loadProviderHealth() {
+  const box = $("#provider-health");
+  if (!box) return;
+  const [base, health] = await Promise.allSettled([api("/api/providers"), api("/api/providers/health")]);
+  const rows = health.status === "fulfilled" && health.value ? health.value.providers || [] : null;
+  if (!rows) {
+    box.innerHTML = '<p class="small muted">Provider health is unavailable; service reliability below still comes from recorded requests.</p>';
+    return;
+  }
+  const status = base.status === "fulfilled" && base.value ? base.value.providers || [] : null;
+  const summary =
+    status && status.length
+      ? `<p class="small muted">${status.length} provider${status.length === 1 ? "" : "s"} registered · execution ${esc([...new Set(status.map((row) => row.mode))].join(" / "))}</p>`
+      : "";
+  box.innerHTML = rows.length
+    ? `${summary}<details><summary>Per-provider detail</summary><ul class="provider-health-rows">${rows
+        .map(
+          (row) =>
+            `<li><code>${esc(row.provider_id)}</code><span>${esc(row.tool_id)}</span><span>${esc(row.mode)} · ${formatTrust(row.trust_score)}</span><span>${row.calls || 0} calls · ${row.probes || 0} probes</span><span>${esc(row.demoted ? "Demoted" : row.forced_offline ? "Forced offline" : "Normal")}</span></li>`
+        )
+        .join("")}</ul></details>`
+    : `${summary}<p class="small muted">No providers are registered yet.</p>`;
+}
+
 function renderCapabilityControls() {
   const capabilities = Object.keys(state.ontology?.capabilities || capabilityCounts()).sort();
   const select = $("#capability-filter");
@@ -2095,6 +2119,7 @@ function initMarketplace() {
   state.marketGoal = PUBLIC_GOALS.some((goal) => goal.id === params.get("goal")) ? params.get("goal") : "";
   loadPublicWorkflows();
   loadPublicOutcomes();
+  loadProviderHealth();
   const search = $("#market-search");
   const recentBox = $("#recent-searches");
   function recentSearches() {
