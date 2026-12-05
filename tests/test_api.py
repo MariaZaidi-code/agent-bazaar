@@ -23,6 +23,8 @@ def test_health_and_interface(api: TestClient) -> None:
         "/settings": ("Settings", "settings"),
         "/analytics": ("Usage analytics", "analytics"),
         "/admin": ("Admin controls", "admin"),
+        "/my-agents": ("My agents", "agents"),
+        "/trust": ("Why trust this", "library"),
     }
     for path, (title, page) in pages.items():
         response = api.get(path)

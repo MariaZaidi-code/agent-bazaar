@@ -281,7 +281,7 @@ function emptyMarkup(title, detail, iconName = "layers") {
 
 function scoreTrack(score, className = "") {
   const value = clamp(Number(score) * 100);
-  return `<div class="trust-track ${esc(className)}"><span style="width:${value}%"></span></div>`;
+  return `<div class="trust-track ${esc(className)}"><span data-fill="${value}%"></span></div>`;
 }
 
 function clamp(value, minimum = 0, maximum = 100) {
@@ -406,7 +406,7 @@ function applyTheme(theme) {
   if (meta) {
     meta.setAttribute(
       "content",
-      normalized === "light" ? "#f5f3ee" : normalized === "high-contrast" ? "#000000" : "#101113"
+      normalized === "light" ? "#f6f7f9" : normalized === "high-contrast" ? "#000000" : "#101113"
     );
   }
   $$("[data-set-theme]").forEach((button) => {
@@ -689,6 +689,42 @@ function bindSidebar() {
   });
   mobileQuery.addEventListener("change", () => setOpen(false));
   setOpen(false);
+
+  // Desktop rail: collapse the sidebar to icons (mobile drawer unaffected).
+  const collapse = $("#sidebar-collapse");
+  if (collapse) {
+    const applyRail = (rail) => {
+      document.body.classList.toggle("sidebar-rail", rail);
+      const label = rail ? "Expand sidebar" : "Collapse sidebar";
+      collapse.setAttribute("aria-pressed", String(rail));
+      collapse.setAttribute("aria-label", label);
+      collapse.title = label;
+      collapse.dataset.label = label;
+    };
+    let rail = false;
+    try {
+      rail = localStorage.getItem("ab_sidebar_rail") === "1";
+    } catch {}
+    applyRail(rail);
+    collapse.addEventListener("click", () => {
+      const next = !document.body.classList.contains("sidebar-rail");
+      applyRail(next);
+      try {
+        localStorage.setItem("ab_sidebar_rail", next ? "1" : "0");
+      } catch {}
+    });
+    const tipAt = (event) => {
+      if (!document.body.classList.contains("sidebar-rail")) return;
+      const item = event.target.closest?.(".nav-item[data-label]");
+      if (!item) return;
+      const rect = item.getBoundingClientRect();
+      item.style.setProperty("--tip-y", `${Math.round(rect.top + rect.height / 2)}px`);
+    };
+    const railNav = document.querySelector(".sidebar-nav");
+    railNav?.addEventListener("pointerover", tipAt);
+    railNav?.addEventListener("focusin", tipAt);
+    collapse.addEventListener("pointerover", tipAt);
+  }
 }
 
 function bindTheme() {
@@ -726,17 +762,17 @@ const PALETTE_NAV = [
   { title: "Ask", subtitle: "Ask anything and inspect the answer", icon: "grid", href: "/dashboard" },
   { title: "Find tools", subtitle: "Search the service catalogue", icon: "box", href: "/marketplace" },
   { title: "Agent marketplace", subtitle: "Find task-focused agents to add", icon: "box", href: "/agent-marketplace" },
-  { title: "My agents", subtitle: "Run installed agents and manage drafts", icon: "grid", href: "/agents" },
+  { title: "My agents", subtitle: "Run installed agents and manage drafts", icon: "agent", href: "/my-agents" },
   { title: "Workflows", subtitle: "Run agents in a saved sequence", icon: "pulse", href: "/workflows" },
   { title: "Execution center", subtitle: "Inspect recent runs and traces", icon: "pulse", href: "/runs" },
   { title: "Health", subtitle: "See what is working and what changed", icon: "pulse", href: "/monitor" },
   { title: "Files", subtitle: "Upload, preview and ask about a file", icon: "file", href: "/documents" },
-  { title: "Why trust", subtitle: "See the evidence behind a tool", icon: "shield", href: "/library" },
+  { title: "Why trust", subtitle: "See the evidence behind a tool", icon: "shield", href: "/trust" },
   { title: "Usage", subtitle: "Task analytics and popular tools", icon: "chart", href: "/analytics" },
   { title: "Help", subtitle: "Quickstart, FAQ and troubleshooting", icon: "help", href: "/help" },
   { title: "Documentation", subtitle: "Guides, API reference and shortcuts", icon: "book", href: "/docs" },
   { title: "Settings", subtitle: "Account, display, workspace and credentials", icon: "settings", href: "/settings" },
-  { title: "Admin", subtitle: "Feature switches, webhooks and schedules", icon: "flag", href: "/admin" },
+  { title: "Admin", subtitle: "Feature switches, webhooks and schedules", icon: "flag", href: "/admin", adminOnly: true },
 ];
 
 function paletteAction(title, subtitle, iconName, run) {
@@ -748,7 +784,12 @@ function buildPaletteItems(query) {
   const matches = (...values) => !normalized || values.join(" ").toLowerCase().includes(normalized);
   const groups = [];
 
-  const navigation = PALETTE_NAV.filter((entry) => matches(entry.title, entry.subtitle)).map((entry) => ({
+  const navigation = PALETTE_NAV.filter(
+    (entry) =>
+      matches(entry.title, entry.subtitle) &&
+      (!entry.adminOnly ||
+        (typeof platformState !== "undefined" && Boolean(platformState.me?.user?.is_admin)))
+  ).map((entry) => ({
     group: "Navigate",
     title: entry.title,
     subtitle: entry.subtitle,
@@ -1547,7 +1588,7 @@ function renderWorkspaceStrip() {
   const open = (state.monitoring?.breakers || []).filter((breaker) => breaker.state === "open").length;
   const mapped = (state.auditor?.mappings || []).length;
   const toolsMetric = state.toolsLoading
-    ? `<strong class="skeleton" style="width:54px;height:22px">&nbsp;</strong><small>Loading catalogue</small>`
+    ? `<strong class="skeleton sk-54">&nbsp;</strong><small>Loading catalogue</small>`
     : state.toolsError
       ? `<strong>—</strong><small>Catalogue unavailable</small>`
       : `<strong>${state.tools.length}</strong><small>ways to look up information</small>`;
@@ -1562,7 +1603,7 @@ function renderWorkspaceStrip() {
   const auditorMetric = state.auditorError
     ? `<strong>—</strong><small>Auditor unavailable</small>`
     : !state.auditor
-      ? `<strong class="skeleton" style="width:80px;height:22px">&nbsp;</strong><small>Checking coverage</small>`
+      ? `<strong class="skeleton sk-80">&nbsp;</strong><small>Checking coverage</small>`
       : `<strong>${mapped}</strong><small>services with response checks available</small>`;
   container.innerHTML = `
     <div class="strip-metric"><span>Connected services</span>${toolsMetric}</div>
@@ -1895,7 +1936,7 @@ function toolCard(tool) {
       </div>
       <div>
         <div class="trust-label-row"><span>${observed ? "Live trust score" : "Default prior"}</span><strong>${formatTrust(trust)}</strong></div>
-        <div class="trust-track ${breaker === "half-open" ? "half" : breaker}"><span style="width:${clamp(trust * 100)}%"></span></div>
+        <div class="trust-track ${breaker === "half-open" ? "half" : breaker}"><span data-fill="${clamp(trust * 100)}%"></span></div>
         <div class="trust-counts">${observed ? `${calls} call${calls === 1 ? "" : "s"} · ${contradictions} contradiction${contradictions === 1 ? "" : "s"}` : "No calls or probes yet"} · ${esc(priceLabel)}</div>
       </div>
       <div class="breaker-line"><span>Circuit breaker</span>${breakerMarkup(breaker)}</div>
@@ -2539,14 +2580,14 @@ function openToolModal(toolId) {
       <div class="auditor-block-head"><strong>${icon("shield")}Auditor verification</strong>${mapping ? `<span class="badge neutral">Mapped</span>` : `<span class="badge neutral">Not mapped</span>`}</div>
       ${
         mapping
-          ? `<p class="small muted" style="margin:0">Catalogue target <code>${esc(mapping.catalog_tool_id)}</code>. Verification always establishes a fresh baseline; fixture probes are labelled as fixtures.</p>
+          ? `<p class="small muted m-0">Catalogue target <code>${esc(mapping.catalog_tool_id)}</code>. Verification always establishes a fresh baseline; fixture probes are labelled as fixtures.</p>
             <div class="auditor-block-actions">
               <button class="btn small secondary" type="button" data-auditor-action="verify" data-auditor-tool="${esc(tool.id)}">${icon("shield")}Run a check</button>
               <button class="btn small secondary" type="button" data-auditor-action="monitor" data-auditor-tool="${esc(tool.id)}">${icon("pulse")}Check health</button>
               <label class="auditor-live-option"><input id="tool-force-live" type="checkbox"> Force live network</label>
             </div>
             <div class="inline-result hidden" id="tool-auditor-result" role="status" aria-live="polite"></div>`
-          : `<p class="small muted" style="margin:0">The Auditor has no catalogue mapping for this tool, so it cannot produce claim-level evidence here. <a class="text-link" href="/library">Open the Trust Center</a> to inspect mapped tools.</p>`
+          : `<p class="small muted m-0">The Auditor has no catalogue mapping for this tool, so it cannot produce claim-level evidence here. <a class="text-link" href="/library">Open the Trust Center</a> to inspect mapped tools.</p>`
       }
     </div>
     ${
@@ -2568,7 +2609,7 @@ function openToolModal(toolId) {
               <div class="inline-result hidden" id="tool-correction-result" role="status" aria-live="polite"></div>
             </form>
           </details>`
-        : `<p class="small muted" style="margin-top:12px">This tool has no typed fields to correct.</p>`
+        : `<p class="small muted mt-12">This tool has no typed fields to correct.</p>`
     }
     <div class="tool-modal-footer">
       ${tool.docs_url ? `<a class="text-link" href="${esc(tool.docs_url)}" target="_blank" rel="noreferrer">Provider docs ${icon("arrow-up-right")}</a>` : `<span class="muted small">No provider documentation URL</span>`}
@@ -3229,7 +3270,7 @@ function renderMonitorFeed() {
   if (!feed) return;
   const count = $("#feed-count");
   if (!state.monitorActivity.length) {
-    feed.innerHTML = `<div class="empty-state inline" style="margin:14px">${icon("pulse")}<strong>No incidents recorded</strong><p>${esc(
+    feed.innerHTML = `<div class="empty-state inline m-14">${icon("pulse")}<strong>No incidents recorded</strong><p>${esc(
       state.monitorActivityError
         ? "Execution history could not be loaded."
         : "No drift alerts, breaker transitions or failed calls have been recorded in this session."
@@ -3681,7 +3722,7 @@ function renderTrustMetrics() {
     ? "—"
     : auditor
       ? `${mappings}/${catalog}`
-      : `<span class="skeleton" style="width:48px;height:22px">&nbsp;</span>`;
+      : `<span class="skeleton sk-48">&nbsp;</span>`;
   const auditorDetail = state.auditorError
     ? "Auditor unavailable"
     : auditor
@@ -3692,7 +3733,7 @@ function renderTrustMetrics() {
     ? "—"
     : auditor
       ? String(probes)
-      : `<span class="skeleton" style="width:36px;height:22px">&nbsp;</span>`;
+      : `<span class="skeleton sk-36">&nbsp;</span>`;
   const probesDetail = state.auditorError
     ? "No probe definitions"
     : auditor
@@ -3703,7 +3744,7 @@ function renderTrustMetrics() {
     ? "—"
     : state.auditorTrust
       ? String(observations)
-      : `<span class="skeleton" style="width:40px;height:22px">&nbsp;</span>`;
+      : `<span class="skeleton sk-40">&nbsp;</span>`;
   const trustDetail = state.auditorTrustError
     ? "Trust feed unavailable"
     : state.auditorTrust
@@ -3716,7 +3757,7 @@ function renderTrustMetrics() {
     ? "—"
     : graph
       ? formatNumber(graph.mappings, 0)
-      : `<span class="skeleton" style="width:48px;height:22px">&nbsp;</span>`;
+      : `<span class="skeleton sk-48">&nbsp;</span>`;
   const graphDetail = state.knowledgeError
     ? "Knowledge layer unavailable"
     : graph
@@ -3727,7 +3768,7 @@ function renderTrustMetrics() {
     ? "—"
     : state.staged
       ? String(counts.total)
-      : `<span class="skeleton" style="width:32px;height:22px">&nbsp;</span>`;
+      : `<span class="skeleton sk-32">&nbsp;</span>`;
   const stagedDetail = state.stagedError
     ? "Staging ledger unavailable"
     : state.staged
@@ -3775,7 +3816,7 @@ function renderAuditorOverview() {
     return;
   }
   if (!state.auditor) {
-    container.innerHTML = `<div class="loading-line"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>${icon("loader")}Loading Auditor overview…</div>`;
+    container.innerHTML = `<div class="loading-line"><span class="skeleton sk-120">&nbsp;</span>${icon("loader")}Loading Auditor overview…</div>`;
     if (badge) badge.textContent = "…";
     return;
   }
@@ -3826,7 +3867,7 @@ function renderTrustLeaderboard() {
   }
   if (!state.auditorTrust) {
     container.className = "panel-body flush";
-    container.innerHTML = `<div class="loading-line" style="padding:0 18px"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>${icon("loader")}Loading trust observations…</div>`;
+    container.innerHTML = `<div class="loading-line inset"><span class="skeleton sk-120">&nbsp;</span>${icon("loader")}Loading trust observations…</div>`;
     if (badge) badge.textContent = "…";
     return;
   }
@@ -3890,7 +3931,7 @@ function renderKnowledge() {
   }
   if (!state.knowledge) {
     container.className = "panel-body flush";
-    container.innerHTML = `<div class="loading-line" style="padding:0 18px"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>${icon("loader")}Loading graph statistics…</div>`;
+    container.innerHTML = `<div class="loading-line inset"><span class="skeleton sk-120">&nbsp;</span>${icon("loader")}Loading graph statistics…</div>`;
     if (badge) badge.textContent = "…";
     return;
   }
@@ -3949,7 +3990,7 @@ function renderStagedLedger() {
   }
   if (!state.staged) {
     container.className = "panel-body flush";
-    container.innerHTML = `<div class="loading-line" style="padding:0 18px"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>${icon("loader")}Loading staging records…</div>`;
+    container.innerHTML = `<div class="loading-line inset"><span class="skeleton sk-120">&nbsp;</span>${icon("loader")}Loading staging records…</div>`;
     if (badge) badge.textContent = "…";
     return;
   }
@@ -4021,7 +4062,7 @@ function renderEvaluations() {
     return;
   }
   if (!state.evaluations) {
-    container.innerHTML = `<div class="loading-line"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>${icon("loader")}Loading evaluation reports…</div>`;
+    container.innerHTML = `<div class="loading-line"><span class="skeleton sk-120">&nbsp;</span>${icon("loader")}Loading evaluation reports…</div>`;
     if (badge) badge.textContent = "…";
     return;
   }
@@ -4484,9 +4525,27 @@ function initOnboarding() {
   } catch {}
 }
 
+// CSSOM assignment (not inline style attributes) so CSP `style-src 'self'` holds.
+function applyFills(root) {
+  const scope = root?.querySelectorAll ? root : document;
+  if (root?.nodeType === 1 && root.matches?.("[data-fill]")) {
+    root.style.setProperty(root.dataset.fillProp || "width", root.dataset.fill);
+  }
+  scope.querySelectorAll("[data-fill]").forEach((el) => {
+    el.style.setProperty(el.dataset.fillProp || "width", el.dataset.fill);
+  });
+}
+
 async function bootstrap() {
   try {
     setActivePage();
+    applyFills(document);
+    // CSSOM width/height is CSP-safe; class-less inline styles are not.
+    new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        mutation.addedNodes.forEach((node) => { if (node.nodeType === 1) applyFills(node); });
+      }
+    }).observe(document.body, { childList: true, subtree: true });
     bindTheme();
     bindSidebar();
     bindModals();
@@ -4529,9 +4588,3 @@ async function bootstrap() {
 }
 
 document.addEventListener("DOMContentLoaded", bootstrap);
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-  });
-}

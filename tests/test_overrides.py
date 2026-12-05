@@ -11,7 +11,7 @@ from tests.conftest import BrowserTestClient, register_workspace_user
 
 def test_override_review(tmp_path) -> None:
     override_path = Path("data/overrides/pricing.yaml")
-    backup = override_path.read_text(encoding="utf-8")
+    backup = override_path.read_bytes()
     try:
         override_path.write_text(
             "tools:\n  open-meteo-forecast:\n    pricing_tier: free\n    reviewer: \"\"\n",
@@ -27,4 +27,5 @@ def test_override_review(tmp_path) -> None:
             saved = yaml.safe_load(override_path.read_text(encoding="utf-8"))
             assert saved["tools"]["open-meteo-forecast"]["reviewer"] == "Rameen"
     finally:
-        override_path.write_text(backup, encoding="utf-8")
+        # Byte-identical restore (read_text/write_text would normalize line endings on Windows).
+        override_path.write_bytes(backup)

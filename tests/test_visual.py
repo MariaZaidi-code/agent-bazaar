@@ -32,6 +32,11 @@ PAGES = [
 
 DIFF_LIMIT = 0.006
 
+# Historical dark baselines keep unsuffixed filenames; light-theme
+# snapshots are additive (-light suffix). Dark stays explicitly forced
+# for the dark pass and added for the light pass.
+SCHEMES = [("dark", ""), ("light", "-light")]
+
 
 def _free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -117,36 +122,38 @@ def test_visual_regression(live_server: str) -> None:
         channel = os.environ.get("PLAYWRIGHT_CHANNEL", "chrome") or None
         browser = playwright.chromium.launch(channel=channel)
         for name, path, width, height in PAGES:
-            context = browser.new_context(
-                viewport={"width": width, "height": height},
-                color_scheme="dark",
-                device_scale_factor=1,
-                is_mobile=width < 600,
-                has_touch=width < 600,
-            )
-            page = context.new_page()
-            page.add_init_script(
-                "localStorage.setItem('agent-bazaar-theme','dark');"
-                "localStorage.setItem('agent-bazaar-contrast','off');"
-            )
-            page.goto(f"{live_server}{path}", wait_until="load", timeout=45000)
-            page.emulate_media(reduced_motion="reduce")
-            page.add_style_tag(
-                content="*,*::before,*::after{animation:none!important;transition:none!important;}"
-            )
-            page.wait_for_timeout(1800)
-            actual = ACTUALS / f"{name}.png"
-            page.screenshot(path=str(actual), full_page=False)
-            context.close()
-            baseline = BASELINES / f"{name}.png"
-            if update:
-                baseline.write_bytes(actual.read_bytes())
-                continue
-            if not baseline.exists():
-                failures.append(f"{name}: missing baseline (run with UPDATE_VISUAL=1)")
-                continue
-            ratio = _compare(actual, baseline)
-            if ratio > DIFF_LIMIT:
-                failures.append(f"{name}: {ratio:.3%} pixels changed (limit {DIFF_LIMIT:.1%})")
+            for scheme, suffix in SCHEMES:
+                context = browser.new_context(
+                    viewport={"width": width, "height": height},
+                    color_scheme=scheme,
+                    device_scale_factor=1,
+                    is_mobile=width < 600,
+                    has_touch=width < 600,
+                )
+                page = context.new_page()
+                page.add_init_script(
+                    f"localStorage.setItem('agent-bazaar-theme','{scheme}');"
+                    "localStorage.setItem('agent-bazaar-contrast','off');"
+                    "localStorage.setItem('ab_onboarded','1');"
+                )
+                page.goto(f"{live_server}{path}", wait_until="load", timeout=45000)
+                page.emulate_media(reduced_motion="reduce")
+                # NOTE: no inline style injection here — the app's own
+                # `@media (prefers-reduced-motion: reduce)` CSS disables
+                # animations, and CSP `style-src 'self'` blocks style tags.
+                page.wait_for_timeout(1800)
+                actual = ACTUALS / f"{name}{suffix}.png"
+                page.screenshot(path=str(actual), full_page=False)
+                context.close()
+                baseline = BASELINES / f"{name}{suffix}.png"
+                if update:
+                    baseline.write_bytes(actual.read_bytes())
+                    continue
+                if not baseline.exists():
+                    failures.append(f"{name}{suffix}: missing baseline (run with UPDATE_VISUAL=1)")
+                    continue
+                ratio = _compare(actual, baseline)
+                if ratio > DIFF_LIMIT:
+                    failures.append(f"{name}{suffix}: {ratio:.3%} pixels changed (limit {DIFF_LIMIT:.1%})")
         browser.close()
     assert not failures, "Visual snapshots changed:\n" + "\n".join(failures)

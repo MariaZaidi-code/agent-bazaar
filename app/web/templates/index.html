@@ -1,26 +1,19 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#101113" id="theme-color-meta">
+  <meta name="theme-color" content="#f6f7f9" id="theme-color-meta">
   <meta name="description" content="Agent Bazaar finds trusted tools, runs them, and shows the evidence. Ask anything in plain language.">
   <title>{{ page_title }} | Agent Bazaar</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232649c8'/%3E%3Cpath d='M9 9h5v5H9zM18 9h5v5h-5zM9 18h5v5H9zM18 18h5v5h-5z' fill='%23fff'/%3E%3C/svg%3E">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/static/pwa/apple-touch-icon.png">
-  <script>
-    try {
-      const saved = localStorage.getItem("agent-bazaar-theme");
-      if (saved === "light" || saved === "dark" || saved === "high-contrast") document.documentElement.dataset.theme = saved;
-    } catch (error) {}
-  </script>
+  <script src="/static/theme-init.js?v={{ asset_version }}"></script>
   <link rel="stylesheet" href="/static/styles.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/premium.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/platform.css?v={{ asset_version }}">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/static/pwa/apple-touch-icon.png">
 </head>
 <body data-page="{{ page }}">
   <a class="skip-link" href="#console-content">Skip to content</a>
@@ -69,6 +62,12 @@
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
     <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14M5 8l3-3 3 3M16 19V5M13 16l3 3 3-3"/></symbol>
     <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></symbol>
+    <symbol id="i-agent" viewBox="0 0 24 24"><rect x="4.5" y="7.5" width="15" height="12" rx="3"/><path d="M12 4.5v3M8.5 12.5h.01M15.5 12.5h.01M9 16.5h6"/><circle cx="12" cy="3.5" r="1"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.5 12H2.1M21.9 12h-2.4M6.7 6.7 5 5M19 19l-1.7-1.7M6.7 17.3 5 19M19 5l-1.7 1.7"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 3.5L16 11H5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m5.5 17 4.5-4.5 3 3 2.5-2.5 3 3"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
   </svg>
 
   <div class="app-shell">
@@ -81,44 +80,74 @@
 
       <button class="workspace-switcher" type="button" id="workspace-switcher">
         <span class="workspace-avatar">AB</span>
-        <span class="workspace-copy"><strong>Acme Engineering</strong><small>Verification workspace</small></span>
+        <span class="workspace-copy"><strong>AgentBazaar</strong><small>Public workspace</small></span>
         <svg><use href="#i-chevron-down"></use></svg>
       </button>
 
       <nav class="sidebar-nav" aria-label="Workspace">
         <p class="nav-label">Workspace</p>
-        <a class="nav-item" data-nav="dashboard" href="/dashboard">
-          <svg><use href="#i-grid"></use></svg><span>Workspace</span>
+        <a class="nav-item" data-nav="dashboard" data-label="Dashboard" href="/dashboard">
+          <svg><use href="#i-grid"></use></svg><span>Dashboard</span>
         </a>
-        <a class="nav-item" data-nav="marketplace" href="/marketplace">
-          <svg><use href="#i-box"></use></svg><span>Marketplace</span>
+        <a class="nav-item" data-nav="workflows" data-label="Workflows" href="/workflows">
+          <svg><use href="#i-map"></use></svg><span>Workflows</span>
         </a>
-        <a class="nav-item" data-nav="monitor" href="/monitor">
+        <a class="nav-item" data-nav="runs" data-label="Execution center" href="/runs">
+          <svg><use href="#i-play"></use></svg><span>Execution center</span>
+        </a>
+        <a class="nav-item" data-nav="monitor" data-label="Monitor" href="/monitor">
           <svg><use href="#i-pulse"></use></svg><span>Monitor</span>
         </a>
 
-        <p class="nav-label">Knowledge</p>
-        <a class="nav-item" data-nav="documents" href="/documents">
-          <svg><use href="#i-file"></use></svg><span>Documents</span>
+        <p class="nav-label">Marketplaces</p>
+        <a class="nav-item" data-nav="agent-marketplace" data-label="Agent marketplace" href="/agent-marketplace">
+          <svg><use href="#i-box"></use></svg><span>Agent marketplace</span>
         </a>
-        <a class="nav-item" data-nav="library" href="/library">
-          <svg><use href="#i-shield"></use></svg><span>Trust Center</span>
+        <a class="nav-item" data-nav="marketplace" data-label="Provider marketplace" href="/marketplace">
+          <svg><use href="#i-layers"></use></svg><span>Provider marketplace</span>
+        </a>
+        <a class="nav-item" data-nav="agents" data-label="My agents" href="/my-agents">
+          <svg><use href="#i-agent"></use></svg><span>My agents</span>
         </a>
 
-        <p class="nav-label">Resources</p>
-        <a class="nav-item" data-nav="docs" href="/docs">
+        <p class="nav-label">Knowledge</p>
+        <a class="nav-item" data-nav="library" data-label="Trust Center" href="/trust">
+          <svg><use href="#i-shield"></use></svg><span>Trust Center</span>
+        </a>
+        <a class="nav-item" data-nav="documents" data-label="Documents" href="/documents">
+          <svg><use href="#i-file"></use></svg><span>Documents</span>
+        </a>
+        <a class="nav-item" data-nav="docs" data-label="Documentation" href="/docs">
           <svg><use href="#i-book"></use></svg><span>Documentation</span>
         </a>
-        <button class="nav-item" type="button" data-open-modal="api-modal">
+
+        <p class="nav-label">Insights</p>
+        <a class="nav-item" data-nav="analytics" data-label="Analytics" href="/analytics">
+          <svg><use href="#i-chart"></use></svg><span>Analytics</span>
+        </a>
+
+        <p class="nav-label">System</p>
+        <a class="nav-item" data-nav="settings" data-label="Settings" href="/settings">
+          <svg><use href="#i-settings"></use></svg><span>Settings</span>
+        </a>
+        {% if user.is_admin %}
+        <a class="nav-item" data-nav="admin" data-label="Admin" href="/admin">
+          <svg><use href="#i-flag"></use></svg><span>Admin</span>
+        </a>
+        {% endif %}
+        <button class="nav-item" type="button" data-label="API &amp; environment" data-open-modal="api-modal">
           <svg><use href="#i-key"></use></svg><span>API &amp; environment</span>
         </button>
       </nav>
+      <button class="nav-item sidebar-collapse" type="button" id="sidebar-collapse" data-label="Collapse sidebar" aria-pressed="false" aria-label="Collapse sidebar" title="Collapse sidebar">
+        <svg><use href="#i-chevron-left"></use></svg><span>Collapse</span>
+      </button>
 
       <div class="sidebar-spacer"></div>
       <section class="environment-card" aria-label="Sandbox environment" id="environment-card">
         <div class="environment-head"><svg><use href="#i-flask"></use></svg><strong>Verification sandbox</strong></div>
         <p>Live probes, typed validation, no production traffic.</p>
-        <a href="/library">Open Trust Center <svg><use href="#i-arrow-up-right"></use></svg></a>
+        <a href="/trust">Open Trust Center <svg><use href="#i-arrow-up-right"></use></svg></a>
       </section>
 
       <div class="theme-switch" role="group" aria-label="Theme">
@@ -128,9 +157,8 @@
       </div>
 
       <div class="sidebar-user">
-        <span class="user-avatar">RB</span>
-        <span><strong>Rameen Babar</strong><small>Client lead</small></span>
-        <span class="user-plan">Pro</span>
+        <span class="user-avatar">AB</span>
+        <span><strong>Guest</strong><small>Public visitor</small></span>
       </div>
     </aside>
 
@@ -153,7 +181,7 @@
           <button class="icon-button" type="button" id="toolbar-theme" aria-label="Toggle theme"><svg><use href="#i-sun"></use></svg></button>
           <a class="icon-button" href="/documents" aria-label="Open documents" title="Documents"><svg><use href="#i-file"></use></svg></a>
           <button class="icon-button notification-button" type="button" id="notification-button" aria-label="Open monitor notifications"><svg><use href="#i-bell"></use></svg><span class="notification-dot hidden"></span></button>
-          <span class="user-avatar toolbar-avatar">RB</span>
+          <button class="user-avatar toolbar-avatar" type="button" id="toolbar-user" aria-label="Sign in or manage account">AB</button>
         </div>
       </header>
 
@@ -161,20 +189,26 @@
         <section class="page-view" data-view="dashboard">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">Build / Orchestrate / Verify</p>
-              <h1>Developer workspace</h1>
-              <p class="page-subtitle">Ask one question. Agent Bazaar finds trusted tools, runs them, and shows you the evidence.</p>
+              <p class="eyebrow">Choose a task / Review the sources / Get a result</p>
+              <h1>What can we help you do?</h1>
+              <p class="page-subtitle">Ask a question or choose an example. AgentBazaar looks up information from connected services, then shows you the answer and where it came from.</p>
             </div>
             <div class="heading-actions">
               <button class="btn secondary" type="button" id="open-history"><svg><use href="#i-history"></use></svg>Execution history</button>
             </div>
           </div>
 
+          <section class="public-workflows-section" aria-labelledby="home-workflows-title">
+            <div class="inline-head"><div><p class="eyebrow">New here? Start with one of these</p><h2 id="home-workflows-title">Example tasks</h2></div><a class="text-link" href="/marketplace">See all examples</a></div>
+            <div class="public-workflow-grid" id="home-public-workflows" role="status" aria-live="polite"><span class="small muted">Loading public workflows…</span></div>
+          </section>
+          <div class="task-privacy-note" role="note">Your request may be sent to the services used to answer it. Don’t include passwords, private records, or other sensitive details. Results can be incomplete or out of date; don’t rely on them for emergencies or medical, legal, or financial decisions.</div>
+
           <div class="workspace-strip" id="workspace-strip" aria-label="Workspace summary" role="status" aria-live="polite">
-            <div class="strip-metric"><span>Marketplace</span><strong class="skeleton" style="width:54px;height:22px">&nbsp;</strong><small>Loading catalogue</small></div>
-            <div class="strip-metric"><span>Average trust</span><strong class="skeleton" style="width:70px;height:22px">&nbsp;</strong><small>No observations yet</small></div>
-            <div class="strip-metric"><span>Open circuits</span><strong class="skeleton" style="width:36px;height:22px">&nbsp;</strong><small>Checking breakers</small></div>
-            <div class="strip-metric"><span>Auditor</span><strong class="skeleton" style="width:80px;height:22px">&nbsp;</strong><small>Checking coverage</small></div>
+            <div class="strip-metric"><span>Connected services</span><strong class="skeleton sk-54">&nbsp;</strong><small>Services AgentBazaar can ask for information</small></div>
+            <div class="strip-metric"><span>Service history</span><strong class="skeleton sk-70">&nbsp;</strong><small>Based on recorded results; new services have no history</small></div>
+            <div class="strip-metric"><span>Temporarily paused</span><strong class="skeleton sk-36">&nbsp;</strong><small>Services paused after repeated errors</small></div>
+            <div class="strip-metric"><span>Response checks</span><strong class="skeleton sk-80">&nbsp;</strong><small>Checks are available for some services</small></div>
           </div>
 
           <article class="window-card" id="composer-card">
@@ -188,11 +222,18 @@
                   <textarea id="task-input" rows="1" placeholder="Ask a question or describe a task…" aria-label="Task request" required></textarea>
                   <span class="prompt-shortcut">⌘ + Enter to run</span>
                 </div>
+                <details class="task-context-picker" id="task-context-picker">
+                  <summary><span><svg><use href="#i-database"></use></svg>Knowledge sources</span><span id="task-context-count" class="muted small">No sources selected</span></summary>
+                  <p class="small muted">Select files from this workspace if you want AgentBazaar to use them as extra background for this question. Only the files you select are searched.</p>
+                  <div id="task-context-options" class="task-context-options" role="group" aria-label="Knowledge sources">
+                    <span class="small muted">Loading workspace sources…</span>
+                  </div>
+                </details>
                 <div class="composer-footer">
                   <div class="sample-block">
                     <span class="sample-label">Try an example</span>
                     <div class="sample-chips" id="sample-chips"></div>
-                    <span class="simulated-note">All results below are simulated.</span>
+                    <span class="simulated-note">Choose an example to fill in the request. Review or edit it, then select “Run task”.</span>
                   </div>
                   <button class="btn primary run-button" type="submit" id="run-button"><svg><use href="#i-play"></use></svg>Run task</button>
                 </div>
@@ -206,7 +247,7 @@
             </header>
             <div class="window-body">
               <div class="inline-head">
-                <h2>Execution visualizer</h2>
+                <h2>What AgentBazaar is doing</h2>
                 <div class="run-meta" id="run-meta" role="status" aria-live="polite"><span class="muted">No run yet</span></div>
               </div>
               <div class="stepper" id="execution-stepper" role="status" aria-live="polite"></div>
@@ -225,26 +266,28 @@
               <div id="answer-empty" class="empty-panel">
                 <svg><use href="#i-terminal"></use></svg>
                 <strong>Ready for a request</strong>
-                <p>Run a sample or ask your own question. The verified answer and typed evidence will appear here.</p>
+                <p>Write a question above and select “Run task”. We’ll show the answer here, along with links or files used when available. Some information may not be independently checked.</p>
               </div>
               <div id="answer-content" class="answer-content hidden" role="status" aria-live="polite">
                 <div class="answer-callout">
                   <span class="answer-icon"><svg><use href="#i-check-circle"></use></svg></span>
-                  <div><span class="answer-label">Verified response</span><p id="answer-text" role="status" aria-live="polite"></p></div>
+                  <div><span class="answer-label">Agent response</span><p id="answer-text" role="status" aria-live="polite"></p></div>
                 </div>
+                <p class="small muted" id="result-privacy-note"></p>
                 <div class="result-grid" id="result-cards" role="status" aria-live="polite"></div>
                 <div class="result-foot" id="result-foot" role="status" aria-live="polite"></div>
+                <div class="task-feedback hidden" id="task-feedback" role="group" aria-label="Rate this task result"><span>Was this result useful?</span><button class="btn secondary small" type="button" data-task-feedback="yes">Yes</button><button class="btn secondary small" type="button" data-task-feedback="no">No</button><small id="task-feedback-status" class="muted"></small></div>
               </div>
             </div>
           </article>
 
           <article class="window-card trace-card" id="trace-card">
             <header class="window-bar">
-              <span class="window-route">Decision trace</span>
+              <span class="window-route">For developers: task details</span>
             </header>
             <div class="window-body">
               <div class="inline-head">
-                <h2>Agent decision trace</h2>
+                <h2>How the answer was assembled</h2>
                 <div class="inline-actions">
                   <span class="muted small">Decision summaries only</span>
                   <button class="text-button" type="button" id="export-json"><svg><use href="#i-download"></use></svg>Export JSON</button>
@@ -253,7 +296,7 @@
               <div id="trace-empty" class="empty-panel compact">
                 <svg><use href="#i-activity"></use></svg>
                 <strong>No decision trace yet</strong>
-                <p>Every retrieval, verification, composition and recovery decision is recorded here.</p>
+                <p>Technical record of which services were tried, what evidence was found, and whether AgentBazaar retried after an error.</p>
               </div>
               <div class="trace-layout hidden" id="trace-layout">
                 <div class="trace-groups" id="trace-groups"></div>
@@ -264,14 +307,14 @@
 
           <article class="window-card" id="protocol-card">
             <header class="window-bar">
-              <span class="window-route">Task protocol</span>
+              <span class="window-route">Agent activity</span>
               <span class="badge neutral" id="protocol-count">No active run</span>
             </header>
             <div class="window-body">
               <div class="inline-head">
                 <div>
-                  <h2>Task protocol</h2>
-                  <p class="small muted" style="margin:2px 0 0">The typed envelopes exchanged by the Client, Auditor, Mapper and providers.</p>
+                  <h2>Request and response log</h2>
+                  <p class="small muted tight-top">Developer view of the structured data exchanged with connected services.</p>
                 </div>
                 <button class="text-button" type="button" id="protocol-refresh"><svg><use href="#i-refresh"></use></svg>Refresh</button>
               </div>
@@ -285,7 +328,7 @@
 
           <footer class="page-footer">
             <span>Sandbox execution<span id="footer-task-id"></span></span>
-            <span>Agent Bazaar v{{ version }} · Client, Provider &amp; Interface Lead</span>
+            <span>Agent Bazaar v{{ version }}</span>
           </footer>
         </section>
 
@@ -296,27 +339,63 @@
             </header>
             <div class="window-body marketplace-heading">
               <div>
-                <p class="eyebrow">Discover / Evaluate / Connect</p>
-                <h1>Service marketplace</h1>
-                <p class="page-subtitle">Find services by capability, compare their evidence, and add tools you trust.</p>
+                <p class="eyebrow">Public catalogue / Evidence / Agent tasks</p>
+                <h1>Choose a task to get started</h1>
+                <p class="page-subtitle">These are example requests, not separate AI agents. Choose one to put the request in the task box, edit it if needed, and run it. Or write your own request on the home page.</p>
               </div>
-              <button class="btn primary" type="button" id="onboard-button"><svg><use href="#i-plus"></use></svg>Onboard tool</button>
             </div>
           </article>
+
+          <section class="public-goal-browser" aria-labelledby="public-goal-title">
+            <div><p class="eyebrow">Start with what you need</p><h2 id="public-goal-title">What do you want to do?</h2></div>
+            <div id="public-goal-chips" class="public-goal-chips" role="group" aria-label="Browse workflows by goal"></div>
+          </section>
+
+          <section class="public-workflows-section marketplace-workflows" aria-labelledby="market-workflows-title">
+            <div class="inline-head"><div><p class="eyebrow">Example requests</p><h2 id="market-workflows-title">Things you can ask</h2><p class="small muted">Choose “Use this example” to review the wording before anything runs. Each example uses public information and may have gaps.</p></div></div>
+            <div class="public-workflow-grid" id="market-public-workflows" role="status" aria-live="polite"><span class="small muted">Loading public workflows…</span></div>
+            <div class="public-outcomes" id="market-public-outcomes" role="status" aria-live="polite"></div>
+          </section>
+
+          <details class="builder-discovery"><summary>For developers: add an online service</summary>
+          <div class="builder-submit-action"><button class="btn secondary" type="button" id="onboard-button"><svg><use href="#i-plus"></use></svg>Upload a specification for review</button></div>
+          <section id="public-discovery-panel" class="public-discovery-panel hidden" aria-labelledby="public-discovery-title">
+            <div class="public-discovery-heading"><div><p class="eyebrow">Discovery status</p><h2 id="public-discovery-title">Recent API discoveries</h2></div><span id="public-discovery-count" class="badge neutral"></span></div>
+            <div id="public-discovery-candidates" class="public-discovery-candidates" role="status" aria-live="polite"></div>
+          </section>
+
+          <article class="window-card api-autodetect-card">
+            <div class="window-body api-autodetect-body">
+              <div class="api-autodetect-copy">
+                <p class="eyebrow">Developer tools</p>
+                <h2>Suggest a service for review</h2>
+                <p class="small muted">An API is a way for software to request information from another service. After you sign in, submit its public HTTPS address or OpenAPI file (a machine-readable description of what the API can do). AgentBazaar reads the description and may send a few test requests. This creates a review submission only; it does not publish or enable the service.</p>
+              </div>
+              <form id="api-autodetect-form" class="api-autodetect-form">
+                <label class="sr-only" for="api-autodetect-url">Public service or OpenAPI description URL</label>
+                <input id="api-autodetect-url" type="url" placeholder="Paste a public service or OpenAPI URL" required autocomplete="url">
+                <label class="discovery-consent"><input type="checkbox" id="api-discovery-consent" required> I’m allowed to submit this service and test it with a small number of requests.</label>
+                <button class="btn primary" type="submit" id="api-autodetect-submit"><svg><use href="#i-search"></use></svg>Check this service</button>
+              </form>
+              <div id="api-autodetect-result" class="inline-result hidden" role="status" aria-live="polite"></div>
+            </div>
+          </article>
+          </details>
 
           <div id="market-notice" class="hidden" role="status" aria-live="polite"></div>
 
           <article class="window-card catalogue-card">
             <header class="window-bar">
-              <span class="window-route">Catalogue health</span>
+              <span class="window-route">Service availability</span>
             </header>
-            <div class="window-body catalogue-stats" id="catalogue-stats" role="status" aria-live="polite"><span class="skeleton" style="width:120px;height:18px">&nbsp;</span></div>
+            <div class="window-body catalogue-stats" id="catalogue-stats" role="status" aria-live="polite"><span class="skeleton sk-120">&nbsp;</span></div>
           </article>
 
+          <details class="builder-service-directory"><summary>Browse individual services and technical details</summary>
           <div class="market-controls">
             <label class="search-field">
               <svg><use href="#i-search"></use></svg>
-              <input id="market-search" type="search" placeholder="Search tools, capabilities or data types..." autocomplete="off">
+              <input id="market-search" type="search" placeholder="Search by service, task, or capability..." autocomplete="off">
               <kbd>/</kbd>
               <div class="recent-searches hidden" id="recent-searches" role="listbox" aria-label="Recent searches"></div>
             </label>
@@ -338,6 +417,7 @@
             <button class="filter-chip" type="button" data-tool-filter="keyless"><svg><use href="#i-key"></use></svg>Keyless</button>
             <button class="filter-chip" type="button" data-tool-filter="executable"><svg><use href="#i-play"></use></svg>Executable</button>
             <button class="filter-chip" type="button" data-tool-filter="verifiable"><svg><use href="#i-shield"></use></svg>Auditor-mapped</button>
+            <button class="filter-chip" type="button" data-tool-filter="recommended"><svg><use href="#i-check-circle"></use></svg>Verified recommendations</button>
             <button class="filter-chip" type="button" data-tool-filter="incidents"><svg><use href="#i-alert"></use></svg>Breaker incidents</button>
             <button class="text-button" type="button" id="clear-tool-filters">Clear</button>
           </div>
@@ -348,6 +428,7 @@
             <strong>No tools match</strong>
             <p>Change the search or filter to inspect the rest of the catalogue.</p>
           </div>
+          </details>
 
           <article class="window-card scoring-card">
             <header class="window-bar">
@@ -356,11 +437,11 @@
             <div class="window-body scoring-body">
               <span class="scoring-icon"><svg><use href="#i-activity"></use></svg></span>
               <div>
-                <h2>Trust is earned, not declared.</h2>
-                <p>Trust score comes from successful and failed checks. Auditor checks and circuit breakers are reviewed separately.</p>
+                <h2>How we estimate service reliability</h2>
+                <p>We count successful and failed requests AgentBazaar has recorded. This limited history is not a guarantee that a service will work or that its information is correct.</p>
                 <details>
-                  <summary>How this is calculated</summary>
-                  <p class="small muted">Trust score = (successes + 1) / (successes + failures + 2). A tool with no checks starts at the Beta(1,1) prior of 0.5.</p>
+                  <summary>How the percentage is calculated</summary>
+                  <p class="small muted">It is a smoothed estimate from recorded successful and failed requests. New services start at 50% until requests provide evidence. It measures whether requests worked, not whether every answer is true.</p>
                 </details>
               </div>
               <a class="text-link" href="/docs#trust">Scoring docs <svg><use href="#i-arrow-up-right"></use></svg></a>
@@ -368,9 +449,43 @@
           </article>
 
           <footer class="page-footer">
-            <span>All providers are sandbox examples. Scores use the probe counts displayed above.</span>
+            <span>A service can be built in or submitted by a developer. Reliability uses recorded requests and checks.</span>
             <span>registry v{{ version }} · <span id="market-footer-count">0</span> loaded</span>
           </footer>
+        </section>
+        <section class="page-view" data-view="agent-marketplace">
+          <header class="page-header"><p class="eyebrow">Ready-to-use helpers</p><h1>Agent marketplace</h1><p>Browse agents that do a specific job. Open one to see what information and tools it needs, then add it to your workspace.</p></header>
+          <div id="agent-marketplace-list" class="agent-product-grid" role="status" aria-live="polite"><p>Loading agents…</p></div>
+        </section>
+        <section class="page-view" data-view="agents">
+          <header class="page-header"><p class="eyebrow">Your workspace</p><h1>My agents</h1><p>Agents you have added or are building. Add one from the marketplace, or create a draft for your own task.</p></header>
+          <article class="card">
+            <h2>Create an agent draft</h2>
+            <p>Choose a clear task and only the services it needs. A draft is private until published.</p>
+            <form id="agent-create-form" class="agent-create-form">
+              <label>Name<input name="name" required maxlength="100" placeholder="For example, City weather guide"></label>
+              <label>What should it do?<input name="summary" required maxlength="300" placeholder="Explain the forecast for a city in plain language"></label>
+              <label>Instructions<textarea name="instructions" required rows="3" placeholder="Tell the agent how to use its tools and format the answer"></textarea></label>
+              <label>Allowed services<select name="capabilities" id="agent-capabilities" multiple size="5" aria-describedby="agent-capabilities-help"></select></label>
+              <small id="agent-capabilities-help">Hold Ctrl (Windows) or Command (Mac) to choose more than one. The agent can only call the services you select.</small>
+              <button class="btn primary" type="submit">Create private draft</button>
+            </form>
+          </article>
+          <h2>Your installed agents</h2>
+          <div id="my-agents-list" class="agent-product-grid" role="status" aria-live="polite"><p>Loading workspace agents…</p></div>
+          <h2>Your private drafts</h2>
+          <p>Publish a draft to share its version in the agent marketplace.</p>
+          <div id="agent-draft-list" class="agent-product-grid" role="status" aria-live="polite"></div>
+          <div id="my-agents-message" class="inline-result hidden" role="status" aria-live="polite"></div>
+        </section>
+        <section class="page-view" data-view="workflows">
+          <header class="page-header"><p class="eyebrow">Combine workspace agents</p><h1>Workflows</h1><p>A workflow runs installed agents in order and passes each completed answer to the next step. If a step fails, later steps stop.</p></header>
+          <article class="card"><h2>Create a workflow</h2><form id="workflow-create-form" class="agent-create-form"><label>Workflow name<input name="name" required maxlength="100" placeholder="For example, Research then summarize"></label><label>Agent steps<select name="installations" id="workflow-installations" multiple required size="5"></select></label><small>Selected agents run in the order shown. Each step receives your original request and earlier answers.</small><button class="btn primary" type="submit">Save workflow</button></form><div id="workflow-create-message" class="small" role="status"></div></article>
+          <div id="workflow-list" class="agent-product-grid" role="status" aria-live="polite"><p>Loading workflows…</p></div>
+        </section>
+        <section class="page-view" data-view="runs">
+          <header class="page-header"><p class="eyebrow">What happened?</p><h1>Execution center</h1><p>Review recent agent and task runs, see the answer, and inspect each execution step.</p></header>
+          <div class="execution-layout"><section><div class="market-controls"><label class="search-field"><svg><use href="#i-search"></use></svg><input id="run-search" type="search" placeholder="Search your runs" autocomplete="off"></label><label class="select-button"><select id="run-status-filter" aria-label="Filter by run status"><option value="">All statuses</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="partial">Partial</option></select></label></div><div id="execution-run-list" class="agent-product-grid" role="list" aria-live="polite"><p>Loading runs…</p></div></section><article id="execution-run-detail" class="card"><h2>Select a run</h2><p>Run details show the output, tools used, timing, and trace events.</p></article></div>
         </section>
 
         <section class="page-view" data-view="monitor">
@@ -388,7 +503,7 @@
 
           <div id="monitor-notice" class="hidden" role="status" aria-live="polite"></div>
 
-          <div class="metric-grid" id="monitor-metrics" role="status" aria-live="polite"><div class="skeleton" style="width:100%;height:72px"></div><div class="skeleton" style="width:100%;height:72px"></div><div class="skeleton" style="width:100%;height:72px"></div><div class="skeleton" style="width:100%;height:72px"></div></div>
+          <div class="metric-grid" id="monitor-metrics" role="status" aria-live="polite"><div class="skeleton sk-block"></div><div class="skeleton sk-block"></div><div class="skeleton sk-block"></div><div class="skeleton sk-block"></div></div>
 
           <div class="control-room" id="monitor-control-room" aria-label="Incident controls">
             <div class="control-room-fields">
@@ -434,9 +549,9 @@
           <article class="window-card monitor-trust" id="monitor-trust-card">
             <header class="window-bar">
               <span class="window-route">Provider evidence</span>
-              <a class="text-link" href="/library">Open Trust Center <svg><use href="#i-arrow-up-right"></use></svg></a>
+              <a class="text-link" href="/trust">Open Trust Center <svg><use href="#i-arrow-up-right"></use></svg></a>
             </header>
-            <div id="monitor-trust-body" class="loading-line" style="padding: 14px 20px" role="status" aria-live="polite">Loading provider evidence…</div>
+            <div id="monitor-trust-body" class="loading-line pad" role="status" aria-live="polite">Loading provider evidence…</div>
           </article>
 
           <footer class="page-footer">
@@ -459,11 +574,11 @@
           </div>
 
           <div class="trust-metrics" id="trust-metrics" aria-label="Trust summary" role="status" aria-live="polite">
-            <div class="trust-metric"><span>Mapped tools</span><strong class="skeleton" style="width:48px;height:22px">&nbsp;</strong><small>Checking catalogue</small></div>
-            <div class="trust-metric"><span>Auditor probes</span><strong class="skeleton" style="width:48px;height:22px">&nbsp;</strong><small>Checking ledger</small></div>
-            <div class="trust-metric"><span>Trust observations</span><strong class="skeleton" style="width:48px;height:22px">&nbsp;</strong><small>Checking trust feed</small></div>
-            <div class="trust-metric"><span>Graph mappings</span><strong class="skeleton" style="width:48px;height:22px">&nbsp;</strong><small>Checking knowledge layer</small></div>
-            <div class="trust-metric"><span>Staged records</span><strong class="skeleton" style="width:48px;height:22px">&nbsp;</strong><small>Checking Mapper queue</small></div>
+            <div class="trust-metric"><span>Mapped tools</span><strong class="skeleton sk-48">&nbsp;</strong><small>Checking catalogue</small></div>
+            <div class="trust-metric"><span>Auditor probes</span><strong class="skeleton sk-48">&nbsp;</strong><small>Checking ledger</small></div>
+            <div class="trust-metric"><span>Trust observations</span><strong class="skeleton sk-48">&nbsp;</strong><small>Checking trust feed</small></div>
+            <div class="trust-metric"><span>Graph mappings</span><strong class="skeleton sk-48">&nbsp;</strong><small>Checking knowledge layer</small></div>
+            <div class="trust-metric"><span>Staged records</span><strong class="skeleton sk-48">&nbsp;</strong><small>Checking Mapper queue</small></div>
           </div>
 
           <div class="trust-grid">
@@ -474,7 +589,7 @@
                   <span class="badge neutral" id="auditor-coverage-badge">—</span>
                 </div>
                 <div class="panel-body" id="auditor-overview" role="status" aria-live="polite">
-                  <div class="loading-line"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>Loading Auditor overview…</div>
+                  <div class="loading-line"><span class="skeleton sk-120">&nbsp;</span>Loading Auditor overview…</div>
                 </div>
               </article>
 
@@ -484,7 +599,7 @@
                   <span class="badge neutral" id="leaderboard-count">—</span>
                 </div>
                 <div id="trust-leaderboard" class="panel-body flush" role="status" aria-live="polite">
-                  <div class="loading-line" style="padding: 0 18px"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>Loading trust observations…</div>
+                  <div class="loading-line inset"><span class="skeleton sk-120">&nbsp;</span>Loading trust observations…</div>
                 </div>
               </article>
 
@@ -494,7 +609,7 @@
                   <span class="badge neutral" id="knowledge-backend">—</span>
                 </div>
                 <div id="knowledge-body" class="panel-body flush" role="status" aria-live="polite">
-                  <div class="loading-line" style="padding: 0 18px"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>Loading graph statistics…</div>
+                  <div class="loading-line inset"><span class="skeleton sk-120">&nbsp;</span>Loading graph statistics…</div>
                 </div>
               </article>
 
@@ -504,7 +619,7 @@
                   <span class="badge neutral" id="staging-count">—</span>
                 </div>
                 <div id="staging-ledger" class="panel-body flush" role="status" aria-live="polite">
-                  <div class="loading-line" style="padding: 0 18px"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>Loading staging records…</div>
+                  <div class="loading-line inset"><span class="skeleton sk-120">&nbsp;</span>Loading staging records…</div>
                 </div>
               </article>
             </div>
@@ -540,11 +655,11 @@
                   <span class="badge neutral" id="trust-replay-badge">—</span>
                 </div>
                 <div class="panel-body">
-                  <label class="small muted" for="trust-provider" style="display:block;margin-bottom:6px">Provider</label>
-                  <select id="trust-provider" class="control-field" style="width:100%;min-height:32px;padding:5px 8px;font-size:11px;background:var(--surface-2);border:1px solid var(--border);border-radius:6px" aria-label="Provider trust history">
+                  <label class="small muted lbl-block" for="trust-provider">Provider</label>
+                  <select id="trust-provider" class="control-field control-compact" aria-label="Provider trust history">
                     <option value="">Select a provider</option>
                   </select>
-                  <div id="trust-detail" style="margin-top:10px" role="status" aria-live="polite">
+                  <div id="trust-detail" class="mt-10" role="status" aria-live="polite">
                     <div class="empty-state inline"><strong>No provider selected</strong><p>Choose a provider to inspect its signals and replay consistency.</p></div>
                   </div>
                 </div>
@@ -556,7 +671,7 @@
                   <span class="badge neutral" id="evaluation-count">—</span>
                 </div>
                 <div class="panel-body" id="evaluations-body" role="status" aria-live="polite">
-                  <div class="loading-line"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>Loading evaluation reports…</div>
+                  <div class="loading-line"><span class="skeleton sk-120">&nbsp;</span>Loading evaluation reports…</div>
                 </div>
               </article>
             </div>
@@ -570,9 +685,9 @@
         <section class="page-view documents-page" data-view="documents">
           <div class="page-heading">
             <div>
-              <p class="eyebrow">Upload / Ground / Cite</p>
-              <h1>Documents</h1>
-              <p class="page-subtitle">Ask questions about a document you upload. Every answer stays on this page and quotes the passage it came from.</p>
+              <p class="eyebrow">Knowledge sources / Evidence / Agent tasks</p>
+              <h1>Knowledge sources</h1>
+              <p class="page-subtitle">Attach relevant source material to an agent task. Uploads stay private to your workspace unless an administrator explicitly publishes them as a public source.</p>
             </div>
             <div class="heading-actions">
               <a class="btn secondary" href="/docs#documents"><svg><use href="#i-book"></use></svg>How documents work</a>
@@ -583,7 +698,7 @@
             <aside class="documents-sidebar" aria-label="Document library">
               <article class="window-card">
                 <header class="window-bar">
-                  <span class="window-route">Your documents</span>
+                  <span class="window-route">Knowledge sources</span>
                   <span id="documents-count" class="muted small">Checking library…</span>
                 </header>
                 <div class="window-body document-library">
@@ -591,15 +706,21 @@
                     <label class="dropzone compact" for="document-file">
                       <input id="document-file" type="file" accept=".txt,.md,.csv,.pdf,.docx" required>
                       <svg><use href="#i-upload"></use></svg>
-                      <strong>Choose a document</strong>
+                      <strong>Add a private knowledge source</strong>
                       <span>TXT, Markdown, CSV, PDF or DOCX · up to 10 MB</span>
                     </label>
                     <button class="btn primary block" type="submit"><svg><use href="#i-upload"></use></svg>Upload document</button>
                   </form>
+                  <div id="documents-signin" class="api-note documents-signin">
+                    <svg><use href="#i-shield"></use></svg>
+                    <div><strong>Private to your workspace</strong><p>Sign in to upload and manage knowledge sources.</p>
+                      <button class="btn secondary small" type="button" data-open-auth="login">Sign in</button>
+                    </div>
+                  </div>
                   <div id="upload-result" class="inline-result hidden" role="status" aria-live="polite"></div>
-                  <input id="document-search" type="search" placeholder="Search documents…" class="document-search" aria-label="Search documents">
+                  <input id="document-search" type="search" placeholder="Find a source by name or tag…" class="document-search" aria-label="Search workspace knowledge sources">
                   <div id="document-list" class="document-list" role="status" aria-live="polite">
-                    <div class="loading-line"><span class="skeleton" style="width:120px;height:16px">&nbsp;</span>Loading documents�?�</div>
+                    <div class="loading-line"><span class="skeleton sk-120">&nbsp;</span>Loading documents…</div>
                   </div>
                 </div>
               </article>
@@ -608,13 +729,13 @@
             <div class="documents-main">
               <article class="window-card document-detail-card" role="status" aria-live="polite">
                 <header class="window-bar document-detail-bar">
-                  <span class="window-route">Selected document</span>
+                  <span class="window-route">Selected knowledge source</span>
                   <button class="btn danger small" type="button" id="document-delete"><svg><use href="#i-x-circle"></use></svg>Remove</button>
                 </header>
                 <div id="document-empty" class="empty-panel document-empty">
                   <svg><use href="#i-file-text"></use></svg>
-                  <strong>No document selected</strong>
-                  <p>Upload a document to preview its extracted text and ask a grounded question.</p>
+                  <strong>No source selected</strong>
+                  <p>Add or select a source to inspect its indexed evidence and control how agents can retrieve it.</p>
                 </div>
                 <div id="document-detail" class="hidden">
                   <div class="document-detail-head">
@@ -625,29 +746,25 @@
                 </div>
               </article>
 
-              <article class="window-card">
+              <article class="window-card knowledge-source-card">
                 <header class="window-bar">
-                  <span class="window-route">Ask this document</span>
-                  <span class="badge neutral" id="document-ask-status">Ready</span>
+                  <span class="window-route">Agent access</span>
+                  <span class="badge neutral" id="document-knowledge-status">Select a source</span>
                 </header>
-                <div class="window-body">
-                  <p class="small muted" style="margin:0 0 14px">Answers are extractive: the selected document is the only source.</p>
-                  <form id="document-question-form" class="document-question">
-                    <label for="document-question">Your question</label>
-                    <textarea id="document-question" rows="2" placeholder="What is the main goal of the project?" required></textarea>
-                    <div class="document-question-actions">
-                      <button class="btn primary" type="submit" id="document-ask"><svg><use href="#i-play"></use></svg>Ask document</button>
-                    </div>
-                  </form>
-                  <div id="document-answer" class="document-answer hidden" role="status" aria-live="polite"></div>
+                <div class="window-body knowledge-source-body">
+                  <div class="knowledge-source-summary"><svg><use href="#i-shield"></use></svg><div><strong>Available as task evidence</strong><p>Sources are used when selected for a task. AgentBazaar combines matching passages with provider results and records them in the execution trace.</p></div></div>
+                  <label for="document-tags" class="small muted">Source tags</label>
+                  <div class="document-tag-controls"><input id="document-tags" type="text" placeholder="policy, supplier, product" aria-label="Comma-separated source tags"><button class="btn secondary" type="button" id="document-save-tags" disabled>Save tags</button></div>
+                  <div class="document-visibility-controls"><span id="document-visibility-label" class="small muted">Visibility: private</span><button class="btn secondary small" type="button" id="document-visibility-toggle" disabled>Make public</button><small class="small muted">Only publish material you have permission to share. Public sources can be read and used by other visitors. Workspace admins control publishing.</small></div>
+                  <div class="document-source-actions"><a class="btn primary" href="/dashboard" id="document-use-in-task"><svg><use href="#i-terminal"></use></svg>Use in an agent task</a><span class="small muted">Sources are shared in this AgentBazaar instance; select them explicitly for each task.</span></div>
                 </div>
               </article>
             </div>
           </div>
 
           <footer class="page-footer">
-            <span>Uploaded documents stay in this sandbox. The seeded project brief is used only until you upload a document.</span>
-            <span>Documents v{{ version }}</span>
+            <span>Knowledge sources are stored in this AgentBazaar instance. Retrieved passages are attached to the task trace as evidence.</span>
+            <span>Knowledge v{{ version }}</span>
           </footer>
         </section>
 
@@ -704,7 +821,7 @@
 
               <section class="docs-section" id="how-it-works">
                 <p class="docs-kicker">The pipeline</p>
-                <h2>How a request becomes a verified answer</h2>
+                <h2>How a request becomes an evidence-backed result</h2>
                 <ol class="docs-flow">
                   <li><strong>Read the request.</strong> The Client splits the task into sub-goals such as geocoding, weather, currency, or a document question.</li>
                   <li><strong>Find tools.</strong> The knowledge graph shortlists services by capability, not by name alone.</li>
@@ -715,21 +832,21 @@
               </section>
 
               <section class="docs-section" id="documents">
-                <p class="docs-kicker">Grounded answers</p>
-                <h2>Documents</h2>
-                <p>Use the <a href="/documents">Documents page</a> when an answer depends on material that is not in the service catalogue. Upload a file, select it, then ask a question. The answer stays on the page and includes the passage that supported it.</p>
+                <p class="docs-kicker">Knowledge sources</p>
+                <h2>Ground agent tasks with source material</h2>
+                <p>Use the <a href="/documents">Knowledge sources page</a> to add local reference material to AgentBazaar. Select one or more sources in the task workspace; the Client retrieves matching passages alongside marketplace providers and records them in the execution trace.</p>
                 <div class="docs-grid">
                   <div>
                     <h3>Supported files</h3>
                     <p>TXT, Markdown, CSV, PDF, and DOCX up to 10 MB. Text is extracted when the file is uploaded; the original stays in the sandbox upload folder.</p>
                   </div>
                   <div>
-                    <h3>What gets sent</h3>
-                    <p>Only the selected document ID and your question are sent to the Client. The document provider uses extractive retrieval, so it quotes rather than invents.</p>
+                    <h3>Task context</h3>
+                    <p>Selected source IDs are sent with the task. Retrieval is limited to those sources, and the matching passages become evidence for the Client's composed result.</p>
                   </div>
                   <div>
-                    <h3>Citations</h3>
-                    <p>Each answer lists up to two cited passages with a relevance score. Open the full trace to inspect the task envelope and provider output.</p>
+                    <h3>Evidence trail</h3>
+                    <p>Results identify source files and retrieved passages. Open the full trace to inspect the evidence retrieval event alongside provider calls and Auditor checks.</p>
                   </div>
                   <div>
                     <h3>Removing a file</h3>
@@ -765,10 +882,12 @@
                     <tbody>
                       <tr><td><code>GET /api/health</code></td><td>Mode, version, tool count, and LLM status.</td></tr>
                       <tr><td><code>GET /api/tools</code></td><td>Catalogue with trust, breaker state, validation, and Auditor mapping.</td></tr>
-                      <tr><td><code>POST /api/tasks</code></td><td>Run a task. Optional <code>document_id</code> grounds an AnswerFromDocument step.</td></tr>
+                      <tr><td><code>GET /api/public/services</code></td><td>Public service catalogue with goal-searchable metadata, verification status, and documentation links.</td></tr>
+                      <tr><td><code>POST /api/tasks</code></td><td>Run a task. Optional <code>document_ids</code> scopes retrieved knowledge evidence to selected sources; the legacy <code>document_id</code> field remains supported.</td></tr>
                       <tr><td><code>GET /api/tasks/{task_id}</code></td><td>Fetch a stored result and its trace.</td></tr>
                       <tr><td><code>GET /api/documents</code></td><td>List uploaded documents.</td></tr>
                       <tr><td><code>POST /api/documents</code></td><td>Upload a document as multipart form data.</td></tr>
+                      <tr><td><code>POST /api/discovery/autodetect</code></td><td>Detect an OpenAPI spec from a service URL and run the API through the discovery pipeline.</td></tr>
                       <tr><td><code>GET /api/documents/{document_id}</code></td><td>Read document metadata and extracted text.</td></tr>
                       <tr><td><code>DELETE /api/documents/{document_id}</code></td><td>Delete a document and its stored source file.</td></tr>
                       <tr><td><code>POST /api/auditor/verify/{tool_id}</code></td><td>Run a synchronous Auditor verification for a mapped tool.</td></tr>
@@ -778,7 +897,7 @@
                 <h3>Run a task with curl</h3>
                 <pre class="docs-code">curl -X POST http://127.0.0.1:8000/api/tasks \\
   -H "Content-Type: application/json" \\
-  -d '{"task":"According to the uploaded document, what is the main goal?","document_id":"doc_example"}'</pre>
+  -d '{"task":"Compare the supplier terms against our security policy","document_ids":["doc_supplier_terms","doc_security_policy"]}'</pre>
               </section>
 
               <section class="docs-section" id="shortcuts">
@@ -805,8 +924,8 @@
                     <p>The Auditor only verifies tools that have a catalogue mapping. The console now selects the first mapped tool automatically; choose another from the list if needed.</p>
                   </details>
                   <details>
-                    <summary>Why did my document question return the wrong passage?</summary>
-                    <p>Retrieval is lexical and extractive. Ask about terms that appear in the document, or rephrase using the document's own vocabulary. The closest passage is returned when there is no direct match.</p>
+                    <summary>How are selected knowledge sources used?</summary>
+                    <p>The Client searches only the source IDs you selected, then runs the matching evidence step alongside the marketplace provider plan. Retrieved passages and provider actions appear together in the task trace.</p>
                   </details>
                   <details>
                     <summary>Why did a task use a different tool?</summary>
@@ -819,7 +938,7 @@
                 <p class="docs-kicker">Know the boundary</p>
                 <h2>Demo limits</h2>
                 <ul class="docs-list">
-                  <li>All providers are sandbox examples. Fixture responses may stand in for live network calls.</li>
+                  <li>Marketplace providers can be built in or discovered from OpenAPI. Fixture responses may stand in for live network calls when live access is unavailable.</li>
                   <li>Task traces and uploaded documents persist across restarts; trust, breakers, drift alerts, and demo overrides reset when you use <strong>Reset demo</strong>.</li>
                   <li>Uploaded documents are private to this local sandbox and are not sent to an external service.</li>
                   <li>Trust evidence is scoped to this environment. A listing does not confer a production guarantee.</li>
@@ -865,33 +984,27 @@
     <section class="modal-panel wide">
       <header class="window-bar"><span class="window-route">Onboard tool</span><button class="window-close" type="button" data-close-modal aria-label="Close"><svg><use href="#i-x"></use></svg></button></header>
       <div class="modal-body">
-        <h2 id="onboard-title">Onboard New Tool</h2>
-        <p class="modal-subtitle">Upload a specification. Map capabilities. Validate before registration.</p>
+        <h2 id="onboard-title">Submit an API specification</h2>
+        <p class="modal-subtitle">Your specification enters the review queue. Uploading it does not publish or enable the API.</p>
         <form id="onboard-form">
-          <div class="form-grid two">
-            <label>Tool name <span class="required">*</span><input id="onboard-name" required placeholder="DocuForge"></label>
-            <label>Category <span class="required">*</span><select id="onboard-category" required></select></label>
-          </div>
-          <label>Base URL <span class="required">*</span><div class="input-with-suffix"><svg><use href="#i-external"></use></svg><input id="onboard-url" type="url" required placeholder="https://sandbox.example/v2"><span>Sandbox</span></div></label>
-          <label>API specification or PDF <span class="required">*</span>
+          <label>OpenAPI specification <span class="required">*</span>
             <span class="dropzone" id="onboard-dropzone">
-              <input id="onboard-file" type="file" accept=".json,.yaml,.yml,.pdf">
+              <input id="onboard-file" type="file" accept=".json,.yaml,.yml" required>
               <svg><use href="#i-upload"></use></svg>
-              <strong>Drop a specification here or browse files</strong>
-              <span>OpenAPI · JSON · YAML · PDF / 20 MB</span>
+              <strong>Drop an OpenAPI specification here or browse files</strong>
+              <span>JSON or YAML · up to 10 MB</span>
             </span>
           </label>
-          <div class="uploaded-file hidden" id="onboard-file-row"><svg><use href="#i-file"></use></svg><div><strong id="onboard-file-name"></strong><small>Ready to parse · local preview</small></div><span class="badge verified"><svg><use href="#i-check"></use></svg>Attached</span></div>
-          <label>Target data type<span class="label-side">Suggested from capability</span><span class="ontology-field" id="onboard-ontology"><svg><use href="#i-layers"></use></svg><span>Select a category</span><svg><use href="#i-chevron-down"></use></svg></span></label>
+          <div class="uploaded-file hidden" id="onboard-file-row"><svg><use href="#i-file"></use></svg><div><strong id="onboard-file-name"></strong><small>Ready to submit for review</small></div><span class="badge neutral">Not published</span></div>
           <div class="validation-queue" id="onboard-queue">
-            <div class="queue-head"><strong>Validation queue</strong><span class="badge neutral" id="onboard-queue-status">Ready</span></div>
-            <div class="queue-row" data-stage="parser"><span class="queue-icon"><svg><use href="#i-terminal"></use></svg></span><div><strong>Parser</strong><small>Waiting for specification</small></div><em>Queued</em></div>
-            <div class="queue-row" data-stage="mapper"><span class="queue-icon"><svg><use href="#i-layers"></use></svg></span><div><strong>Mapper</strong><small>Waiting for data types</small></div><em>Queued</em></div>
-            <div class="queue-row" data-stage="shacl"><span class="queue-icon"><svg><use href="#i-shield"></use></svg></span><div><strong>Shape check</strong><small>Checks required fields, types and shape constraints</small></div><em>Queued</em></div>
+            <div class="queue-head"><strong>Review status</strong><span class="badge neutral" id="onboard-queue-status">Not submitted</span></div>
+            <div class="queue-row" data-stage="parser"><span class="queue-icon"><svg><use href="#i-terminal"></use></svg></span><div><strong>Parse and inspect</strong><small>Check the specification and source provenance</small></div><em>Queued</em></div>
+            <div class="queue-row" data-stage="mapper"><span class="queue-icon"><svg><use href="#i-layers"></use></svg></span><div><strong>Map operations</strong><small>Review capabilities, inputs, outputs, cost, and access</small></div><em>Queued</em></div>
+            <div class="queue-row" data-stage="shacl"><span class="queue-icon"><svg><use href="#i-shield"></use></svg></span><div><strong>Independent checks</strong><small>Verify before any execution or public recommendation</small></div><em>Queued</em></div>
           </div>
           <div class="inline-result hidden" id="onboard-result" role="status" aria-live="polite"></div>
-          <p class="form-note"><svg><use href="#i-help"></use></svg>Registration stays locked until the shape check passes. Listings are staged for the Mapper; an upload does not confer Verified status.</p>
-          <div class="modal-actions"><span class="modal-sandbox"><svg><use href="#i-flask"></use></svg>Sandbox preview · no production requests</span><span><button class="btn secondary" type="button" data-close-modal>Cancel</button><button class="btn primary" type="submit" id="onboard-submit"><svg><use href="#i-shield"></use></svg>Register tool</button></span></div>
+          <p class="form-note"><svg><use href="#i-help"></use></svg>Do not upload specifications you do not have permission to share. Submissions remain non-executable until reviewed.</p>
+          <div class="modal-actions"><span class="modal-sandbox"><svg><use href="#i-shield"></use></svg>Submission only · no provider calls</span><span><button class="btn secondary" type="button" data-close-modal>Cancel</button><button class="btn primary" type="submit" id="onboard-submit"><svg><use href="#i-upload"></use></svg>Submit for review</button></span></div>
         </form>
       </div>
     </section>
@@ -951,8 +1064,29 @@ AB_LLM_MODEL=meta-llama/llama-3.3-70b-instruct:free</pre>
         <span><kbd>↑</kbd><kbd>↓</kbd>Navigate</span>
         <span><kbd>↵</kbd>Open</span>
         <span><kbd>Esc</kbd>Close</span>
-        <span style="margin-left:auto">Agent Bazaar</span>
+        <span class="push-right">Agent Bazaar</span>
       </footer>
+    </section>
+  </div>
+
+  <div class="modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="modal-backdrop" data-close-modal></div>
+    <section class="modal-panel">
+      <header class="window-bar"><span class="window-route">Account</span><button class="window-close" type="button" data-close-modal aria-label="Close"><svg><use href="#i-x"></use></svg></button></header>
+      <div class="modal-body">
+        <h2 id="auth-title">Your AgentBazaar account</h2>
+        <p class="modal-subtitle">Create an account to keep private knowledge sources and workspace tasks together.</p>
+        <div class="segmented" role="tablist" aria-label="Account action"><button type="button" data-auth-mode="login" role="tab" aria-selected="true">Sign in</button><button type="button" data-auth-mode="register" role="tab" aria-selected="false">Create account</button></div>
+        <form id="auth-form">
+          <label id="auth-name-row" class="hidden">Your name<input id="auth-name" autocomplete="name" maxlength="80"></label>
+          <label>Email<input id="auth-email" type="email" autocomplete="email" required maxlength="200"></label>
+          <label>Password<input id="auth-password" type="password" autocomplete="current-password" required minlength="8" maxlength="200"></label>
+          <label id="auth-workspace-row" class="hidden">Workspace name<input id="auth-workspace" maxlength="80"></label>
+          <div class="inline-result hidden" id="auth-result" role="alert"></div>
+          <div class="modal-actions"><span></span><button class="btn primary" id="auth-submit" type="submit">Sign in</button></div>
+        </form>
+        <div id="auth-signed-in" class="hidden"><p>Signed in as <strong id="auth-user-name"></strong> <span class="muted" id="auth-user-email"></span></p><button class="btn secondary" type="button" id="auth-logout">Sign out</button></div>
+      </div>
     </section>
   </div>
 
@@ -978,10 +1112,6 @@ AB_LLM_MODEL=meta-llama/llama-3.3-70b-instruct:free</pre>
 
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script>
-    window.__PAGE__ = "{{ page }}";
-    window.__VERSION__ = "{{ version }}";
-  </script>
   <script src="/static/utils.js?v={{ asset_version }}" defer></script>
   <script src="/static/app.js?v={{ asset_version }}" defer></script>
   <script src="/static/platform.js?v={{ asset_version }}" defer></script>

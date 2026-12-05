@@ -18,7 +18,7 @@ import {
   capitalize,
   omit,
   chunk,
-} from "../../app/web/static/ui-utils.js";
+} from "./ui-utils.js";
 
 describe("ui utils", () => {
   it("formats status", () => expect(formatStatus("provider", true)).toBe("OK: provider"));

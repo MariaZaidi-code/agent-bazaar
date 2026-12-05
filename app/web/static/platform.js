@@ -236,7 +236,7 @@ function platformEnhanceToolModal(toolId) {
   const panel = document.createElement("div");
   panel.className = "favorite-panel";
   panel.dataset.favoritePanel = "true";
-  panel.innerHTML = `<div class="inline-head"><h3 style="margin:0">${icon("star")}${saved ? "Saved tool" : "Save this tool"}</h3><button class="btn small ${saved ? "danger" : "secondary"}" type="button" data-toggle-tool-save>${saved ? "Remove" : "Save tool"}</button></div>
+  panel.innerHTML = `<div class="inline-head"><h3 class="m-0">${icon("star")}${saved ? "Saved tool" : "Save this tool"}</h3><button class="btn small ${saved ? "danger" : "secondary"}" type="button" data-toggle-tool-save>${saved ? "Remove" : "Save tool"}</button></div>
     <form class="form-stack" data-favorite-note-form>
       <label>Note<input name="note" maxlength="500" value="${platformEsc(row?.note || "")}" placeholder="Why is this tool useful?"></label>
       <label>Tags<input name="tags" maxlength="200" value="${platformEsc(row?.tags || "")}" placeholder="weather, free, keyless"></label>
@@ -707,7 +707,7 @@ async function platformLoadKeys() {
     const payload = await api("/api/api-keys");
     container.innerHTML = (payload.keys || [])
       .map((key) => `<div class="list-row"><span><strong>${platformEsc(key.provider)}</strong><small>${platformEsc(key.masked)} · updated ${formatDateTime(key.updated_at)}</small></span><button class="btn danger small" type="button" data-delete-key="${platformEsc(key.provider)}">Remove</button></div>`)
-      .join("") || '<p class="small muted" style="padding:12px 0">No saved credentials.</p>';
+      .join("") || '<p class="small muted pad-y-12">No saved credentials.</p>';
   } catch (error) {
     container.innerHTML = `<p class="small muted">Credentials unavailable: ${platformEsc(error.message)}</p>`;
   }
@@ -767,7 +767,7 @@ async function platformRenderAnalytics() {
       chart.innerHTML = days.length
         ? `<div class="chart-bars" role="img" aria-label="Tasks per day. ${platformEsc(summary)}">${days
             .map(
-              (day) => `<div class="chart-bar" aria-hidden="true"><span style="height:${Math.max(6, Math.round((Number(day.tasks || 0) / max) * 120))}px" title="${platformEsc(day.date)}: ${day.tasks} tasks"></span><small>${platformEsc(day.date.slice(5))}</small></div>`
+              (day) => `<div class="chart-bar" aria-hidden="true"><span data-fill="${Math.max(6, Math.round((Number(day.tasks || 0) / max) * 120))}px" data-fill-prop="height" title="${platformEsc(day.date)}: ${day.tasks} tasks"></span><small>${platformEsc(day.date.slice(5))}</small></div>`
             )
             .join("")}</div><table class="sr-only"><caption>Tasks per day</caption><thead><tr><th>Date</th><th>Tasks</th></tr></thead><tbody>${days.map((day) => `<tr><td>${platformEsc(day.date)}</td><td>${day.tasks}</td></tr>`).join("")}</tbody></table>`
         : `<div class="empty-panel compact"><strong>No activity yet</strong><p>Run a task to start the chart.</p></div>`;
@@ -775,7 +775,7 @@ async function platformRenderAnalytics() {
     const listMarkup = (rows, labelKey, valueKey) =>
       rows.length
         ? rows.map((row) => `<div class="list-row"><span><strong>${platformEsc(row[labelKey])}</strong></span><span class="badge neutral">${row[valueKey]} task${row[valueKey] === 1 ? "" : "s"}</span></div>`).join("")
-        : '<p class="small muted" style="padding:12px 0">No data yet.</p>';
+        : '<p class="small muted pad-y-12">No data yet.</p>';
     if (tools) tools.innerHTML = listMarkup(payload.top_tools || [], "tool_id", "tasks");
     if (capabilities) capabilities.innerHTML = listMarkup(payload.top_capabilities || [], "capability", "tasks");
   } catch (error) {
@@ -805,19 +805,19 @@ async function platformAdminLoad() {
     if (overrideList) {
       overrideList.innerHTML = (overrides.overrides || [])
         .map((row) => `<div class="list-row"><span><strong>${platformEsc(row.tool_id)}</strong><small>${platformEsc(row.field_name)} = ${platformEsc(row.value)}</small></span></div>`)
-        .join("") || '<p class="small muted" style="padding:12px 0">No overrides.</p>';
+        .join("") || '<p class="small muted pad-y-12">No overrides.</p>';
     }
     const webhookList = document.getElementById("admin-webhooks");
     if (webhookList) {
       webhookList.innerHTML = (webhooks.webhooks || [])
         .map((hook) => `<div class="list-row"><span><strong>${platformEsc(hook.event)}</strong><small>${platformEsc(hook.url)}</small></span><button class="btn danger small" type="button" data-delete-webhook="${platformEsc(hook.webhook_id)}">Remove</button></div>`)
-        .join("") || '<p class="small muted" style="padding:12px 0">No webhooks.</p>';
+        .join("") || '<p class="small muted pad-y-12">No webhooks.</p>';
     }
     const scheduleList = document.getElementById("admin-schedules");
     if (scheduleList) {
       scheduleList.innerHTML = (schedules.schedules || [])
         .map((schedule) => `<div class="list-row"><span><strong>${platformEsc(schedule.task)}</strong><small>${platformEsc(schedule.cadence)} · next ${formatDateTime(schedule.next_run_at)}</small></span><button class="btn danger small" type="button" data-delete-schedule="${platformEsc(schedule.schedule_id)}">Remove</button></div>`)
-        .join("") || '<p class="small muted" style="padding:12px 0">No schedules.</p>';
+        .join("") || '<p class="small muted pad-y-12">No schedules.</p>';
     }
     const cacheContainer = document.getElementById("admin-cache");
     if (cacheContainer) {
@@ -827,7 +827,7 @@ async function platformAdminLoad() {
     if (auditContainer) {
       auditContainer.innerHTML = (audit.entries || [])
         .map((entry) => `<div class="list-row"><span><strong>${platformEsc(entry.action)}</strong><small>${platformEsc(entry.detail || "")}</small></span><small>${formatDateTime(entry.created_at)}</small></div>`)
-        .join("") || '<p class="small muted" style="padding:12px 0">No audit entries yet.</p>';
+        .join("") || '<p class="small muted pad-y-12">No audit entries yet.</p>';
     }
     const toolSelect = document.getElementById("admin-override-tool");
     if (toolSelect && !toolSelect.options.length) {

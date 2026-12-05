@@ -718,6 +718,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def my_agents_page(request: Request) -> HTMLResponse:
         return render_page(request, "agents", "My agents")
 
+    @application.get("/my-agents", response_class=HTMLResponse)
+    async def my_agents_alias_page(request: Request) -> HTMLResponse:
+        return render_page(request, "agents", "My agents")
+
     @application.get("/workflows", response_class=HTMLResponse)
     async def workflows_page(request: Request) -> HTMLResponse:
         return render_page(request, "workflows", "Workflows")
@@ -732,6 +736,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.get("/library", response_class=HTMLResponse)
     async def library(request: Request) -> HTMLResponse:
+        return render_page(request, "library", "Why trust this")
+
+    @application.get("/trust", response_class=HTMLResponse)
+    async def trust_alias_page(request: Request) -> HTMLResponse:
         return render_page(request, "library", "Why trust this")
 
     @application.get("/documents", response_class=HTMLResponse)
