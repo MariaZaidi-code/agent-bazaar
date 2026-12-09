@@ -533,6 +533,96 @@
     renderAgents(data, isSignedIn);
   }
 
+
+  function loadGatewayPreview() {
+    var host = q("dash-gateway-network");
+    if (!host) return;
+    Promise.allSettled([call("/api/gateway/agents"), call("/api/gateway/jobs?limit=8")]).then(function (settled) {
+      var agents = settled[0].status === "fulfilled" ? (settled[0].value.agents || []) : [];
+      var jobs = settled[1].status === "fulfilled" ? (settled[1].value.jobs || []) : [];
+      renderGatewayPreview(agents, jobs);
+    });
+  }
+
+  function renderGatewayPreview(agents, jobs) {
+    var host = q("dash-gateway-network");
+    if (!host) return;
+    var visible = agents.filter(function (a) { return a.connected; });
+    if (!visible.length) visible = agents.slice(0, 4);
+    var orch = { x: 210, y: 42 };
+    var pos = { __orch: orch };
+    var n = visible.length;
+    visible.forEach(function (agent, i) {
+      var frac = n === 1 ? 0.5 : i / (n - 1);
+      var angle = Math.PI * (0.15 + 0.7 * frac);
+      pos[agent.agent_id] = { x: Math.round(210 + 165 * Math.cos(angle)), y: Math.round(88 + 62 * Math.sin(angle)) };
+    });
+    if (!n) {
+      host.innerHTML = '<p class="small muted table-empty">No gateway agents connected. Register a worker to see live collaboration here.</p>';
+    } else {
+      var edges = "";
+      visible.forEach(function (agent) {
+        var p = pos[agent.agent_id];
+        edges += '<line class="gw-edge" x1="' + orch.x + '" y1="' + orch.y + '" x2="' + p.x + '" y2="' + p.y + '"/>';
+      });
+      (jobs || []).forEach(function (job) {
+        if (job.caller_agent_id && pos[job.caller_agent_id] && pos[job.agent_id]) {
+          var a = pos[job.caller_agent_id];
+          var b = pos[job.agent_id];
+          edges += '<line class="gw-edge gw-edge--job" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '"/>';
+        }
+      });
+      var nodes = "";
+      nodes +=
+        '<g class="gw-node gw-node--connected"><circle class="gw-node-halo" cx="' + orch.x + '" cy="' + orch.y + '" r="24"/>' +
+        '<circle class="gw-node-core" cx="' + orch.x + '" cy="' + orch.y + '" r="18"/>' +
+        '<text x="' + orch.x + '" y="' + (orch.y + 4) + '" text-anchor="middle">You</text>' +
+        '<text class="gw-sub" x="' + orch.x + '" y="' + (orch.y + 36) + '" text-anchor="middle">orchestrator</text></g>';
+      visible.forEach(function (agent) {
+        var p = pos[agent.agent_id];
+        nodes +=
+          '<g class="gw-node' + (agent.connected ? " gw-node--connected" : "") + '">' +
+          '<circle class="gw-node-halo" cx="' + p.x + '" cy="' + p.y + '" r="21"/>' +
+          '<circle class="gw-node-core" cx="' + p.x + '" cy="' + p.y + '" r="16"/>' +
+          '<circle cx="' + (p.x + 12) + '" cy="' + (p.y - 12) + '" r="3.5" fill="' + (agent.connected ? "var(--green-text)" : "var(--faint)") + '"/>' +
+          '<text x="' + p.x + '" y="' + (p.y - 24) + '" text-anchor="middle">' + esc(String(agent.name || agent.agent_id).slice(0, 20)) + "</text>" +
+          '<text class="gw-sub" x="' + p.x + '" y="' + (p.y + 32) + '" text-anchor="middle">' + (agent.connected ? "connected" : "offline") + "</text></g>";
+      });
+      host.innerHTML =
+        '<svg id="dash-gateway-canvas" viewBox="0 0 420 190" role="img" aria-label="Live agent network preview">' +
+        "<g>" + edges + "</g><g>" + nodes + "</g></svg>";
+    }
+    var feed = q("dash-gateway-feed");
+    if (feed && jobs && jobs.length) {
+      var byId = {};
+      agents.forEach(function (a) { byId[a.agent_id] = a.name; });
+      feed.innerHTML = jobs.slice(0, 4).map(function (job) {
+        return "<li><strong>" + esc(byId[job.agent_id] || job.agent_id) + "</strong> \u00b7 " + esc(job.status || "") +
+          (job.task ? " \u00b7 " + esc(String(job.task).slice(0, 48)) : "") + "</li>";
+      }).join("");
+    }
+  }
+
+  function onGatewayPreviewEvent(event) {
+    var d = (event && event.detail) || {};
+    var feed = q("dash-gateway-feed");
+    if (!feed) return;
+    if (d.type === "agent_connected" || d.type === "agent_disconnected") {
+      loadGatewayPreview();
+      return;
+    }
+    if (d.type !== "job_completed" && d.type !== "job_failed" && d.type !== "message") return;
+    var first = feed.firstElementChild;
+    if (first && /Live gateway activity/.test(first.textContent || "")) first.remove();
+    var li = document.createElement("li");
+    li.textContent =
+      d.type === "message"
+        ? "Message \u2192 " + ((d.message || {}).to_agent_id || "agent")
+        : "Job " + d.type.replace("job_", "") + " \u00b7 " + (d.agent_id || "");
+    feed.prepend(li);
+    while (feed.children.length > 5) feed.lastElementChild.remove();
+  }
+
   function bindRecentTable() {
     var body = q("dash-recent-rows");
     if (!body || body.dataset.dashBound) return;
@@ -558,6 +648,17 @@
   function init() {
     if (!bound) {
       bound = true;
+      loadGatewayPreview();
+      document.addEventListener("gateway:event", onGatewayPreviewEvent);
+      var strip = q("dash-task-form");
+      if (strip) {
+        strip.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var input = q("dash-task-input");
+          var prompt = input ? input.value.trim() : "";
+          window.location.href = prompt ? "/tasks?prompt=" + encodeURIComponent(prompt) : "/tasks";
+        });
+      }
       var range = q("dash-range");
       if (range) {
         range.addEventListener("change", function () {

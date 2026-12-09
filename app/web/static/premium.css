@@ -7173,3 +7173,15 @@ li.wf-step--completed .wf-step-bar>span{background:var(--green-text)}
 .collab-stage--done{border-top-color:var(--green-text)!important}
 .collab-stage--failed{border-top-color:var(--red-text)!important}
 .gov-actions{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Dashboard hero + DAG canvas presence */
+.dash-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);overflow:hidden;margin-bottom:var(--section-gap)}
+.dash-hero-copy{padding:20px 22px;display:flex;flex-direction:column;gap:10px}
+.dash-hero-copy h2{font-size:19px;letter-spacing:-.02em;margin:0}
+.dash-hero-copy p{margin:0}
+.hero-actions{display:flex;flex-wrap:wrap;gap:16px}
+.dash-hero-network{border-left:1px solid var(--border-soft);background:radial-gradient(420px 220px at 50% 0%,var(--accent-soft),transparent 70%)}
+.dash-hero-network svg{width:100%;height:100%;min-height:190px;display:block}
+.dash-hero-feed{list-style:none;margin:4px 0 0;padding:10px 0 0;border-top:1px solid var(--border-soft);display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--text-soft)}
+.wf-dag-viewport svg{height:270px}
+@media(max-width:1080px){.dash-hero{grid-template-columns:minmax(0,1fr)}.dash-hero-network{border-left:0;border-top:1px solid var(--border-soft)}}
