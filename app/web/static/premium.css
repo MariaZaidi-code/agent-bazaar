@@ -6695,11 +6695,6 @@ button.mapping-list-row:focus-visible {
   font-size: 9.5px;
 }
 
-.kg-meta {
-  padding: 8px 18px;
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--border-soft);
-}
 
 .kg-list-head {
   display: flex;
@@ -7185,3 +7180,26 @@ li.wf-step--completed .wf-step-bar>span{background:var(--green-text)}
 .dash-hero-feed{list-style:none;margin:4px 0 0;padding:10px 0 0;border-top:1px solid var(--border-soft);display:flex;flex-direction:column;gap:5px;font-size:11.5px;color:var(--text-soft)}
 .wf-dag-viewport svg{height:270px}
 @media(max-width:1080px){.dash-hero{grid-template-columns:minmax(0,1fr)}.dash-hero-network{border-left:0;border-top:1px solid var(--border-soft)}}
+
+/* Reference overhaul: dotted canvases, mesh, bands */
+.console-content{background-image:radial-gradient(circle,var(--border-soft) 1px,transparent 1px);background-size:22px 22px}
+.brand-mark{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 45%,#38bdf8))}
+.dash-hero-network{background:radial-gradient(460px 240px at 50% 0%,var(--accent-soft),transparent 72%)}
+.hero-stats{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:11.5px;color:var(--muted)}
+.hero-stats strong{font-size:17px;color:var(--text);letter-spacing:-.02em}
+.gw-edge--mesh{opacity:.45}
+.task-network-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr)}
+.task-network-side{border-left:1px solid var(--border-soft);display:flex;flex-direction:column}
+.task-network-side .task-network-feed{border-top:1px solid var(--border-soft);flex:1}
+.wf-builder-canvas{background-image:radial-gradient(circle,var(--border-soft) 1px,transparent 1px);background-size:18px 18px}
+.wf-dag-viewport{background-image:radial-gradient(circle,var(--border-soft) 1px,transparent 1px);background-size:18px 18px}
+.wf-dag-viewport svg{height:300px}
+.agent-product-card{position:relative;overflow:hidden}
+.agent-product-card::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--accent)}
+.agent-product-grid .agent-product-card:nth-child(3n)::before{background:var(--green-text)}
+.agent-product-grid .agent-product-card:nth-child(3n+2)::before{background:#38bdf8}
+.agent-icon-chip{width:34px;height:34px;border-radius:10px}
+.onto-graph-scroll{background-image:radial-gradient(circle,var(--border-soft) 1px,transparent 1px);background-size:20px 20px}
+.onto-node rect{fill:color-mix(in srgb,var(--accent) 15%,var(--surface-2));stroke:var(--accent-border)}
+.onto-node text{fill:var(--text);font-weight:600}
+@media(max-width:1080px){.task-network-layout{grid-template-columns:minmax(0,1fr)}.task-network-side{border-left:0}}

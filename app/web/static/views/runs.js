@@ -245,6 +245,8 @@
     if (!plan || !Array.isArray(plan.steps) || !plan.steps.length) {
       return '<p class="small muted">No execution plan was recorded for this run.</p>';
     }
+    var maxMs = 0;
+    plan.steps.forEach(function (s) { maxMs = Math.max(maxMs, Number(s.latency_ms ?? s.duration_ms) || 0); });
     var steps = plan.steps
       .map(function (step) {
         var label = step.tool_name || step.capability || step.tool_id || step.id || "Step";
@@ -254,6 +256,9 @@
           (Number(step.latency_ms) > 0 ? ' <span class="agent-meta">' + esc(fmtDuration(step.latency_ms)) + "</span>" : "") +
           (step.error ? "<br>" + esc(step.error) : "") +
           (step.substituted_from ? '<br><span class="agent-meta">Substituted from ' + esc(step.substituted_from) + "</span>" : "") +
+          (Number(step.latency_ms ?? step.duration_ms) > 0 && maxMs > 0
+            ? '<span class="wf-step-bar" aria-hidden="true"><span data-fill="' + Math.max(4, Math.round((Number(step.latency_ms ?? step.duration_ms) / maxMs) * 100)) + '%" data-fill-prop="width"></span></span>'
+            : "") +
           "</li>"
         );
       })
@@ -649,6 +654,7 @@
         messageError = String((settled[1].reason && settled[1].reason.message) || "unknown error");
       }
       detail.innerHTML = detailHtml(result, messages, messageError);
+      if (typeof applyFills === "function") applyFills(detail);
     });
 
     // Workflow runs: integrated per-workflow until a global list is registered.

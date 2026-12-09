@@ -565,6 +565,13 @@
         var p = pos[agent.agent_id];
         edges += '<line class="gw-edge" x1="' + orch.x + '" y1="' + orch.y + '" x2="' + p.x + '" y2="' + p.y + '"/>';
       });
+      if (visible.length > 2) {
+        visible.forEach(function (agent, i) {
+          var a2 = pos[agent.agent_id];
+          var b2 = pos[visible[(i + 1) % visible.length].agent_id];
+          if (a2 && b2) edges += '<line class="gw-edge gw-edge--mesh" x1="' + a2.x + '" y1="' + a2.y + '" x2="' + b2.x + '" y2="' + b2.y + '"/>';
+        });
+      }
       (jobs || []).forEach(function (job) {
         if (job.caller_agent_id && pos[job.caller_agent_id] && pos[job.agent_id]) {
           var a = pos[job.caller_agent_id];
@@ -592,6 +599,12 @@
         '<svg id="dash-gateway-canvas" viewBox="0 0 420 190" role="img" aria-label="Live agent network preview">' +
         "<g>" + edges + "</g><g>" + nodes + "</g></svg>";
     }
+    var onlineEl = q("hero-agents-online");
+    if (onlineEl) onlineEl.textContent = String(agents.filter(function (a) { return a.connected; }).length);
+    var doneEl = q("hero-jobs-done");
+    if (doneEl) doneEl.textContent = String((jobs || []).filter(function (j) { return j.status === "completed"; }).length);
+    var totalEl = q("hero-jobs-total");
+    if (totalEl) totalEl.textContent = String((jobs || []).length);
     var feed = q("dash-gateway-feed");
     if (feed && jobs && jobs.length) {
       var byId = {};

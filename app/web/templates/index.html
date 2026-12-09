@@ -278,6 +278,11 @@
                 <p class="eyebrow">Agent collaboration</p>
                 <h2>Agents that discover, delegate and deliver — together</h2>
                 <p class="small muted">Describe an outcome above, or connect specialist workers through the gateway and watch them coordinate here in real time.</p>
+                <div class="hero-stats">
+                  <span><strong id="hero-agents-online">–</strong> agents online</span>
+                  <span><strong id="hero-jobs-done">–</strong> gateway jobs completed</span>
+                  <span><strong id="hero-jobs-total">–</strong> recent jobs</span>
+                </div>
                 <div class="hero-actions">
                   <a class="text-link" href="/agent-marketplace">Discover agents</a>
                   <a class="text-link" href="/marketplace">Provider catalog</a>
@@ -497,9 +502,13 @@
 
           <article class="panel" id="task-network-panel">
             <div class="panel-head"><div><h2>Agent network</h2><p id="task-network-status">Live workspace collaboration</p></div><span class="badge neutral" id="task-network-live">Waiting for events</span></div>
-            <div class="task-network" id="task-network-svg"><p class="small muted table-empty">Loading gateway agents…</p></div>
-            <div class="small muted task-network-detail" id="task-network-detail">Select an agent node to inspect it.</div>
-            <ul class="task-network-feed" id="task-network-feed" aria-live="polite"><li class="small muted">Live communication events will appear here.</li></ul>
+            <div class="task-network-layout">
+              <div class="task-network" id="task-network-svg"><p class="small muted table-empty">Loading gateway agents…</p></div>
+              <div class="task-network-side">
+                <div class="small muted task-network-detail" id="task-network-detail">Select an agent node to inspect it.</div>
+                <ul class="task-network-feed" id="task-network-feed" aria-live="polite"><li class="small muted">Live communication events will appear here.</li></ul>
+              </div>
+            </div>
           </article>
 
           <div class="task-layout">
@@ -786,7 +795,7 @@
         </section>
         <section class="page-view" data-view="workflows">
           <header class="page-heading"><div><p class="eyebrow">Build &amp; Execute</p><h1>Workflows</h1><p class="page-subtitle">Compose, validate, and execute reusable multi-agent pipelines.</p></div><div class="heading-actions"><button class="btn primary" type="button" id="workflows-create"><svg><use href="#i-plus"></use></svg>Create workflow</button></div></header>
-          <article class="panel" id="workflow-create-panel" hidden>
+          <article class="panel wf-builder-canvas" id="workflow-create-panel" hidden>
             <div class="panel-head"><div><h2>Create a workflow</h2><p>Selected agents run in the order shown. Each step receives your original request and earlier answers.</p></div></div>
             <div class="panel-body">
               <form id="workflow-create-form" class="agent-create-form">
