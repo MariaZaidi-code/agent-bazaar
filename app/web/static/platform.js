@@ -25,7 +25,7 @@ function platformInitial(value) {
 }
 
 function platformAnnounce(message) {
-  const live = document.getElementById("a11y-live");
+  const live = $("#a11y-live");
   if (live) live.textContent = message;
 }
 
@@ -45,19 +45,19 @@ function platformRenderIdentity() {
   const user = payload?.user || { display_name: "Demo user", email: "" };
   const workspace = payload?.workspace || { name: "Demo workspace", role: "admin" };
   const authenticated = Boolean(payload?.authenticated);
-  const documentUploadForm = document.getElementById("upload-form");
-  const documentSignIn = document.getElementById("documents-signin");
+  const documentUploadForm = $("#upload-form");
+  const documentSignIn = $("#documents-signin");
   if (documentUploadForm) documentUploadForm.classList.toggle("hidden", !authenticated);
   if (documentSignIn) documentSignIn.classList.toggle("hidden", authenticated);
   const initials = platformInitial(user.display_name);
   const workspaceInitials = String(workspace.name || "AB").slice(0, 2).toUpperCase();
-  const name = document.getElementById("sidebar-user-name");
-  const role = document.getElementById("sidebar-user-role");
-  const avatar = document.getElementById("sidebar-user-avatar");
-  const toolbarUser = document.getElementById("toolbar-user");
-  const accountButton = document.getElementById("account-button");
-  const workspaceName = document.getElementById("workspace-name");
-  const workspaceAvatar = document.getElementById("workspace-avatar");
+  const name = $("#sidebar-user-name");
+  const role = $("#sidebar-user-role");
+  const avatar = $("#sidebar-user-avatar");
+  const toolbarUser = $("#toolbar-user");
+  const accountButton = $("#account-button");
+  const workspaceName = $("#workspace-name");
+  const workspaceAvatar = $("#workspace-avatar");
   if (name) name.textContent = user.display_name || "Demo user";
   if (role) role.textContent = authenticated ? user.email || "Signed in" : "Demo mode";
   if (avatar) avatar.textContent = initials;
@@ -68,9 +68,9 @@ function platformRenderIdentity() {
   if (accountButton) accountButton.textContent = authenticated ? "Account" : "Sign in";
   if (workspaceName) workspaceName.textContent = workspace.name || "Demo workspace";
   if (workspaceAvatar) workspaceAvatar.textContent = workspaceInitials;
-  const accountBadge = document.getElementById("settings-account-badge");
+  const accountBadge = $("#settings-account-badge");
   if (accountBadge) accountBadge.textContent = authenticated ? "Signed in" : "Demo mode";
-  const settingsAccount = document.getElementById("settings-account");
+  const settingsAccount = $("#settings-account");
   if (settingsAccount) {
     settingsAccount.innerHTML = authenticated
       ? `<div class="api-note">${icon("user")}<div><strong>${esc(user.display_name)}</strong><p>${esc(user.email)}</p></div></div>
@@ -89,13 +89,13 @@ function platformApplySavedSettings(settings) {
     applyTheme(settings.theme);
   }
   if (settings.high_contrast) platformSetContrast(true, false);
-  const themeSelect = document.getElementById("settings-theme");
+  const themeSelect = $("#settings-theme");
   if (themeSelect) themeSelect.value = settings.theme || "dark";
-  const contrast = document.getElementById("settings-contrast");
+  const contrast = $("#settings-contrast");
   if (contrast) contrast.checked = Boolean(settings.high_contrast) || document.documentElement.dataset.contrast === "on";
-  const notifications = document.getElementById("settings-notifications");
+  const notifications = $("#settings-notifications");
   if (notifications) notifications.checked = settings.notifications !== false;
-  const emailNotifications = document.getElementById("settings-email-notifications");
+  const emailNotifications = $("#settings-email-notifications");
   if (emailNotifications) emailNotifications.checked = settings.email_notifications === true;
 }
 
@@ -108,7 +108,7 @@ function platformSetContrast(enabled, persist = true) {
       else localStorage.removeItem("agent-bazaar-contrast");
     } catch (error) {}
   }
-  const toggle = document.getElementById("contrast-toggle");
+  const toggle = $("#contrast-toggle");
   if (toggle) {
     toggle.setAttribute("aria-pressed", String(Boolean(enabled)));
     toggle.classList.toggle("active", Boolean(enabled));
@@ -123,7 +123,7 @@ function platformResolveTheme(theme) {
 }
 
 function platformBindTheme() {
-  const toggle = document.getElementById("contrast-toggle");
+  const toggle = $("#contrast-toggle");
   toggle?.addEventListener("click", () => {
     platformSetContrast(document.documentElement.dataset.contrast !== "on");
     platformAnnounce(document.documentElement.dataset.contrast === "on" ? "High contrast on" : "High contrast off");
@@ -206,15 +206,15 @@ async function platformToggleFavorite(toolId, note = "", tags = "") {
 }
 
 function platformRefreshOpenToolFavorite() {
-  const modal = document.getElementById("tool-modal");
+  const modal = $("#tool-modal");
   if (!modal?.classList.contains("is-open")) return;
-  const route = document.getElementById("tool-modal-route")?.textContent || "";
+  const route = $("#tool-modal-route")?.textContent || "";
   const toolId = route.replace(/^service \/ /, "").trim();
   if (toolId) platformEnhanceToolModal(toolId);
 }
 
 function platformEnhanceToolModal(toolId) {
-  const body = document.getElementById("tool-modal-body");
+  const body = $("#tool-modal-body");
   if (!body) return;
   body.querySelector("[data-favorite-panel]")?.remove();
   const row = platformState.favoriteRows.find((entry) => entry.tool_id === toolId);
@@ -284,7 +284,7 @@ async function platformLoadNotifications() {
   try {
     const payload = await api("/api/notifications?limit=30");
     platformState.notifications = payload.notifications || [];
-    const button = document.getElementById("notification-button");
+    const button = $("#notification-button");
     const dot = button?.querySelector(".notification-dot");
     if (dot) dot.classList.toggle("hidden", !payload.unread);
     if (button) button.setAttribute("aria-label", payload.unread ? `Open notifications, ${payload.unread} unread` : "Open notifications");
@@ -293,7 +293,7 @@ async function platformLoadNotifications() {
 }
 
 function platformRenderNotifications() {
-  const list = document.getElementById("notification-list");
+  const list = $("#notification-list");
   if (!list) return;
   list.innerHTML = platformState.notifications.length
     ? platformState.notifications
@@ -310,7 +310,7 @@ function platformRenderNotifications() {
 async function platformOpenNotifications() {
   await platformLoadNotifications();
   openModal("notifications-modal");
-  document.getElementById("mark-notifications-read")?.focus();
+  $("#mark-notifications-read")?.focus();
 }
 
 async function platformMarkNotificationsRead() {
@@ -328,21 +328,27 @@ async function platformMarkNotificationsRead() {
 }
 
 function platformRenderWorkspaceMenu() {
-  const list = document.getElementById("workspace-menu-list");
+  const list = $("#workspace-menu-list");
   if (!list) return;
-  const workspaces = platformState.me?.workspaces || [];
-  list.innerHTML = workspaces
-    .map(
-      (workspace) => `<button type="button" role="menuitem" data-platform-workspace="${esc(workspace.workspace_id)}" aria-current="${workspace.workspace_id === platformState.me?.workspace?.workspace_id}">
-        <span><strong>${esc(workspace.name)}</strong><small>${esc(workspace.role)}</small></span>
+  const workspaces = [...(platformState.me?.workspaces || [])];
+  const currentId = platformState.me?.workspace?.workspace_id;
+  if (currentId && !workspaces.some((workspace) => workspace.workspace_id === currentId)) {
+    workspaces.unshift({ ...platformState.me.workspace, role: "Current" });
+  }
+  list.innerHTML = workspaces.length
+    ? workspaces
+        .map(
+          (workspace) => `<button type="button" role="menuitem" data-platform-workspace="${esc(workspace.workspace_id)}" aria-current="${workspace.workspace_id === currentId}">
+        <span><strong>${esc(workspace.name)}</strong><small>${esc(workspace.role || "Workspace")}</small></span>
       </button>`
-    )
-    .join("");
+        )
+        .join("")
+    : '<li class="empty-panel compact"><strong>No workspaces yet</strong></li>';
 }
 
 function platformToggleWorkspaceMenu() {
-  const menu = document.getElementById("workspace-menu");
-  const switcher = document.getElementById("workspace-switcher");
+  const menu = $("#workspace-menu");
+  const switcher = $("#workspace-switcher");
   if (!menu) return;
   const open = menu.classList.toggle("hidden");
   switcher?.setAttribute("aria-expanded", String(!open));
@@ -354,7 +360,7 @@ function platformToggleWorkspaceMenu() {
 
 function platformBindWorkspace() {
   document.addEventListener("platform:workspace-menu", () => platformToggleWorkspaceMenu());
-  document.getElementById("workspace-menu-list")?.addEventListener("click", async (event) => {
+  $("#workspace-menu-list")?.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-platform-workspace]");
     if (!button) return;
     try {
@@ -368,9 +374,9 @@ function platformBindWorkspace() {
       toast(`Could not switch workspace: ${error.message}`, "bad");
     }
   });
-  document.getElementById("workspace-create-form")?.addEventListener("submit", async (event) => {
+  $("#workspace-create-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const input = document.getElementById("workspace-create-name");
+    const input = $("#workspace-create-name");
     const name = input?.value?.trim();
     if (!name) return;
     try {
@@ -385,11 +391,11 @@ function platformBindWorkspace() {
     }
   });
   document.addEventListener("click", (event) => {
-    const menu = document.getElementById("workspace-menu");
+    const menu = $("#workspace-menu");
     if (!menu || menu.classList.contains("hidden")) return;
     if (menu.contains(event.target) || event.target.closest("#workspace-switcher")) return;
     menu.classList.add("hidden");
-    document.getElementById("workspace-switcher")?.setAttribute("aria-expanded", "false");
+    $("#workspace-switcher")?.setAttribute("aria-expanded", "false");
   });
 }
 
@@ -398,11 +404,11 @@ function platformSetAuthMode(mode) {
   document.querySelectorAll("[data-auth-mode]").forEach((button) => {
     button.setAttribute("aria-selected", String(button.dataset.authMode === platformState.authMode));
   });
-  document.getElementById("auth-name-row")?.classList.toggle("hidden", platformState.authMode !== "register");
-  document.getElementById("auth-workspace-row")?.classList.toggle("hidden", platformState.authMode !== "register");
-  const submit = document.getElementById("auth-submit");
+  $("#auth-name-row")?.classList.toggle("hidden", platformState.authMode !== "register");
+  $("#auth-workspace-row")?.classList.toggle("hidden", platformState.authMode !== "register");
+  const submit = $("#auth-submit");
   if (submit) submit.textContent = platformState.authMode === "register" ? "Create account" : "Sign in";
-  const password = document.getElementById("auth-password");
+  const password = $("#auth-password");
   if (password) password.autocomplete = platformState.authMode === "register" ? "new-password" : "current-password";
 }
 
@@ -411,18 +417,18 @@ function platformOpenAuth(mode = "login") {
   platformRenderAuthModal();
   openModal("auth-modal");
   const focus = platformState.me?.authenticated
-    ? document.getElementById("auth-logout")
-    : document.getElementById("auth-email");
+    ? $("#auth-logout")
+    : $("#auth-email");
   focus?.focus();
 }
 
 function platformRenderAuthModal() {
   const signedIn = Boolean(platformState.me?.authenticated);
-  document.getElementById("auth-form")?.classList.toggle("hidden", signedIn);
+  $("#auth-form")?.classList.toggle("hidden", signedIn);
   document.querySelector(".segmented")?.classList.toggle("hidden", signedIn);
-  document.getElementById("auth-signed-in")?.classList.toggle("hidden", !signedIn);
-  const name = document.getElementById("auth-user-name");
-  const email = document.getElementById("auth-user-email");
+  $("#auth-signed-in")?.classList.toggle("hidden", !signedIn);
+  const name = $("#auth-user-name");
+  const email = $("#auth-user-email");
   if (name) name.textContent = platformState.me?.user?.display_name || "Signed in";
   if (email) email.textContent = platformState.me?.user?.email || "";
 }
@@ -440,19 +446,19 @@ function platformBindAuth() {
       platformLogout();
     }
   });
-  document.getElementById("account-button")?.addEventListener("click", () => platformOpenAuth("login"));
-  document.getElementById("toolbar-user")?.addEventListener("click", () => platformOpenAuth("login"));
+  $("#account-button")?.addEventListener("click", () => platformOpenAuth("login"));
+  $("#toolbar-user")?.addEventListener("click", () => platformOpenAuth("login"));
   document.querySelectorAll("[data-auth-mode]").forEach((button) => {
     button.addEventListener("click", () => platformSetAuthMode(button.dataset.authMode));
   });
-  document.getElementById("auth-form")?.addEventListener("submit", async (event) => {
+  $("#auth-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const email = document.getElementById("auth-email")?.value?.trim() || "";
-    const password = document.getElementById("auth-password")?.value || "";
-    const displayName = document.getElementById("auth-name")?.value?.trim() || "";
-    const workspaceName = document.getElementById("auth-workspace")?.value?.trim() || "";
-    const result = document.getElementById("auth-result");
-    const submit = document.getElementById("auth-submit");
+    const email = $("#auth-email")?.value?.trim() || "";
+    const password = $("#auth-password")?.value || "";
+    const displayName = $("#auth-name")?.value?.trim() || "";
+    const workspaceName = $("#auth-workspace")?.value?.trim() || "";
+    const result = $("#auth-result");
+    const submit = $("#auth-submit");
     if (submit) submit.disabled = true;
     try {
       const payload =
@@ -475,7 +481,7 @@ function platformBindAuth() {
       if (submit) submit.disabled = false;
     }
   });
-  document.getElementById("auth-logout")?.addEventListener("click", platformLogout);
+  $("#auth-logout")?.addEventListener("click", platformLogout);
 }
 
 async function platformLogout() {
@@ -488,7 +494,7 @@ async function platformLogout() {
 }
 
 async function platformLoadRecent() {
-  const container = document.getElementById("recent-tasks");
+  const container = $("#recent-tasks");
   if (!container) return;
   try {
     const payload = await api("/api/tasks/recent?limit=5");
@@ -509,19 +515,19 @@ async function platformLoadRecent() {
 }
 
 function platformBindRecent() {
-  document.getElementById("recent-refresh")?.addEventListener("click", platformLoadRecent);
-  document.getElementById("recent-tasks")?.addEventListener("click", async (event) => {
+  $("#recent-refresh")?.addEventListener("click", platformLoadRecent);
+  $("#recent-tasks")?.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-platform-recent]");
     if (!button) return;
     await loadTask(button.dataset.platformRecent);
     window.history.replaceState(null, "", `/dashboard?task=${encodeURIComponent(button.dataset.platformRecent)}`);
-    document.getElementById("results-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    document.getElementById("answer-text")?.focus?.();
+    $("#results-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#answer-text")?.focus?.();
   });
-  document.getElementById("starter-grid")?.addEventListener("click", (event) => {
+  $("#starter-grid")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-starter]");
     if (!button) return;
-    const input = document.getElementById("task-input");
+    const input = $("#task-input");
     if (input) {
       input.value = button.dataset.starter;
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -532,7 +538,7 @@ function platformBindRecent() {
 }
 
 function platformTaskActions() {
-  const actions = document.getElementById("task-actions");
+  const actions = $("#task-actions");
   const result = typeof state !== "undefined" ? state.result : null;
   if (!actions || !result) return;
   const tools = [...new Set((result.plan?.steps || []).map((step) => step.tool_id).filter(Boolean))];
@@ -561,7 +567,7 @@ function platformTaskActions() {
 }
 
 function platformRenderCalculation() {
-  const body = document.getElementById("calc-body");
+  const body = $("#calc-body");
   const result = typeof state !== "undefined" ? state.result : null;
   if (!body || !result) return;
   const steps = result.plan?.steps || [];
@@ -616,9 +622,9 @@ async function platformSaveWorkflow() {
 
 async function platformOpenShare(taskId) {
   openModal("share-modal");
-  const input = document.getElementById("share-url");
-  const status = document.getElementById("share-status");
-  const copy = document.getElementById("copy-share");
+  const input = $("#share-url");
+  const status = $("#share-status");
+  const copy = $("#copy-share");
   platformState.sharingTaskId = taskId;
   platformState.shareUrl = "";
   if (input) input.value = "";
@@ -636,18 +642,18 @@ async function platformOpenShare(taskId) {
 }
 
 function platformBindShare() {
-  document.getElementById("copy-share")?.addEventListener("click", async () => {
+  $("#copy-share")?.addEventListener("click", async () => {
     if (!platformState.shareUrl) return;
     try {
       await navigator.clipboard.writeText(platformState.shareUrl);
       toast("Share link copied.", "ok");
     } catch (error) {
-      const input = document.getElementById("share-url");
+      const input = $("#share-url");
       input?.select();
       toast("Select the link and copy it manually.", "bad");
     }
   });
-  document.getElementById("share-exports")?.addEventListener("click", (event) => {
+  $("#share-exports")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-export]");
     if (!button || !platformState.sharingTaskId) return;
     const url = `/api/tasks/${encodeURIComponent(platformState.sharingTaskId)}/export?format=${button.dataset.export}`;
@@ -671,7 +677,7 @@ async function platformLoadFavoritesList() {
 }
 
 function platformRenderSavedWork() {
-  const container = document.getElementById("settings-saved");
+  const container = $("#settings-saved");
   if (!container) return;
   container.innerHTML = `<div class="loading-line">Loading saved work…</div>`;
   Promise.all([platformLoadFavoritesList(), api("/api/saved-tasks"), api("/api/workflows")])
@@ -696,7 +702,7 @@ function platformRenderSavedWork() {
 }
 
 async function platformLoadKeys() {
-  const container = document.getElementById("settings-key-list");
+  const container = $("#settings-key-list");
   if (!container) return;
   try {
     const payload = await api("/api/api-keys");
@@ -709,7 +715,7 @@ async function platformLoadKeys() {
 }
 
 function platformBindKeys() {
-  document.getElementById("settings-key-list")?.addEventListener("click", async (event) => {
+  $("#settings-key-list")?.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-delete-key]");
     if (!button) return;
     try {
@@ -723,7 +729,7 @@ function platformBindKeys() {
 }
 
 async function platformRenderSettingsPage() {
-  const workspaces = document.getElementById("settings-workspaces");
+  const workspaces = $("#settings-workspaces");
   if (workspaces) {
     const payload = await api("/api/workspaces");
     workspaces.innerHTML = (payload.workspaces || [])
@@ -741,10 +747,10 @@ function platformMetric(label, value, detail) {
 }
 
 async function platformRenderAnalytics() {
-  const metrics = document.getElementById("analytics-metrics");
-  const chart = document.getElementById("analytics-chart");
-  const tools = document.getElementById("analytics-tools");
-  const capabilities = document.getElementById("analytics-capabilities");
+  const metrics = $("#analytics-metrics");
+  const chart = $("#analytics-chart");
+  const tools = $("#analytics-tools");
+  const capabilities = $("#analytics-capabilities");
   try {
     const payload = await api("/api/analytics");
     const totals = payload.totals || {};
@@ -778,7 +784,23 @@ async function platformRenderAnalytics() {
   }
 }
 
+// Mirrors views/admin.js isAdmin(): /api/admin/* answers 401/403 for anyone
+// else, and a failed request logs a console error, so non-admins must never
+// fire those reads. platform.js is eager and cannot see the lazy view module.
+function platformIsAdmin() {
+  const me = platformState.me;
+  if (!me || me.authenticated !== true) return false;
+  const list = Array.isArray(me.workspaces) ? me.workspaces : [];
+  const active = (me.workspace || {}).workspace_id;
+  for (const row of list) {
+    if (row && row.workspace_id === active) return String(row.role || "").toLowerCase() === "admin";
+  }
+  return false;
+}
+
 async function platformAdminLoad() {
+  // Guests and non-admins see the locked panel from views/admin.js instead.
+  if (!platformIsAdmin()) return;
   try {
     const [flags, overrides, webhooks, schedules, cache, audit] = await Promise.all([
       api("/api/admin/flags"),
@@ -788,43 +810,43 @@ async function platformAdminLoad() {
       api("/api/cache"),
       api("/api/audit?limit=20"),
     ]);
-    const flagsContainer = document.getElementById("admin-flags");
+    const flagsContainer = $("#admin-flags");
     if (flagsContainer) {
       flagsContainer.innerHTML = (flags.flags || [])
         .map(
-          (flag) => `<label class="check-row list-row"><input type="checkbox" data-admin-flag="${esc(flag.name)}" ${flag.enabled ? "checked" : ""}><span><strong>${esc(flag.name)}</strong><small>${esc(flag.description || "")}</small></span></label>`
+          (flag) => `<label class="check-row"><input type="checkbox" data-admin-flag="${esc(flag.name)}" ${flag.enabled ? "checked" : ""}><span><strong>${esc(flag.name)}</strong><small>${esc(flag.description || "")}</small></span></label>`
         )
         .join("");
     }
-    const overrideList = document.getElementById("admin-overrides");
+    const overrideList = $("#admin-overrides");
     if (overrideList) {
       overrideList.innerHTML = (overrides.overrides || [])
         .map((row) => `<div class="list-row"><span><strong>${esc(row.tool_id)}</strong><small>${esc(row.field_name)} = ${esc(row.value)}</small></span></div>`)
         .join("") || '<p class="small muted pad-y-12">No overrides.</p>';
     }
-    const webhookList = document.getElementById("admin-webhooks");
+    const webhookList = $("#admin-webhooks");
     if (webhookList) {
       webhookList.innerHTML = (webhooks.webhooks || [])
         .map((hook) => `<div class="list-row"><span><strong>${esc(hook.event)}</strong><small>${esc(hook.url)}</small></span><button class="btn danger small" type="button" data-delete-webhook="${esc(hook.webhook_id)}">Remove</button></div>`)
         .join("") || '<p class="small muted pad-y-12">No webhooks.</p>';
     }
-    const scheduleList = document.getElementById("admin-schedules");
+    const scheduleList = $("#admin-schedules");
     if (scheduleList) {
       scheduleList.innerHTML = (schedules.schedules || [])
         .map((schedule) => `<div class="list-row"><span><strong>${esc(schedule.task)}</strong><small>${esc(schedule.cadence)} · next ${formatDateTime(schedule.next_run_at)}</small></span><button class="btn danger small" type="button" data-delete-schedule="${esc(schedule.schedule_id)}">Remove</button></div>`)
         .join("") || '<p class="small muted pad-y-12">No schedules.</p>';
     }
-    const cacheContainer = document.getElementById("admin-cache");
+    const cacheContainer = $("#admin-cache");
     if (cacheContainer) {
       cacheContainer.innerHTML = `<p class="small muted">${cache.entries || 0} cached result${Number(cache.entries) === 1 ? "" : "s"}. Automatic expiry is ${cache.ttl_seconds || 0} seconds.</p>`;
     }
-    const auditContainer = document.getElementById("admin-audit");
+    const auditContainer = $("#admin-audit");
     if (auditContainer) {
       auditContainer.innerHTML = (audit.entries || [])
         .map((entry) => `<div class="list-row"><span><strong>${esc(entry.action)}</strong><small>${esc(entry.detail || "")}</small></span><small>${formatDateTime(entry.created_at)}</small></div>`)
         .join("") || '<p class="small muted pad-y-12">No audit entries yet.</p>';
     }
-    const toolSelect = document.getElementById("admin-override-tool");
+    const toolSelect = $("#admin-override-tool");
     if (toolSelect && !toolSelect.options.length) {
       const toolsPayload = state?.tools?.length ? { tools: state.tools } : await api("/api/tools");
       toolSelect.innerHTML = (toolsPayload.tools || []).map((tool) => `<option value="${esc(tool.id)}">${esc(tool.name)}</option>`).join("");
@@ -835,8 +857,8 @@ async function platformAdminLoad() {
 }
 
 function platformBindAdmin() {
-  document.getElementById("admin-refresh")?.addEventListener("click", platformAdminLoad);
-  document.getElementById("admin-flags")?.addEventListener("change", async (event) => {
+  $("#admin-refresh")?.addEventListener("click", platformAdminLoad);
+  $("#admin-flags")?.addEventListener("change", async (event) => {
     const checkbox = event.target.closest("[data-admin-flag]");
     if (!checkbox) return;
     try {
@@ -851,16 +873,16 @@ function platformBindAdmin() {
       toast(`Could not update feature: ${error.message}`, "bad");
     }
   });
-  document.getElementById("admin-override-form")?.addEventListener("submit", async (event) => {
+  $("#admin-override-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
       await api("/api/admin/overrides", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          tool_id: document.getElementById("admin-override-tool")?.value,
-          field_name: document.getElementById("admin-override-field")?.value,
-          value: document.getElementById("admin-override-value")?.value,
+          tool_id: $("#admin-override-tool")?.value,
+          field_name: $("#admin-override-field")?.value,
+          value: $("#admin-override-value")?.value,
         }),
       });
       toast("Override saved.", "ok");
@@ -869,15 +891,15 @@ function platformBindAdmin() {
       toast(`Could not save override: ${error.message}`, "bad");
     }
   });
-  document.getElementById("admin-webhook-form")?.addEventListener("submit", async (event) => {
+  $("#admin-webhook-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
       await api("/api/webhooks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          url: document.getElementById("admin-webhook-url")?.value,
-          event: document.getElementById("admin-webhook-event")?.value,
+          url: $("#admin-webhook-url")?.value,
+          event: $("#admin-webhook-event")?.value,
         }),
       });
       toast("Webhook added.", "ok");
@@ -886,15 +908,15 @@ function platformBindAdmin() {
       toast(`Could not add webhook: ${error.message}`, "bad");
     }
   });
-  document.getElementById("admin-schedule-form")?.addEventListener("submit", async (event) => {
+  $("#admin-schedule-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
       await api("/api/schedules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          task: document.getElementById("admin-schedule-task")?.value,
-          cadence: document.getElementById("admin-schedule-cadence")?.value,
+          task: $("#admin-schedule-task")?.value,
+          cadence: $("#admin-schedule-cadence")?.value,
         }),
       });
       toast("Schedule added.", "ok");
@@ -903,7 +925,7 @@ function platformBindAdmin() {
       toast(`Could not add schedule: ${error.message}`, "bad");
     }
   });
-  document.getElementById("admin-run-due")?.addEventListener("click", async () => {
+  $("#admin-run-due")?.addEventListener("click", async () => {
     try {
       const payload = await api("/api/schedules/run-due", { method: "POST" });
       toast(`Ran ${payload.ran?.length || 0} scheduled task${payload.ran?.length === 1 ? "" : "s"}.`, "ok");
@@ -912,7 +934,7 @@ function platformBindAdmin() {
       toast(`Could not run schedules: ${error.message}`, "bad");
     }
   });
-  document.getElementById("admin-clear-cache")?.addEventListener("click", () => {
+  $("#admin-clear-cache")?.addEventListener("click", () => {
     platformConfirm("Clear cached results?", "New tasks will run fresh. This does not delete tasks, files or saved work.", async () => {
       try {
         const payload = await api("/api/cache", { method: "DELETE" });
@@ -941,8 +963,8 @@ function platformBindAdmin() {
 }
 
 function platformConfirm(title, copy, action) {
-  const titleElement = document.getElementById("confirm-title");
-  const copyElement = document.getElementById("confirm-copy");
+  const titleElement = $("#confirm-title");
+  const copyElement = $("#confirm-copy");
   if (titleElement) titleElement.textContent = title;
   if (copyElement) copyElement.textContent = copy;
   platformState.confirmAction = action;
@@ -950,10 +972,10 @@ function platformConfirm(title, copy, action) {
 }
 
 function platformBindConfirm() {
-  document.getElementById("confirm-action")?.addEventListener("click", async () => {
+  $("#confirm-action")?.addEventListener("click", async () => {
     const action = platformState.confirmAction;
     platformState.confirmAction = null;
-    closeModal(document.getElementById("confirm-modal"));
+    closeModal($("#confirm-modal"));
     if (action) await action();
   });
 }
@@ -976,9 +998,9 @@ function platformBindDocumentDelete() {
 
 function platformBindDocuments() {
   platformBindDocumentDelete();
-  const zone = document.getElementById("document-dropzone");
-  const input = document.getElementById("document-file");
-  const form = document.getElementById("upload-form");
+  const zone = $("#document-dropzone");
+  const input = $("#document-file");
+  const form = $("#upload-form");
   if (!zone || !input || !form) return;
   ["dragenter", "dragover"].forEach((name) =>
     zone.addEventListener(name, (event) => {
@@ -1006,7 +1028,7 @@ function platformBindDocuments() {
     if (label && input.files?.[0]) label.textContent = input.files[0].name;
   });
   form.addEventListener("submit", () => {
-    const bar = document.getElementById("upload-progress");
+    const bar = $("#upload-progress");
     const fill = bar?.querySelector("span");
     if (!bar || !fill) return;
     bar.classList.remove("hidden", "is-done");
@@ -1020,17 +1042,17 @@ function platformBindDocuments() {
       bar.setAttribute("aria-valuenow", String(progress));
     }, 220);
   });
-  const result = document.getElementById("upload-result");
+  const result = $("#upload-result");
   if (result) {
     new MutationObserver(() => {
       if (result.classList.contains("hidden")) return;
       window.clearInterval(platformState.uploadTimer);
-      const bar = document.getElementById("upload-progress");
+      const bar = $("#upload-progress");
       const fill = bar?.querySelector("span");
       if (fill) fill.style.width = "100%";
       if (bar) bar.setAttribute("aria-valuenow", "100");
       window.setTimeout(() => {
-        const label = document.getElementById("document-dropzone")?.querySelector("strong");
+        const label = $("#document-dropzone")?.querySelector("strong");
         if (label) label.textContent = "Drop a file here or choose one";
         if (input) input.value = "";
       }, 900);
@@ -1046,18 +1068,18 @@ const PLATFORM_TOUR = [
 
 function platformShowTour(step = 0) {
   platformState.tourStep = step;
-  const tour = document.getElementById("tour");
+  const tour = $("#tour");
   if (!tour) return;
   tour.classList.remove("hidden");
-  document.getElementById("tour-step").textContent = `Step ${step + 1} of ${PLATFORM_TOUR.length}`;
-  document.getElementById("tour-title").textContent = PLATFORM_TOUR[step].title;
-  document.getElementById("tour-copy").textContent = PLATFORM_TOUR[step].copy;
-  document.getElementById("tour-next").textContent = step === PLATFORM_TOUR.length - 1 ? "Start asking" : "Next";
-  document.getElementById("tour-next")?.focus();
+  $("#tour-step").textContent = `Step ${step + 1} of ${PLATFORM_TOUR.length}`;
+  $("#tour-title").textContent = PLATFORM_TOUR[step].title;
+  $("#tour-copy").textContent = PLATFORM_TOUR[step].copy;
+  $("#tour-next").textContent = step === PLATFORM_TOUR.length - 1 ? "Start asking" : "Next";
+  $("#tour-next")?.focus();
 }
 
 function platformCloseTour() {
-  document.getElementById("tour")?.classList.add("hidden");
+  $("#tour")?.classList.add("hidden");
   try {
     localStorage.setItem("agent-bazaar-tour-done", "1");
   } catch (error) {}
@@ -1070,17 +1092,17 @@ function platformBindTour() {
     seen = localStorage.getItem("agent-bazaar-tour-done") === "1";
   } catch (error) {}
   if (!seen) window.setTimeout(() => platformShowTour(0), 900);
-  document.getElementById("tour-next")?.addEventListener("click", () => {
+  $("#tour-next")?.addEventListener("click", () => {
     if (platformState.tourStep >= PLATFORM_TOUR.length - 1) {
       platformCloseTour();
-      document.getElementById("task-input")?.focus();
+      $("#task-input")?.focus();
       return;
     }
     platformShowTour(platformState.tourStep + 1);
   });
-  document.getElementById("tour-skip")?.addEventListener("click", platformCloseTour);
+  $("#tour-skip")?.addEventListener("click", platformCloseTour);
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !document.getElementById("tour")?.classList.contains("hidden")) platformCloseTour();
+    if (event.key === "Escape" && !$("#tour")?.classList.contains("hidden")) platformCloseTour();
   });
 }
 
@@ -1106,9 +1128,9 @@ function platformBindSwipe() {
       const deltaY = Math.abs(touch.clientY - startY);
       if (deltaY > 60 || Math.abs(deltaX) < 70) return;
       if (startedAtEdge && deltaX > 0 && !document.body.classList.contains("sidebar-open")) {
-        document.getElementById("mobile-menu")?.click();
+        $("#mobile-menu")?.click();
       } else if (deltaX < 0 && document.body.classList.contains("sidebar-open")) {
-        document.getElementById("mobile-menu")?.click();
+        $("#mobile-menu")?.click();
       }
     },
     { passive: true }
@@ -1116,7 +1138,7 @@ function platformBindSwipe() {
 }
 
 function platformShowErrorBoundary(error) {
-  const main = document.getElementById("console-content");
+  const main = $("#console-content");
   if (!main) return;
   main.innerHTML = `<div class="error-boundary" role="alert">
     <div class="empty-panel">
@@ -1130,12 +1152,12 @@ function platformShowErrorBoundary(error) {
       <details class="calc-details"><summary>Technical details</summary><div>${esc(error?.message || error || "Unknown error")}</div></details>
     </div>
   </div>`;
-  document.getElementById("error-boundary-reload")?.addEventListener("click", () => window.location.reload());
+  $("#error-boundary-reload")?.addEventListener("click", () => window.location.reload());
 }
 
 function platformRouteFocus() {
   if (!document.referrer.startsWith(window.location.origin)) return;
-  const main = document.getElementById("console-content");
+  const main = $("#console-content");
   if (!main) return;
   main.setAttribute("tabindex", "-1");
   main.focus({ preventScroll: true });
@@ -1153,9 +1175,9 @@ function platformRunFromQuery() {
 }
 
 function platformBindPwa() {
-  const button = document.getElementById("install-app");
-  const ready = document.getElementById("install-ready");
-  const hint = document.getElementById("install-hint");
+  const button = $("#install-app");
+  const ready = $("#install-ready");
+  const hint = $("#install-hint");
   const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
   if (standalone) {
     button?.classList.add("hidden");
@@ -1207,7 +1229,7 @@ function platformBindGlobal() {
   platformBindSwipe();
   platformBindPwa();
   document.addEventListener("platform:notifications", platformOpenNotifications);
-  document.getElementById("mark-notifications-read")?.addEventListener("click", platformMarkNotificationsRead);
+  $("#mark-notifications-read")?.addEventListener("click", platformMarkNotificationsRead);
 }
 
 window.addEventListener("error", (event) => {
@@ -1241,12 +1263,12 @@ async function platformBootstrap() {
 }
 
 async function platformInitTasks() {
-  const form = document.getElementById("tasks-form");
+  const form = $("#tasks-form");
   if (!form) return;
-  const input = document.getElementById("tasks-input");
-  const status = document.getElementById("tasks-status");
-  const button = document.getElementById("tasks-run-button");
-  const options = document.getElementById("tasks-context-options");
+  const input = $("#tasks-input");
+  const status = $("#tasks-status");
+  const button = $("#tasks-run-button");
+  const options = $("#tasks-context-options");
   const say = (html, cls) => {
     status.innerHTML = html;
     status.className = `inline-result ${cls}`.trim();
@@ -1353,3 +1375,42 @@ async function loadTrustDetail(providerId) {
     }
   }
 }
+
+function workflowDag(nodes, nameOf) {
+  const list = Array.isArray(nodes) ? nodes : [];
+  if (!list.length) return `<p class="small muted">No steps.</p>`;
+  const H = 50, W = 210, PAD = 8;
+  const nid = (n) => (typeof n?.id === "string" ? n.id : "");
+  const y = Object.fromEntries(list.filter((n) => nid(n)).map((n, i) => [nid(n), PAD + i * H]));
+  const edges = list.flatMap((n) => (Array.isArray(n?.depends_on) ? n.depends_on : []).filter((d) => typeof d === "string").map((d) => d in y && nid(n) in y ? `<path class="wf-edge" d="M34 ${y[d] + 18} C 18 ${y[d] + 18}, 18 ${y[nid(n)] + 18}, 34 ${y[nid(n)] + 18}"/>` : "")).join("");
+  const shapes = list.map((n) => `<g class="wf-node" tabindex="0" aria-label="Step ${esc(nid(n))}: ${esc(nameOf(n?.installation_id))}"><rect x="34" y="${y[nid(n)] ?? PAD}" width="${W - 42}" height="36" rx="8"/><text x="42" y="${(y[nid(n)] ?? PAD) + 23}">${esc(nameOf(n?.installation_id))}</text></g>`).join("");
+  const fallback = list.map((n) => `<li>${esc(nid(n))} — ${esc(nameOf(n?.installation_id))}; ${(Array.isArray(n?.depends_on) ? n.depends_on : []).length ? `needs ${(n.depends_on || []).map(esc).join(", ")}` : "starts"}</li>`).join("");
+  return `<figure class="workflow-dag" aria-label="Workflow graph"><svg viewBox="0 0 ${W} ${PAD * 2 + list.length * H}" width="100%">${edges}${shapes}</svg><ol class="wf-list">${fallback}</ol></figure>`;
+}
+
+// Live gateway events over SSE: presence, jobs and messages published by the
+// gateway hub are re-dispatched as `gateway:event` CustomEvents so views can
+// animate real backend activity (never simulated activity).
+(function () {
+  function connectGatewayEvents() {
+    if (document.body.dataset.authenticated !== "true") return;
+    if (typeof EventSource === "undefined") return;
+    var source = new EventSource("/api/gateway/events");
+    source.onmessage = function (ev) {
+      try {
+        var detail = JSON.parse(ev.data);
+        document.dispatchEvent(new CustomEvent("gateway:event", { detail: detail }));
+      } catch (err) {
+        /* ignore malformed frames */
+      }
+    };
+    source.onerror = function () {
+      document.dispatchEvent(new CustomEvent("gateway:events-down"));
+    };
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", connectGatewayEvents);
+  } else {
+    connectGatewayEvents();
+  }
+})();

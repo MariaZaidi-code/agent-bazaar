@@ -22,6 +22,11 @@ WORKSPACE_COOKIE = "ab_workspace"
 GUEST_COOKIE = "ab_guest"
 DEMO_USER_ID = "user_demo"
 DEMO_WORKSPACE_ID = "ws_demo"
+# Summary of the seeded marketplace weather agent. It deliberately avoids a
+# "forecast for <place>" phrasing: the run prompt decomposes purpose and
+# request together, so a location inside the purpose would shadow the user's
+# real location in the deterministic planner.
+ALIGNED_WEATHER_SUMMARY = "Get a current forecast and a short, practical explanation of the conditions."
 SESSION_DAYS = 30
 
 
@@ -465,6 +470,65 @@ class PlatformStore:
                 created_at TEXT NOT NULL,
                 UNIQUE(workspace_id, agent_id)
             );
+            CREATE TABLE IF NOT EXISTS external_agents (
+                endpoint_url TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                summary TEXT NOT NULL DEFAULT '',
+                provider TEXT NOT NULL DEFAULT '',
+                version TEXT NOT NULL DEFAULT '',
+                protocol_version TEXT NOT NULL DEFAULT '',
+                skills_json TEXT NOT NULL DEFAULT '[]',
+                capabilities_json TEXT NOT NULL DEFAULT '[]',
+                verification TEXT NOT NULL DEFAULT 'unverified',
+                verification_json TEXT NOT NULL DEFAULT '{}',
+                card_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                verified_at TEXT,
+                rpc_url TEXT NOT NULL DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS skills (
+                skill_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                slug TEXT NOT NULL,
+                summary TEXT NOT NULL DEFAULT '',
+                category TEXT NOT NULL DEFAULT 'custom',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                visibility TEXT NOT NULL DEFAULT 'private',
+                version TEXT NOT NULL DEFAULT '1.0.0',
+                instructions TEXT NOT NULL DEFAULT '',
+                capabilities_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(workspace_id, slug)
+            );
+            CREATE TABLE IF NOT EXISTS skill_versions (
+                version_id TEXT PRIMARY KEY,
+                skill_id TEXT NOT NULL REFERENCES skills(skill_id) ON DELETE CASCADE,
+                version TEXT NOT NULL,
+                instructions TEXT NOT NULL,
+                capabilities_json TEXT NOT NULL DEFAULT '[]',
+                summary TEXT NOT NULL DEFAULT '',
+                readme TEXT NOT NULL DEFAULT '',
+                changelog TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'published',
+                created_at TEXT NOT NULL,
+                UNIQUE(skill_id, version)
+            );
+            CREATE TABLE IF NOT EXISTS skill_installations (
+                installation_id TEXT PRIMARY KEY,
+                skill_id TEXT NOT NULL REFERENCES skills(skill_id) ON DELETE CASCADE,
+                version TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                installed_by TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                UNIQUE(workspace_id, skill_id)
+            );
             CREATE TABLE IF NOT EXISTS workflow_definitions (
                 workflow_id TEXT PRIMARY KEY,
                 owner_user_id TEXT NOT NULL,
@@ -491,13 +555,20 @@ class PlatformStore:
                 input_text TEXT NOT NULL,
                 result_json TEXT NOT NULL DEFAULT '{}',
                 created_at TEXT NOT NULL,
-                finished_at TEXT
+                finished_at TEXT,
+                checkpoint_json TEXT NOT NULL DEFAULT '{}',
+                pause_requested INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS idx_agents_workspace ON agents(workspace_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_external_agents_workspace ON external_agents(workspace_id, updated_at DESC);
             CREATE INDEX IF NOT EXISTS idx_agent_versions_agent ON agent_versions(agent_id, version DESC);
             CREATE INDEX IF NOT EXISTS idx_installations_workspace
                 ON agent_installations(workspace_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_workflow_runs_workspace ON workflow_runs(workspace_id, created_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_skills_workspace ON skills(workspace_id, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_skills_public ON skills(visibility, updated_at DESC);
+            CREATE INDEX IF NOT EXISTS idx_skill_installations_workspace
+                ON skill_installations(workspace_id, created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
             """
@@ -508,6 +579,20 @@ class PlatformStore:
             self._connection.commit()
         except Exception:
             pass
+        try:
+            self._connection.execute("ALTER TABLE external_agents ADD COLUMN rpc_url TEXT NOT NULL DEFAULT ''")
+            self._connection.commit()
+        except Exception:
+            pass
+        for _migration in (
+            "ALTER TABLE workflow_runs ADD COLUMN checkpoint_json TEXT NOT NULL DEFAULT '{}'",
+            "ALTER TABLE workflow_runs ADD COLUMN pause_requested INTEGER NOT NULL DEFAULT 0",
+        ):
+            try:
+                self._connection.execute(_migration)
+                self._connection.commit()
+            except Exception:
+                pass
         columns = {
             str(row["name"])
             for row in self._connection.execute("PRAGMA table_info(settings)").fetchall()
@@ -520,6 +605,7 @@ class PlatformStore:
         self._ensure_demo()
         self._seed_flags()
         self._seed_marketplace_agents()
+        self._align_seeded_agent_capabilities()
         self._record_schema_version(2)
 
     def _secret(self) -> bytes:
@@ -627,7 +713,7 @@ class PlatformStore:
                     DEMO_USER_ID,
                     DEMO_WORKSPACE_ID,
                     "Local Weather Guide",
-                    "Get a current forecast for a place and receive a short, practical explanation.",
+                    ALIGNED_WEATHER_SUMMARY,
                     "research",
                     now,
                     now,
@@ -641,10 +727,51 @@ class PlatformStore:
                     "agent_weather_guide",
                     "Use the provided forecast service. Summarize the conditions, temperature, and useful "
                     "precautions. State when forecast data is unavailable.",
-                    json.dumps(["open-meteo-forecast"]),
+                    json.dumps(["open-meteo-forecast", "nominatim-geocode"]),
                     now,
                 ),
             )
+            self._connection.commit()
+
+    def _align_seeded_agent_capabilities(self) -> None:
+        """Align the seeded weather agent with what its runs actually need.
+
+        The planner resolves a place before forecasting, so the geocoder must
+        be inside the agent's allowed services or every run fails with
+        "No eligible tool for GeocodeLocation". The agent summary must also
+        avoid the ``forecast for <place>`` phrasing: the run prompt decomposes
+        purpose + request together and the first location match wins, so a
+        purpose like "a forecast for a place" used to shadow the user's real
+        location. Databases seeded before this release carry both problems;
+        fix them once. Idempotent: it only ever adds the geocoder and
+        rewrites the summary when it still has the old wording.
+        """
+        with self._lock:
+            self._connection.execute(
+                "UPDATE agents SET summary = ? "
+                "WHERE agent_id = 'agent_weather_guide' "
+                "AND summary = 'Get a current forecast for a place and receive a short, practical explanation.'",
+                (ALIGNED_WEATHER_SUMMARY,),
+            )
+            row = self._connection.execute(
+                "SELECT version_id, capabilities_json FROM agent_versions "
+                "WHERE agent_id = 'agent_weather_guide' AND status = 'published'"
+            ).fetchone()
+            if not row:
+                self._connection.commit()
+                return
+            try:
+                capabilities = json.loads(row["capabilities_json"] or "[]")
+            except ValueError:
+                self._connection.commit()
+                return
+            if isinstance(capabilities, list) and "open-meteo-forecast" in capabilities:
+                if "nominatim-geocode" not in capabilities:
+                    capabilities.append("nominatim-geocode")
+                    self._connection.execute(
+                        "UPDATE agent_versions SET capabilities_json = ? WHERE version_id = ?",
+                        (json.dumps(capabilities), row["version_id"]),
+                    )
             self._connection.commit()
 
     @staticmethod
@@ -829,6 +956,117 @@ class PlatformStore:
             self._connection.commit()
         return result.rowcount > 0
 
+    # -- external agent registry -------------------------------------------
+    # The endpoint URL is the identity: re-submitting the same endpoint
+    # updates that listing instead of creating a duplicate, and an update
+    # only succeeds after verification passes again.
+
+    @staticmethod
+    def _external_row(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        # Explicit mapping: ``verification_json`` must not collide with the
+        # ``verification`` status column.
+        for key, target in (
+            ("skills_json", "skills"),
+            ("capabilities_json", "capabilities"),
+            ("verification_json", "verification_checks"),
+            ("card_json", "card"),
+        ):
+            if key not in item:
+                continue
+            raw = item.pop(key)
+            default: Any = [] if target in {"skills", "capabilities"} else {}
+            try:
+                item[target] = json.loads(raw or json.dumps(default))
+            except ValueError:
+                item[target] = default
+        return item
+
+    def upsert_external_agent(
+        self,
+        user_id: str,
+        workspace_id: str,
+        endpoint_url: str,
+        listing: dict[str, Any],
+        verification: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Store a verified external agent listing for this workspace."""
+        now = iso()
+        status = str(verification.get("status") or "unverified")
+        with self._lock:
+            self._connection.execute(
+                """
+                INSERT INTO external_agents (
+                    endpoint_url, owner_user_id, workspace_id, name, summary, provider, version,
+                    protocol_version, skills_json, capabilities_json, verification, verification_json,
+                    card_json, created_at, updated_at, verified_at, rpc_url
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(endpoint_url) DO UPDATE SET
+                    name = excluded.name,
+                    summary = excluded.summary,
+                    provider = excluded.provider,
+                    version = excluded.version,
+                    protocol_version = excluded.protocol_version,
+                    skills_json = excluded.skills_json,
+                    capabilities_json = excluded.capabilities_json,
+                    verification = excluded.verification,
+                    verification_json = excluded.verification_json,
+                    card_json = excluded.card_json,
+                    updated_at = excluded.updated_at,
+                    verified_at = excluded.verified_at,
+                    rpc_url = excluded.rpc_url
+                """,
+                (
+                    endpoint_url,
+                    user_id,
+                    workspace_id,
+                    str(listing.get("name") or endpoint_url)[:120],
+                    str(listing.get("summary") or "")[:500],
+                    str(listing.get("provider") or "")[:120],
+                    str(listing.get("version") or "")[:40],
+                    str(listing.get("protocol_version") or "")[:40],
+                    json.dumps(listing.get("skills") or []),
+                    json.dumps(listing.get("capabilities") or []),
+                    status,
+                    json.dumps(verification),
+                    json.dumps(listing.get("card") or {}),
+                    now,
+                    now,
+                    now if status in {"verified", "partial"} else None,
+                    str(listing.get("rpc_url") or endpoint_url),
+                ),
+            )
+            self._connection.commit()
+        return self.external_agent(endpoint_url, workspace_id) or {}
+
+    def external_agent(self, endpoint_url: str, workspace_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM external_agents WHERE endpoint_url = ? AND workspace_id = ?",
+                (endpoint_url, workspace_id),
+            ).fetchone()
+        return self._external_row(row) if row else None
+
+    def external_agents(self, workspace_id: str, *, verification: str = "") -> list[dict[str, Any]]:
+        query = "SELECT * FROM external_agents WHERE workspace_id = ?"
+        params: list[Any] = [workspace_id]
+        if verification:
+            query += " AND verification = ?"
+            params.append(verification)
+        query += " ORDER BY updated_at DESC"
+        with self._lock:
+            rows = self._connection.execute(query, params).fetchall()
+        return [self._external_row(row) for row in rows]
+
+    def delete_external_agent(self, endpoint_url: str, workspace_id: str) -> bool:
+        with self._lock:
+            result = self._connection.execute(
+                "DELETE FROM external_agents WHERE endpoint_url = ? AND workspace_id = ?",
+                (endpoint_url, workspace_id),
+            )
+            self._connection.commit()
+        return result.rowcount > 0
+
     def create_workflow_graph(
         self, user_id: str, workspace_id: str, name: str, graph: dict[str, Any]
     ) -> dict[str, Any]:
@@ -918,6 +1156,62 @@ class PlatformStore:
             )
             self._connection.commit()
 
+    def update_workflow_run(
+        self,
+        run_id: str,
+        workspace_id: str,
+        *,
+        status: str | None = None,
+        result: dict[str, Any] | None = None,
+        checkpoint: dict[str, Any] | None = None,
+        pause_requested: bool | None = None,
+        finished: bool = False,
+    ) -> None:
+        sets: list[str] = []
+        params: list[Any] = []
+        if status is not None:
+            sets.append("status = ?")
+            params.append(status)
+        if result is not None:
+            sets.append("result_json = ?")
+            params.append(json.dumps(result, default=str))
+        if checkpoint is not None:
+            sets.append("checkpoint_json = ?")
+            params.append(json.dumps(checkpoint, default=str))
+        if pause_requested is not None:
+            sets.append("pause_requested = ?")
+            params.append(int(pause_requested))
+        if finished:
+            sets.append("finished_at = ?")
+            params.append(iso())
+        if not sets:
+            return
+        params.extend([run_id, workspace_id])
+        with self._lock:
+            self._connection.execute(
+                f"UPDATE workflow_runs SET {', '.join(sets)} WHERE workflow_run_id = ? AND workspace_id = ?",  # noqa: S608
+                params,
+            )
+            self._connection.commit()
+
+    def workflow_run_checkpoint(self, run_id: str, workspace_id: str) -> dict[str, Any]:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT checkpoint_json, pause_requested FROM workflow_runs "
+                "WHERE workflow_run_id = ? AND workspace_id = ?",
+                (run_id, workspace_id),
+            ).fetchone()
+        if not row:
+            return {}
+        try:
+            checkpoint = json.loads(row["checkpoint_json"] or "{}")
+        except ValueError:
+            checkpoint = {}
+        if isinstance(checkpoint, dict):
+            checkpoint["pause_requested"] = bool(row["pause_requested"])
+            return checkpoint
+        return {"pause_requested": bool(row["pause_requested"])}
+
     def workflow_runs(self, workflow_id: str, user_id: str, workspace_id: str, limit: int = 50) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._connection.execute(
@@ -940,6 +1234,31 @@ class PlatformStore:
                 (run_id, user_id, workspace_id),
             ).fetchone()
         return {**dict(row), "result": json.loads(row["result_json"])} if row else None
+
+    def workflow_run_detail(self, run_id: str, user_id: str, workspace_id: str) -> dict[str, Any] | None:
+        """Full run row incl. checkpoint + pause flag, owner-scoped."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT r.workflow_run_id, r.workflow_id, r.version_id, r.actor_user_id, r.workspace_id, "
+                "r.status, r.input_text, r.result_json, r.created_at, r.finished_at, r.checkpoint_json, "
+                "r.pause_requested FROM workflow_runs r "
+                "JOIN workflow_definitions w ON w.workflow_id = r.workflow_id "
+                "WHERE r.workflow_run_id = ? AND w.owner_user_id = ? AND r.workspace_id = ?",
+                (run_id, user_id, workspace_id),
+            ).fetchone()
+        if not row:
+            return None
+        item = dict(row)
+        try:
+            item["result"] = json.loads(item.pop("result_json") or "{}")
+        except ValueError:
+            item["result"] = {}
+        try:
+            item["checkpoint"] = json.loads(item.pop("checkpoint_json") or "{}")
+        except ValueError:
+            item["checkpoint"] = {}
+        item["pause_requested"] = bool(item.get("pause_requested"))
+        return item
 
     @staticmethod
     def validate_webhook_url(url: str) -> None:

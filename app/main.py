@@ -9,11 +9,13 @@ import io
 import json
 import logging
 import secrets
+import sqlite3
 import time
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import unquote
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, Request, UploadFile
@@ -42,8 +44,16 @@ from app.platform import (
 from app.public_workflows import list_public_workflows
 from app.schemas import (
     CorrectionRequest,
+    ExternalAgentMessage,
+    ExternalAgentRegister,
     HealthResponse,
     ListingIngestRequest,
+    SkillCreate,
+    SkillCreateAgent,
+    SkillInstall,
+    SkillToggle,
+    SkillUpdate,
+    SkillVersionCreate,
     TaskResult,
     new_id,
 )
@@ -396,6 +406,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from app.routers.ontology_governance import register_ontology_routes
 
         register_ontology_routes(application)
+        # Gateway Protocol v1: WebSocket workers, delegation, messaging, memory, SSE events
+        from app.gateway.store import GatewayHub, GatewayStore
+        from app.routers.gateway import register_gateway_routes
+
+        gateway_store = GatewayStore(services.settings.runtime_dir / "gateway.db")
+        gateway_hub = GatewayHub(gateway_store)
+        application.state.gateway_store = gateway_store
+        application.state.gateway_hub = gateway_hub
+        register_gateway_routes(application, gateway_store, gateway_hub)
         application.state.rate_limiter = RateLimiter(services.settings.rate_limit_per_minute)
         try:
             yield
@@ -690,13 +709,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["Cache-Control"] = "no-store, max-age=0"
         return response
 
+    @application.get("/ontology", response_class=HTMLResponse)
+    async def ontology_page(request: Request) -> HTMLResponse:
+        return render_page(request, "ontology", "Ontology explorer")
+
     @application.get("/ontology-governance", response_class=HTMLResponse)
     async def ontology_governance_page(request: Request) -> HTMLResponse:
-        response = templates.TemplateResponse(
-            request=request, name="ontology_governance.html", context={"request": request}
-        )
-        response.headers["Cache-Control"] = "no-store, max-age=0"
-        return response
+        return render_page(request, "ontology-governance", "Ontology governance")
 
     @application.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> HTMLResponse:
@@ -746,6 +765,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def trust_alias_page(request: Request) -> HTMLResponse:
         return render_page(request, "library", "Why trust this")
 
+    @application.get("/skills", response_class=HTMLResponse)
+    async def skills_page(request: Request) -> HTMLResponse:
+        return render_page(request, "skills", "Skills marketplace")
+
     @application.get("/documents", response_class=HTMLResponse)
     async def documents(request: Request) -> HTMLResponse:
         return render_page(request, "documents", "Your files")
@@ -769,6 +792,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/admin", response_class=HTMLResponse)
     async def admin_page(request: Request) -> HTMLResponse:
         return render_page(request, "admin", "Admin controls")
+
+    @application.get("/external-registries", response_class=HTMLResponse)
+    async def external_registries_page(request: Request) -> HTMLResponse:
+        return render_page(request, "external-registries", "External registries")
+
+    @application.get("/approvals", response_class=HTMLResponse)
+    async def approvals_page(request: Request) -> HTMLResponse:
+        return render_page(request, "approvals", "Human approvals")
+
+    @application.get("/knowledge-graph", response_class=HTMLResponse)
+    async def knowledge_graph_page(request: Request) -> HTMLResponse:
+        return render_page(request, "knowledge-graph", "Knowledge graph")
+
+    @application.get("/evaluations", response_class=HTMLResponse)
+    async def evaluations_page(request: Request) -> HTMLResponse:
+        return render_page(request, "evaluations", "Evaluations")
+
+    @application.get("/audit", response_class=HTMLResponse)
+    async def audit_page(request: Request) -> HTMLResponse:
+        return render_page(request, "audit", "Audit logs")
 
     @application.get("/share/{token}", response_class=HTMLResponse)
     async def shared_page(token: str, request: Request) -> HTMLResponse:
@@ -1008,6 +1051,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Workflow not found")
         return {"deleted": True, "workflow_id": workflow_id}
 
+    def _first_skill_name(agent: dict[str, Any]) -> str:
+        """First declared skill name for an external agent, else ``default``."""
+        skills = agent.get("skills") or []
+        if isinstance(skills, list) and skills and isinstance(skills[0], dict):
+            name = str(skills[0].get("name") or "").strip()
+            if name:
+                return name
+        return "default"
+
     def validate_workflow_graph(graph: Any, platform: Any, workspace_id: str) -> tuple[list[dict[str, Any]], list[str]]:
         errors: list[str] = []
         nodes = graph.get("nodes") if isinstance(graph, dict) else None
@@ -1032,8 +1084,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             installed = platform.installation(installation_id, workspace_id)
             if not installed or not installed.get("enabled"):
                 errors.append(f"Step {node_id} must use an installed agent in this workspace.")
+            tr = node.get("retries", 0)
+            try:
+                retries = int(tr)
+            except (TypeError, ValueError):
+                retries = 0
+            retries = max(0, min(3, retries))  # bounded retry policy
             normalized.append(
-                {"id": node_id, "installation_id": installation_id, "depends_on": list(dict.fromkeys(dependencies))}
+                {
+                    "id": node_id,
+                    "installation_id": installation_id,
+                    "depends_on": list(dict.fromkeys(dependencies)),
+                    "retries": retries,
+                    "require_approval": bool(node.get("require_approval", False)),
+                }
             )
         by_id = {node["id"]: node for node in normalized}
         for node in normalized:
@@ -1107,7 +1171,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user, workspace_id, authenticated = session_context(request)
         if not authenticated:
             raise HTTPException(status_code=401, detail="Sign in to inspect this run.")
-        run = services(request).platform.workflow_run(workflow_run_id, str(user["user_id"]), workspace_id)
+        run = services(request).platform.workflow_run_detail(workflow_run_id, str(user["user_id"]), workspace_id)
         if not run:
             raise HTTPException(status_code=404, detail="Workflow run not found")
         return {"run": run}
@@ -1141,6 +1205,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         outputs: dict[str, dict[str, Any]] = {}
         steps: list[dict[str, Any]] = []
         status = "completed"
+        run_started_ms = time.perf_counter()
         for node in ordered:
             installed = platform.installation(node["installation_id"], workspace_id)
             dependencies = {dep: outputs.get(dep, {}) for dep in node["depends_on"]}
@@ -1149,7 +1214,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 f"\n\nWorkflow input: {task}\n\nOutputs from earlier steps: "
                 f"{json.dumps(dependencies, default=str)[:8000]}"
             )
-            result = await state.client.run(prompt, allowed_tool_ids=installed["capabilities"])
+            retries = int(node.get("retries", 0) or 0)
+            max_attempts = 1 + max(0, retries)
+            attempts = 0
+            started_at = datetime.now(UTC).isoformat()
+            step_t0 = time.perf_counter()
+            result = None
+            while attempts < max_attempts:
+                attempts += 1
+                result = await state.client.run(prompt, allowed_tool_ids=installed["capabilities"])
+                if result.status.value == "completed":
+                    break
+            finished_at = datetime.now(UTC).isoformat()
+            duration_ms = int((time.perf_counter() - step_t0) * 1000)
+            assert result is not None
             state.traces.set_owner(result.task_id, str(user["user_id"]), workspace_id)
             step = {
                 "step_id": node["id"],
@@ -1158,13 +1236,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "status": result.status.value,
                 "answer": result.answer,
                 "error": result.error,
+                "started_at": started_at,
+                "finished_at": finished_at,
+                "duration_ms": duration_ms,
+                "attempts": attempts,
+                "max_attempts": max_attempts,
+                "retries": retries,
             }
             steps.append(step)
             if result.status.value != "completed":
                 status = "failed" if not any(item["status"] == "completed" for item in steps) else "partial"
                 break
             outputs[node["id"]] = {"answer": result.answer, "task_id": result.task_id}
-        result_payload = {"steps": steps, "outputs": outputs}
+        result_payload = {
+            "steps": steps,
+            "outputs": outputs,
+            "total_duration_ms": int((time.perf_counter() - run_started_ms) * 1000),
+        }
         platform.finish_workflow_run(workflow_run_id, workspace_id, status, result_payload)
         platform.audit(str(user["user_id"]), workspace_id, "workflow.run", workflow_run_id)
         return {
@@ -1176,6 +1264,414 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 **result_payload,
             }
         }
+
+    @application.post("/api/workflows/{workflow_id}/runs/durable")
+    async def run_workflow_graph_durable(workflow_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Start a checkpointed workflow run in the background.
+
+        Same validation + execution engine as ``POST runs``; adds durable
+        checkpoints at every step boundary, pause/resume, replay, recovery,
+        per-node bounded retry, and per-node ``require_approval`` human
+        checkpoints.  Returns immediately; poll
+        ``GET /api/workflow-runs/{id}`` for step-level progress.
+        """
+        from app.workflow_durable import spawn_fresh
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to run a saved workflow.")
+        user_id = str(user["user_id"])
+        workflow = state.platform.workflow_graph(
+            workflow_id, str(payload.get("version_id")) if payload.get("version_id") else None, user_id, workspace_id
+        )
+        if not workflow:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id)
+        if errors:
+            raise HTTPException(
+                status_code=409, detail={"message": "This workflow is not ready to run.", "errors": errors}
+            )
+        task = str(payload.get("input", "")).strip()
+        if len(task) < 3:
+            raise HTTPException(status_code=422, detail="Describe what you want the workflow to do.")
+        workflow_run_id = state.platform.start_workflow_run(
+            workflow_id, workflow["version_id"], user_id, workspace_id, task
+        )
+        spawn_fresh(state, workflow_run_id, ordered, task, user_id=user_id, workspace_id=workspace_id)
+        state.platform.audit(user_id, workspace_id, "workflow.durable_started", workflow_run_id)
+        return {
+            "run": {
+                "workflow_run_id": workflow_run_id,
+                "workflow_id": workflow_id,
+                "version_id": workflow["version_id"],
+                "status": "running",
+            }
+        }
+
+    def _workflow_run_ctx(request: Request, workflow_run_id: str) -> tuple[Any, dict[str, Any], str, str, str]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to manage a workflow run.")
+        user_id = str(user["user_id"])
+        run = state.platform.workflow_run_detail(workflow_run_id, user_id, workspace_id)
+        if not run:
+            raise HTTPException(status_code=404, detail="Workflow run not found")
+        return state, run, user_id, workspace_id, workflow_run_id
+
+    @application.post("/api/workflow-runs/{workflow_run_id}/pause")
+    async def pause_workflow_run(workflow_run_id: str, request: Request) -> dict[str, Any]:
+        state, run, user_id, workspace_id, run_id = _workflow_run_ctx(request, workflow_run_id)
+        if run["status"] == "running":
+            state.platform.update_workflow_run(run_id, workspace_id, pause_requested=True)
+            state.platform.audit(user_id, workspace_id, "workflow.pause", run_id)
+        paused = run["status"] == "running"
+        return {"run": {"workflow_run_id": run_id, "status": run["status"], "pause_requested": paused}}
+
+    @application.post("/api/workflow-runs/{workflow_run_id}/resume")
+    async def resume_workflow_run(workflow_run_id: str, request: Request) -> dict[str, Any]:
+        from app.workflow_durable import restore_and_spawn
+
+        state, run, user_id, workspace_id, run_id = _workflow_run_ctx(request, workflow_run_id)
+        if run["status"] != "paused":
+            raise HTTPException(status_code=409, detail=f"Run is {run['status']}, not paused.")
+        state.platform.update_workflow_run(run_id, workspace_id, status="running", pause_requested=False)
+        restore_and_spawn(state, run, user_id=user_id, workspace_id=workspace_id, workflow_run_id=run_id)
+        state.platform.audit(user_id, workspace_id, "workflow.resume", run_id)
+        return {"run": {"workflow_run_id": run_id, "status": "running"}}
+
+    @application.post("/api/workflow-runs/{workflow_run_id}/recover")
+    async def recover_workflow_run(workflow_run_id: str, request: Request) -> dict[str, Any]:
+        """Restart a failed or paused run from its first incomplete step,
+        reusing outputs from steps that already completed."""
+        from app.workflow_durable import checkpoint_of, restore_and_spawn
+
+        state, run, user_id, workspace_id, run_id = _workflow_run_ctx(request, workflow_run_id)
+        if run["status"] not in {"failed", "partial", "paused", "rejected", "canceled"}:
+            raise HTTPException(status_code=409, detail=f"Run is {run['status']}; nothing to recover.")
+        checkpoint = checkpoint_of(run)
+        pending = str(checkpoint.get("pending_node_id") or "")
+        steps = [step for step in (checkpoint.get("steps") or []) if step.get("step_id") != pending]
+        checkpoint.update(
+            steps=steps,
+            pending_node_id="",
+            awaiting_approval=False,
+        )
+        checkpoint.setdefault("approvals", checkpoint.get("approvals") or [])
+        checkpoint.setdefault("approval_log", checkpoint.get("approval_log") or [])
+        checkpoint.setdefault("ordered", checkpoint.get("ordered") or [])
+        checkpoint.setdefault("outputs", checkpoint.get("outputs") or {})
+        checkpoint.setdefault("next_index", int(checkpoint.get("next_index") or 0))
+        checkpoint["task"] = checkpoint.get("task") or run.get("input_text") or ""
+        state.platform.update_workflow_run(
+            run_id, workspace_id, status="running", checkpoint=checkpoint, pause_requested=False
+        )
+        restore_and_spawn(
+            state, {**run, "checkpoint": checkpoint}, user_id=user_id, workspace_id=workspace_id, workflow_run_id=run_id
+        )
+        state.platform.audit(user_id, workspace_id, "workflow.recover", run_id)
+        return {
+            "run": {
+                "workflow_run_id": run_id,
+                "status": "running",
+                "recovered_from_step": pending or checkpoint.get("next_index"),
+            }
+        }
+
+    @application.post("/api/workflow-runs/{workflow_run_id}/replay")
+    async def replay_workflow_run(workflow_run_id: str, request: Request) -> dict[str, Any]:
+        """Re-execute a recorded run as a NEW run on the same workflow
+        version + input; the original run is preserved."""
+        from app.workflow_durable import spawn_fresh
+
+        state, run, user_id, workspace_id, run_id = _workflow_run_ctx(request, workflow_run_id)
+        workflow = state.platform.workflow_graph(run["workflow_id"], run["version_id"], user_id, workspace_id)
+        if not workflow:
+            raise HTTPException(status_code=404, detail="Workflow version not found.")
+        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id)
+        if errors:
+            raise HTTPException(
+                status_code=409, detail={"message": "This workflow is not ready to run.", "errors": errors}
+            )
+        task = run.get("input_text") or ""
+        if len(str(task).strip()) < 3:
+            raise HTTPException(status_code=422, detail="Recorded run has no usable input.")
+        new_run_id = state.platform.start_workflow_run(
+            run["workflow_id"], run["version_id"], user_id, workspace_id, str(task)
+        )
+        spawn_fresh(state, new_run_id, ordered, str(task), user_id=user_id, workspace_id=workspace_id)
+        state.platform.audit(user_id, workspace_id, "workflow.replay", run_id)
+        return {
+            "run": {
+                "workflow_run_id": new_run_id,
+                "replays": run_id,
+                "workflow_id": run["workflow_id"],
+                "status": "running",
+            }
+        }
+
+    @application.post("/api/workflow-runs/{workflow_run_id}/approve")
+    async def approve_workflow_checkpoint(
+        workflow_run_id: str, request: Request, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return await _workflow_approval_decision(workflow_run_id, payload or {}, request, decision="approved")
+
+    @application.post("/api/workflow-runs/{workflow_run_id}/reject")
+    async def reject_workflow_checkpoint(
+        workflow_run_id: str, request: Request, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        return await _workflow_approval_decision(workflow_run_id, payload or {}, request, decision="rejected")
+
+    async def _workflow_approval_decision(
+        workflow_run_id: str, payload: dict[str, Any], request: Request, *, decision: str
+    ) -> dict[str, Any]:
+        from app.workflow_durable import _result_payload, checkpoint_of, restore_and_spawn
+
+        state, run, user_id, workspace_id, run_id = _workflow_run_ctx(request, workflow_run_id)
+        if run["status"] != "awaiting_approval":
+            raise HTTPException(status_code=409, detail=f"Run is {run['status']}, not awaiting approval.")
+        checkpoint = checkpoint_of(run)
+        pending = str(checkpoint.get("pending_node_id") or "")
+        note = str(payload.get("note") or "")[:500]
+        log = list(checkpoint.get("approval_log") or [])
+        log.append(
+            {
+                "node_id": pending,
+                "action": decision,
+                "user_id": user_id,
+                "at": datetime.now(UTC).isoformat(),
+                "note": note,
+            }
+        )
+        checkpoint["approval_log"] = log
+        checkpoint["awaiting_approval"] = False
+        checkpoint["pending_node_id"] = ""
+
+        if decision == "approved":
+            approvals = list(checkpoint.get("approvals") or [])
+            if pending and pending not in approvals:
+                approvals.append(pending)
+            checkpoint["approvals"] = approvals
+            state.platform.update_workflow_run(run_id, workspace_id, status="running", checkpoint=checkpoint)
+            restore_and_spawn(
+                state,
+                {**run, "checkpoint": checkpoint},
+                user_id=user_id,
+                workspace_id=workspace_id,
+                workflow_run_id=run_id,
+            )
+            state.platform.audit(user_id, workspace_id, "workflow.approve", f"{run_id}:{pending}")
+            return {"run": {"workflow_run_id": run_id, "status": "running", "approved": pending}}
+
+        result = _result_payload(checkpoint.get("steps") or [], checkpoint.get("outputs") or {})
+        result["rejection"] = {"node_id": pending, "by": user_id, "note": note, "at": datetime.now(UTC).isoformat()}
+        state.platform.update_workflow_run(
+            run_id, workspace_id, status="rejected", checkpoint=checkpoint, result=result, finished=True
+        )
+        state.platform.audit(user_id, workspace_id, "workflow.reject", f"{run_id}:{pending}")
+        return {"run": {"workflow_run_id": run_id, "status": "rejected", "rejected": pending, "note": note}}
+
+    @application.get("/api/skills")
+    async def list_skills(
+        request: Request, q: str = Query(default="", max_length=300), category: str = Query(default="", max_length=60)
+    ) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, _authenticated = session_context(request)
+        del user
+        skills = SkillsMarketplace(services(request).platform).list(workspace_id, query=q, category=category)
+        return {"skills": skills, "count": len(skills)}
+
+    @application.get("/api/skills/installed")
+    async def list_installed_skills(request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to see installed skills.")
+        return {"installed": SkillsMarketplace(services(request).platform).installed(workspace_id)}
+
+    @application.get("/api/skills/{skill_id}")
+    async def get_skill(skill_id: str, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, _authenticated = session_context(request)
+        del user
+        marketplace = SkillsMarketplace(services(request).platform)
+        skill = marketplace.get(skill_id, workspace_id, include_private=True) if _authenticated else marketplace.get(
+            skill_id, workspace_id
+        )
+        if not skill:
+            raise HTTPException(status_code=404, detail="Skill not found")
+        return {"skill": skill}
+
+    @application.get("/api/skills/{skill_id}/versions")
+    async def list_skill_versions(skill_id: str, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, _authenticated = session_context(request)
+        del user
+        return {"versions": SkillsMarketplace(services(request).platform).versions(skill_id, workspace_id)}
+
+    @application.post("/api/skills")
+    async def create_skill(payload: SkillCreate, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to publish a skill.")
+        try:
+            skill = SkillsMarketplace(services(request).platform).create(
+                str(user["user_id"]),
+                workspace_id,
+                name=payload.name,
+                instructions=payload.instructions,
+                summary=payload.summary,
+                category=payload.category,
+                tags=payload.tags,
+                capabilities=payload.capabilities,
+                visibility=payload.visibility,
+                version=payload.version,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(
+                status_code=409, detail="A skill with that name already exists in this workspace."
+            ) from exc
+        return {"skill": skill}
+
+    @application.post("/api/skills/{skill_id}/versions")
+    async def create_skill_version(skill_id: str, payload: SkillVersionCreate, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to version a skill.")
+        try:
+            version = SkillsMarketplace(services(request).platform).new_version(
+                skill_id,
+                str(user["user_id"]),
+                workspace_id,
+                version=payload.version,
+                instructions=payload.instructions,
+                summary=payload.summary,
+                capabilities=payload.capabilities,
+                changelog=payload.changelog,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(status_code=409, detail="That version already exists for this skill.") from exc
+        return {"version": version}
+
+    @application.post("/api/skills/{skill_id}/install")
+    async def install_skill(skill_id: str, payload: SkillInstall, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to install a skill.")
+        try:
+            installation = SkillsMarketplace(services(request).platform).install(
+                skill_id, str(user["user_id"]), workspace_id, version=payload.version
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"installation": installation}
+
+    @application.post("/api/skills/{skill_id}/upgrade")
+    async def upgrade_skill(skill_id: str, payload: SkillInstall, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to manage skills.")
+        try:
+            installation = SkillsMarketplace(services(request).platform).upgrade(
+                skill_id, str(user["user_id"]), workspace_id, version=payload.version or ""
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"installation": installation}
+
+    @application.post("/api/skills/{skill_id}/create-agent")
+    async def create_agent_from_skill(skill_id: str, payload: SkillCreateAgent, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to create an agent.")
+        try:
+            agent = SkillsMarketplace(services(request).platform).create_agent_from_skill(
+                skill_id, str(user["user_id"]), workspace_id, name=payload.name, visibility=payload.visibility
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"agent": agent}
+
+    @application.patch("/api/skills/{skill_id}")
+    async def update_skill(skill_id: str, payload: SkillUpdate, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to edit a skill.")
+        try:
+            skill = SkillsMarketplace(services(request).platform).update(
+                skill_id,
+                str(user["user_id"]),
+                workspace_id,
+                name=payload.name,
+                summary=payload.summary,
+                category=payload.category,
+                tags=payload.tags,
+                visibility=payload.visibility,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"skill": skill}
+
+    @application.delete("/api/skills/{skill_id}")
+    async def delete_skill(skill_id: str, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to remove a skill.")
+        try:
+            SkillsMarketplace(services(request).platform).delete(skill_id, str(user["user_id"]), workspace_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        return {"deleted": True}
+
+    @application.patch("/api/skills/installations/{installation_id}")
+    async def toggle_skill_installation(installation_id: str, payload: SkillToggle, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to manage skills.")
+        if not SkillsMarketplace(services(request).platform).set_enabled(
+            installation_id, str(user["user_id"]), workspace_id, payload.enabled
+        ):
+            raise HTTPException(status_code=404, detail="Installed skill not found.")
+        return {"enabled": payload.enabled}
+
+    @application.delete("/api/skills/installations/{installation_id}")
+    async def uninstall_skill(installation_id: str, request: Request) -> dict[str, Any]:
+        from app.skills import SkillsMarketplace
+
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to manage skills.")
+        removed = SkillsMarketplace(services(request).platform).uninstall(
+            installation_id, str(user["user_id"]), workspace_id
+        )
+        if not removed:
+            raise HTTPException(status_code=404, detail="Installed skill not found.")
+        return {"removed": True}
 
     @application.get("/api/notifications")
     async def list_notifications(request: Request, limit: int = Query(default=30, ge=1, le=100)) -> dict[str, Any]:
@@ -1835,6 +2331,103 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             item.pop("workspace_id", None)
         return {"agents": public_agents}
 
+    @application.get("/api/marketplace/match")
+    async def marketplace_match(
+        request: Request,
+        capability: str = Query(default="", max_length=120),
+        q: str = Query(default="", max_length=500),
+        min_trust: float = Query(default=0.0, ge=0.0, le=1.0),
+        require_evidence: bool = False,
+        limit: int = Query(default=10, ge=1, le=100),
+    ) -> dict[str, Any]:
+        """Ranked capability/provider matching via the wired CapabilityMarketplace.
+
+        Ranking logic lives in CapabilityMarketplace.match (trust + evidence);
+        this endpoint only resolves capability (from ?q= via the retriever when
+        omitted) and serializes results with reasons and evidence references.
+        """
+        state = services(request)
+        market = getattr(state, "marketplace", None)
+        if market is None:
+            return {"capability": capability, "matches": [], "count": 0}
+        resolved = capability.strip()
+        if not resolved and q.strip():
+            hits = state.retriever.search(q.strip(), top_k=1)
+            if hits:
+                resolved = str(hits[0][0].capability or "")
+        if not resolved:
+            return {"capability": resolved, "matches": [], "count": 0}
+        matches = market.match(resolved, min_trust=min_trust, require_evidence=require_evidence)[:limit]
+        return {
+            "capability": resolved,
+            "count": len(matches),
+            "matches": [
+                {
+                    "provider": m.listing.provider,
+                    "capability": m.listing.capability,
+                    "kind": m.listing.kind,
+                    "description": m.listing.description,
+                    "trust": m.listing.trust,
+                    "evidence": m.listing.evidence,
+                    "score": m.score,
+                    "reasons": m.reasons,
+                }
+                for m in matches
+            ],
+        }
+
+    @application.get("/api/agent-search")
+    async def agent_search(
+        request: Request,
+        q: str = Query(default="", max_length=500),
+        limit: int = Query(default=10, ge=1, le=50),
+    ) -> dict[str, Any]:
+        """Ranked natural-language discovery over published agents.
+
+        Scoring is deterministic over real stored fields and measured trust;
+        no match scores are invented.  External registered agents are listed
+        separately at ``GET /api/external-agents``.
+        """
+        from app.agents.agent_discovery import rank_agents
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        agents = (
+            state.platform.list_agents(str(user["user_id"]), workspace_id)
+            if authenticated
+            else state.platform.list_agents(public_only=True)
+        )
+        published = [item for item in agents if item.get("version_status") == "published"]
+        for item in published:
+            item.pop("owner_user_id", None)
+            item.pop("workspace_id", None)
+
+        tools = {tool.id: tool for tool in state.graph.all()}
+
+        def tool_for(tool_id: str) -> dict[str, Any] | None:
+            tool = tools.get(tool_id)
+            if tool is None:
+                return None
+            try:
+                return tool.model_dump(mode="json")
+            except AttributeError:
+                return dict(tool)  # pragma: no cover - non-pydantic graphs
+
+        def trust_for(provider_id: str, capability: str = "") -> dict[str, Any]:
+            try:
+                return state.trust.get(provider_id, capability or None)
+            except TypeError:
+                return state.trust.get(provider_id)
+
+        results = rank_agents(
+            q,
+            published,
+            trust_for=trust_for,
+            tool_for=tool_for,
+            limit=limit,
+        )
+        return {"query": q, "count": len(results), "agents": results}
+
     @application.get("/api/agents/{agent_id}")
     async def get_agent(agent_id: str, request: Request) -> dict[str, Any]:
         state = services(request)
@@ -1849,6 +2442,109 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         agent.pop("owner_user_id", None)
         agent.pop("workspace_id", None)
         return {"agent": agent}
+
+    @application.get("/api/external-agents")
+    async def list_external_agents(request: Request) -> dict[str, Any]:
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to view registered external agents.")
+        return {"agents": services(request).platform.external_agents(workspace_id)}
+
+    @application.post("/api/external-agents/message")
+    async def send_external_agent_message(payload: ExternalAgentMessage, request: Request) -> dict[str, Any]:
+        """Send a real A2A ``message/send`` task to a registered external agent.
+
+        The agent must already be registered in this workspace.  Errors,
+        rejections, malformed responses and timeouts are returned honestly;
+        nothing is simulated.  Sends are auditable.
+        """
+        from app.agents.external_registry import EndpointRejected, assert_safe_endpoint_url, send_a2a_message
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to contact an external agent.")
+        try:
+            endpoint = assert_safe_endpoint_url(payload.endpoint.strip())
+        except EndpointRejected as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        registered = next(
+            (
+                item
+                for item in state.platform.external_agents(workspace_id)
+                if item.get("endpoint_url") == endpoint
+            ),
+            None,
+        )
+        if not registered:
+            raise HTTPException(status_code=404, detail="External agent not registered in this workspace.")
+
+        result = await run_in_threadpool(
+            send_a2a_message,
+            endpoint,
+            payload.message,
+            rpc_url=str(registered.get("rpc_url") or endpoint),
+            capability=_first_skill_name(registered),
+            timeout=float(payload.timeout_seconds),
+        )
+        state.platform.audit(
+            str(user["user_id"]),
+            workspace_id,
+            "agent.external_message",
+            f"{endpoint}:{result.get('status', 'unknown')}",
+        )
+        return {"result": result, "agent": {"name": registered.get("name"), "endpoint_url": endpoint}}
+
+    @application.post("/api/external-agents")
+    async def register_external_agent(payload: ExternalAgentRegister, request: Request) -> dict[str, Any]:
+        """Register an external A2A agent by endpoint URL.
+
+        The endpoint is validated and probed before anything is stored: an
+        unsafe URL is refused without being contacted, a missing Agent Card
+        is refused, and a card without positive A2A evidence is stored only
+        as *partially* verified.  Nothing is ever reported as verified
+        without the endpoint proving it.
+        """
+        from app.agents.external_registry import EndpointRejected, verify_endpoint
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to register an external agent.")
+        endpoint = payload.endpoint.strip()
+        try:
+            result = verify_endpoint(endpoint)
+        except EndpointRejected as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not result.ok:
+            failed = [check for check in result.checks if not check.passed]
+            detail = failed[0].detail if failed else "The endpoint could not be verified."
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "This endpoint could not be registered.", "reason": detail},
+            )
+        listing = dict(result.listing)
+        listing["card"] = listing.pop("card", {}) or {}
+        stored = state.platform.upsert_external_agent(
+            str(user["user_id"]), workspace_id, listing.get("endpoint") or endpoint, listing, result.as_dict()
+        )
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "agent.external_registered", listing.get("endpoint") or endpoint
+        )
+        return {"agent": stored, "verification": result.as_dict()}
+
+    @application.delete("/api/external-agents/{endpoint_path:path}")
+    async def remove_external_agent(endpoint_path: str, request: Request) -> dict[str, Any]:
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to manage external agents.")
+        # The path segment arrives percent-decoded; rebuild the URL form.
+        endpoint = unquote(endpoint_path)
+        if not services(request).platform.delete_external_agent(endpoint, workspace_id):
+            raise HTTPException(status_code=404, detail="External agent not found in this workspace.")
+        services(request).platform.audit(str(user["user_id"]), workspace_id, "agent.external_removed", endpoint)
+        return {"removed": True, "endpoint": endpoint}
 
     @application.post("/api/agents/{agent_id}/publish")
     async def publish_agent(agent_id: str, request: Request) -> dict[str, Any]:

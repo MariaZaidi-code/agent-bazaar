@@ -225,6 +225,19 @@ class OntologyGovernanceStore:
             self._save_locked()
             return proposal.model_copy(deep=True)
 
+    def replace(self, proposal: OntologyProposal) -> OntologyProposal:
+        """Persist a caller-transformed copy (normalization/approval helpers).
+
+        Existence is enforced; transition legality is the caller's job (the
+        pure helpers in app.integration.nvidia_* validate preconditions).
+        """
+        with self._lock:
+            if proposal.proposal_id not in self._proposals:
+                raise KeyError(proposal.proposal_id)
+            self._proposals[proposal.proposal_id] = proposal.model_copy(deep=True)
+            self._save_locked()
+            return proposal.model_copy(deep=True)
+
     def supersede(
         self,
         old_id: str,

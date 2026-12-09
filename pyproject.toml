@@ -63,7 +63,7 @@ markers = ["visual: browser visual regression snapshots (set RUN_VISUAL=1)"]
 [tool.ruff]
 line-length = 120
 target-version = "py311"
-extend-exclude = [".venv", ".cache", "outputs", "data"]
+extend-exclude = [".venv", ".cache", "outputs", "data", "integrations"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

@@ -395,6 +395,65 @@ class ListingIngestRequest(BaseModel):
     docs_url: str = ""
 
 
+class ExternalAgentRegister(BaseModel):
+    """Submission for an external A2A agent listing.
+
+    Only the endpoint is submitted.  Name, provider, description and skills
+    are extracted from the Agent Card the endpoint publishes, so a listing
+    cannot disagree with what the agent says about itself.
+    """
+
+    endpoint: str = Field(min_length=8, max_length=500)
+
+
+class ExternalAgentMessage(BaseModel):
+    """Send a task message to a registered, verified external A2A agent."""
+
+    endpoint: str = Field(min_length=8, max_length=500)
+    message: str = Field(min_length=1, max_length=8000)
+    timeout_seconds: int = Field(default=15, ge=1, le=60)
+
+
+class SkillCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    instructions: str = Field(min_length=1, max_length=20000)
+    summary: str = Field(default="", max_length=500)
+    category: str = Field(default="custom", max_length=60)
+    tags: list[str] = Field(default_factory=list)
+    capabilities: list[str] = Field(default_factory=list)
+    visibility: str = Field(default="private")
+    version: str = Field(default="1.0.0", max_length=32)
+
+
+class SkillVersionCreate(BaseModel):
+    version: str = Field(min_length=5, max_length=32)
+    instructions: str = Field(min_length=1, max_length=20000)
+    summary: str = Field(default="", max_length=500)
+    capabilities: list[str] | None = None
+    changelog: str = Field(default="", max_length=1000)
+
+
+class SkillUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=120)
+    summary: str | None = Field(default=None, max_length=500)
+    category: str | None = Field(default=None, max_length=60)
+    tags: list[str] | None = None
+    visibility: str | None = None
+
+
+class SkillInstall(BaseModel):
+    version: str = Field(default="", max_length=32)
+
+
+class SkillToggle(BaseModel):
+    enabled: bool
+
+
+class SkillCreateAgent(BaseModel):
+    name: str = Field(default="", max_length=120)
+    visibility: str = Field(default="private")
+
+
 class MonitoringSnapshot(BaseModel):
     trust: list[dict[str, Any]] = Field(default_factory=list)
     breakers: list[dict[str, Any]] = Field(default_factory=list)

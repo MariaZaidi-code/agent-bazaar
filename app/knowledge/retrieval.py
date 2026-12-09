@@ -115,10 +115,16 @@ class GraphRAGRetriever:
         graph: ToolKnowledgeGraph,
         top_k: int = 8,
         expansion: int = 3,
+        synonym_provider=None,
     ) -> None:
         self.graph = graph
         self.top_k = top_k
         self.expansion = expansion
+        # Callable[[], dict[str, str]] mapping a lowercased alias phrase to
+        # canonical expansion text (concept local name + label), sourced from
+        # governed KG synonyms (SKOS.altLabel). Promoted synonyms therefore
+        # affect discovery immediately; no stale rebuild needed.
+        self.synonym_provider = synonym_provider
         self.rebuild()
 
     def rebuild(self) -> None:
@@ -136,7 +142,21 @@ class GraphRAGRetriever:
         allowed = {tool.id for tool in self.graph.all() if capability is None or tool.capability == capability}
         if not allowed:
             return []
-        ranked = [(doc_id, score) for doc_id, score in self.index.search(query, 50) if doc_id in allowed]
+        applied_synonyms: list[str] = []
+        effective_query = query
+        if self.synonym_provider is not None:
+            try:
+                aliases = self.synonym_provider() or {}
+            except Exception:
+                aliases = {}
+            lowered = query.lower()
+            for alias in sorted(aliases, key=len, reverse=True):
+                if not alias:
+                    continue
+                if re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", lowered):
+                    effective_query = effective_query + " " + aliases[alias]
+                    applied_synonyms.append(alias)
+        ranked = [(doc_id, score) for doc_id, score in self.index.search(effective_query, 50) if doc_id in allowed]
         if not ranked:
             ranked = [(doc_id, 0.0) for doc_id in allowed]
         maximum = max((score for _, score in ranked), default=0.0)
@@ -162,6 +182,12 @@ class GraphRAGRetriever:
                             bonus,
                             results[neighbor.id][1] + [f"graph neighbour of {seed}"],
                         )
+        if applied_synonyms:
+            for doc_id, (score, reasons) in list(results.items()):
+                merged = [f"synonym expansion: {a}" for a in applied_synonyms] + [
+                    r for r in reasons if not r.startswith("synonym expansion:")
+                ]
+                results[doc_id] = (score, merged)
         ordered = sorted(results.items(), key=lambda item: (-item[1][0], item[0]))[:limit]
         output = []
         for doc_id, (score, reasons) in ordered:

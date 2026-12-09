@@ -1,0 +1,234 @@
+# Open-source attributions
+
+This document records what was harvested from external open-source
+repositories into AgentBazaar, under which licence, what was changed, and
+what was rejected.  Reference clones live outside the application in
+`Temp/opencode/oss_refs/`; they are never imported, served or run as part of
+AgentBazaar.  Only the specific adaptations documented here are incorporated.
+
+**Rule applied throughout:** verify the repository's *actual* `LICENSE` file
+and actual source code before reusing anything.  No code was copied from
+repositories without a compatible permissive licence.  Nothing was copied
+verbatim unless marked; adapted concepts and independently implemented
+patterns are recorded honestly as such.  No external repository was merged as
+a separate application, service, registry, database or frontend.
+
+---
+
+## A. Sources from which code concepts / implementations were integrated
+
+### A1. `zfdang/agent-registry` — MIT
+
+- **Original copyright:** `Copyright (c) 2026 Zhengfa Dang`.
+- **Licence text:** `docs/third_party/agent-registry-MIT-LICENSE.txt`
+  (unmodified copy of the upstream `LICENSE`).
+- **Obligation:** retain the copyright notice and permission notice in all
+  copies or substantial portions.  No attribution-in-UI, no copyleft.
+- **Upstream inspected (source, tests, `go.mod`, docs):** `pkg/probe/guard.go`,
+  `pkg/probe/client.go`, `pkg/service/pipeline.go`, `pkg/service/agents.go`,
+  `pkg/service/card.go`, `pkg/service/rollup.go`, `pkg/service/status.go`,
+  `pkg/mcpserver`, `pkg/middleware`, `pkg/model`, `pkg/client`, `web/`,
+  `docs/`, `LICENSE`, `README.md`.  **Go toolchain was unavailable, so the
+  upstream test suite could not be executed**; it is reported as *not run*,
+  not *passed*.
+- **What was reused (ADAPTED REUSE / ALGORITHM REUSE, ported to Python; not
+  verbatim copies):**
+  - SSRF `CheckIP` address classification + `CheckDial` connect-time
+    re-validation (DNS-rebinding protection) → `app/agents/external_registry.py`
+    `_PinnedBackend`, `_addresses_for`, `_is_forbidden_address`.
+  - Blocked address classes: loopback, unspecified, multicast, link-local
+    (incl. `169.254.0.0/16` + `fe80::/10` cloud metadata + `100.64.0.0/10`
+    CGNAT + `fc00::/7` ULA + RFC1918 + reserved; plus `169.254.169.254`,
+    `169.254.170.2`, `100.100.100.200`, cloud-metadata hostnames;
+    IPv4-mapped IPv6 handled; credentials in URL refused; https-only probe
+    noted).
+  - Guarded-client shape: `Timeout`, `MaxBodyBytes`, `MaxRedirects`, redirect
+    re-validation (origin-pinning noted; this port re-validates SSRF safety
+    and rejects cross-scheme/cross-host redirects to private addresses; it
+    does **not** require same-origin public redirects), `Proxy` disabled.
+  - **L1 verification contract:** candidate well-known paths
+    `/.well-known/agent-card.json`, `/.well-known/agent.json`; validity =
+    name + endpoint; failure attempts recorded; content-addressing concept.
+    This port's card extraction tolerates missing optional fields; it does
+    not strip `security*` keys (it reads only what it needs).
+  - **L2 verification contract:** `passesProbe` — a result passes; an
+    `InvalidParams` (-32602) rejection passes (it proves the method exists);
+    A2A-defined server error codes in `-32000..-32099` pass; **`-32601
+    MethodNotFound` never passes**.  This port probes `message/send`.
+  - **Listing semantics:** the endpoint URL is the identity; re-submitting
+    the same endpoint updates the listing; re-verification required before
+    listing; metadata is read from the card itself, never typed by the
+    submitter; verification status *Verified* vs *Partially verified* (valid
+    card, failed protocol probe); per-check breakdown shown.
+  - **Validation→register transaction concept** (not implemented verbatim;
+    this port verifies before a single upsert; the repo's 15-minute
+    validation-token `Register` flow was not ported).
+- **Modifications made:** reimplemented in Python against AgentBazaar's
+  `PlatformStore`, SQLite `external_agents` table, `session_context`
+  authorization, workspace isolation and `audit`.  No Go code copied.
+- **Not adopted:** `CORS *`, in-memory rate limiter (AgentBazaar has its
+  own), React `web/`, in-memory task store, `GET /agent` proxying (external
+  agents are *registered + verified + discoverable* in this build; proxying
+  A2A tasks to them is explicitly not enabled), permissive env/proxy
+  transport.  `escape_like` not needed (no matching LIKE query added).
+
+### A2. `ofeist/agentarium` — Apache License 2.0
+
+- **Original copyright:** upstream `LICENSE` contains only the Apache-2.0
+  appendix placeholder; no additional copyright line.  Copyright remains
+  with the upstream authors.
+- **Licence text:** `docs/third_party/agentarium-Apache-2.0-LICENSE.txt`
+  (unmodified copy).
+- **Obligation (if copying code):** ship LICENSE; mark modified files; retain
+  attribution; include NOTICE if any (none exists upstream); no trademark
+  rights; patent grant per Apache-2.0 §3.  No verbatim lines are copied
+  into this file; concepts below are independently implemented adaptations.
+- **Upstream inspected:** `registry/app.py`, `registry/agents/*.yaml`,
+  `orchestrator/run_demo.py`, `agents/`, `tests/`, `docs/`, `LICENSE`.
+  Upstream tests were executed in the reference clone: **10 passed**.
+- **What was reused (ADAPTED REUSE / DESIGN REFERENCE):**
+  - `AgentRegistration` metadata shape: name, version, description, endpoint,
+    capabilities, input/output schema vocabulary, runtime vocabulary
+    (`packaged-agent` vs `generic-llm-agent`, interaction modes).
+  - Validation concepts: `validate_endpoint`, `validate_capabilities`,
+    `validate_tool_refs` → in this port, verification is driven by what the
+    remote Agent Card itself declares; capability lists are normalised
+    (blanks dropped) and bounded.
+  - Registration semantics: upsert keyed by endpoint identity instead of
+    (name, version); conflicting duplicate rejected.
+  - Capability → agent resolution (`resolve_required_agent`: find matching
+    agents, pick match) → `app/agents/agent_discovery.rank_agents`.
+  - Composition concept (chaining outputs from earlier steps) → already
+    present in AgentBazaar workflow `outputs` / `depends_on`; not
+    re-implemented.
+- **Modifications made:** persistence moved from in-memory list to SQLite
+  `external_agents`; **SSRF hardening added** (upstream only checks URL
+  shape, and its invocation path fetches arbitrary endpoints without SSRF
+  protection — deliberately not copied); **authorization + audit added**;
+  workspace scoping added; cloud safety limits added.
+- **Not adopted:** demo agents (reader/math/report-writer), Docker Compose,
+  YAML registration files, unauthenticated registration (a real flaw
+  upstream), `requests` invocation helper (would need SSRF guarding).
+
+### A3. `luthersystems/agentsearch` — MIT
+
+- **Original copyright:** `Copyright (c) 2026 Luther Systems`.
+- **Licence text:** `docs/third_party/agentsearch-MIT-LICENSE.txt`.
+- **Obligation:** retain copyright + permission notice in copies or
+  substantial portions.  No NOTICE.  No verbatim code exists upstream to
+  copy: **the scoring pipeline lives in a separate repository; this repo
+  ships only an MCP proxy, an OpenAPI spec, an Agent Card and
+  documentation.**
+- **Upstream inspected:** `mcp/src/index.ts`, `openapi/openapi.json`,
+  `agent-card/agent.json`, `docs/methodology.md`, `scripts/`, `LICENSE`.
+  Upstream test suites: **no test script exists**; TypeScript `build`
+  verified clean in a temporary copy; `bash` tests unavailable on Windows.
+- **What was reused (ALGORITHM REUSE at spec level; contract shapes
+  DIRECT-reused in schema form; implementation independently written):**
+  - Ranking contract `final_score = query_fit × overall`.
+  - Result fields `query_fit`, `overall_score`, `final_score`, `reasoning`,
+    plus match evidence; `SearchResult` schema shapes (min/max 0..1).
+  - Documented formula *concepts* (Blocker gates; Usability checks;
+    Fame/Usability/Functionality/CallGraph; `query_fit` + `overall`
+    combination).  **AgentBazaar deliberately does not** add LLM judging,
+    embeddings (`all-MiniLM-L6-v2`), Google search, or invented scores;
+    ranking uses only real stored fields + measured trust.  Honest
+    `evidence_level` (`none` / `limited` / `measured`) and neutral-not-
+    measured marking replace any fabricated precision.
+  - MCP argument-validation patterns (bounded integer limits, name
+    sanitisation, URL scheme checks, `.`/`..` segment safety); HTTP URL
+    validation.  Not ported to MCP (a Python MCP surface was not added).
+- **Modifications made:** `app/agents/agent_discovery.py` implements
+  deterministic token matching, stopword filtering, field weights,
+  trust aggregation from AgentBazaar's real `TrustRegistry`, dependency
+  reporting, reasoning strings; `GET /api/agent-search` exposes it;
+  agent-marketplace UI renders it.  No invented scores; agents with no
+  measured evidence are marked, not inflated.
+
+### A4. Patterns read + verified as evaluation references (no code copied)
+
+- **`vincenzo-afk/OpenAgentNet` — Apache-2.0, `Copyright 2026 OpenAgentNet
+  contributors`, no NOTICE.**  Source inspected in depth.  **No verbatim
+  code adopted.**  Concepts *evaluated* (not integrated in this change set):
+  composite trust components (outcome/latency/dispute/age), dispute +
+  endorsement anti-gaming, trust defaults honestly labelled, A2A envelope
+  ingress (dedup / TTL / signature verification / contract binding /
+  ordered result reporting), negotiation state machine + contract minting,
+  `validate_dag`, `topological_order`, discovery filters, safe scope
+  checks.  **Unsafe patterns explicitly not copied:** arbitrary `httpx`
+  posts to attacker-supplied endpoints without SSRF protection; missing
+  cross-agent ownership checks; `agent:all` blanket scope; non-constant-
+  time operator secret; replayable registration proof; `MethodNotFound`
+  probes; fabricated timeline `score_delta`s; `trust_score: None`;
+  fail-open `is_token_revoked`.  Licence obligations would apply (Apache
+  attribution + change notices + ship LICENSE; no NOTICE file) if any code
+  is ported later; no attribution notice is owed at present because no
+  material has been copied.
+- **`la-rebelion/agents-mission-control-panel` — MIT `Copyright (c) 2026
+  Builderz Labs`.**  README + structure + screenshots inspected; **no
+  source code harvested in this change set.**  Candidate *design-reference*
+  areas: task board, activity feed, monitoring, trace visualization, agent
+  health, security scanning, audit.  No React components copied; no
+  fabricated metrics.  Licence permits porting subject to copyright +
+  permission retention; no obligations triggered.
+- **`agennect-open` — MIT `Copyright (c) 2026 Agennect`.**  Source
+  inspected.  No verbatim reuse.  Reusable *patterns noted*: invocation
+  report contract (latency, status, sizes, error, caller), Agent Card
+  generation shape, MCP server directory fields, transactional registry
+  upsert + audit + webhook hooks, health/metrics.  **Unsafe patterns not
+  copied:** arbitrary `fetch(endpoint_url, ...)` without SSRF guarding;
+  `CORS *`; unauthenticated registration.  No obligations triggered; had
+  code been ported, copyright + permission would need retaining.
+
+---
+
+## B. Repositories cloned + inspected at licence level; **no code reused**
+
+| Repository | Licence | Reason not integrated in this change set |
+|---|---|---|
+| `loonghao/agentverse` | **None** | No licence file; Rust (incompatible); architecture conflicts. REJECTED for code. |
+| `vishakha2121/agentverse` | **None** (empty `LICENSE`; 373/374 files are 0-byte; single empty commit; `NOASSERTION`) | No code, no permission grant. REJECTED wholesale. |
+| `agentoperations/agent-registry` | **None** | No licence file in repo or subdirectory. REJECTED for code; repo inspection found partial overlap with A1. |
+| `Kwintspiracy/nodal-agents` | **None** | No licence. REJECTED. |
+| `a2-stuff/MultiClaw` | **None** | No licence. REJECTED. |
+| `SkillsCat/skillscat` | **AGPL-3.0** | Copyleft + network-use clause; incompatible with safe reuse here. REJECTED for code; design reference only. |
+| `iflytek/skillhub` | Apache-2.0 | Permissive, but **skills-package marketplace** scope; not source-inspected in depth; separate integration scope. Not reused in this change set. |
+| `coolzwc/open-skill-market` | MIT | Permissive, but skills-marketplace scope; not source-inspected in depth. Not reused. |
+| `Soonkeira/skill-nexus-hub` | MIT `Copyright (c) 2026 Skill Nexus Hub Contributors` | Permissive; **source inspected** (SQLAlchemy `skills`/`skill_versions` schema, `version`, `changelog`, `slug`, `tags`, `visibility`, `UNIQUE(skill_id, version)`, `latest_version_id`, version statuses; Postgres/React incompatible with our stack). **No verbatim code;** AgentBazaar `app/skills.py` independently implements SQLite + FastAPI skills marketplace reusing its vocabulary. Would require copyright + permission retention had code been ported. |
+| `OpenLinker-ai/openlinker-core` | Apache-2.0 | Permissive; not source-inspected in depth in this quota. Not reused. |
+| `sovontai/agora` | Apache-2.0 | Permissive; not source-inspected in depth. Not reused. |
+| `MarimerLLC/agentregistry` | MIT `Copyright (c) 2026 Marimer LLC` | Permissive; not source-inspected in depth. Not reused. |
+| `openspawn/openspawn` | MIT | Permissive; not source-inspected in depth. Not reused. |
+| `the-ai-buildr/agentic-os` | Apache-2.0 | Permissive; not source-inspected in depth. Not reused. |
+| `rcortx/kiwiq` | Apache-2.0 | Permissive; not source-inspected in depth. Not reused. |
+| `alexar76/aimarket-hub` | Apache-2.0 | Permissive; not source-inspected in depth. Not reused. |
+| `openwop/openwop` | Apache-2.0 + `LICENSE-DOCS` + `NOTICE` | Licence verified; source inspection (subagent) failed on model quota; **nothing copied**. AgentBazaar workflow *step timing + bounded retry* in this change set is original implementation motivated by the stated goal list, not verbatim OpenWOP code; NOTICE obligations are not triggered. |
+
+Correct upstream repository names for scan-failure rows are as listed on
+GitHub; no name is inferred beyond the user-provided URL.
+
+---
+
+## C. Dependency additions
+
+**None.** No new Python package, no new JS package, no infrastructure.  The
+guarded transport reuses the already-present `httpx` + `httpcore` stack.
+Third-party *source* material harvested is limited to concepts/algorithms +
+schema shapes listed above; original licence texts are shipped in
+`docs/third_party/`.
+
+## D. Summary of what was reused vs. reimplemented
+
+- **DIRECT REUSE:** schema/contract shapes (agentsearch `SearchResult`;
+  agent-registry `Check*` verification states + pass rules; agentarium
+  registration field vocabulary); MIT/Apache licence texts copied unmodified
+  into `docs/third_party/`.
+- **ADAPTED REUSE:** agent-registry SSRF + verification + listing semantics;
+  agentarium registration + upsert + capability-resolution concepts;
+  agennect-open reporting contract noted; OpenAgentNet evaluated.
+- **ALGORITHM REUSE:** agentsearch `final = query_fit × overall` + match
+  scoring shape; agent-registry `passesProbe`; agentarium
+  capability matching; (OpenWOP-style step status/retry implemented
+  originally for AgentBazaar).
+- **REJECTED:** unlicensed repos; empty repos; AGPL; incompatible stacks;
+  React frontends; heavy infra; verbatim unsafe patterns listed in §A.

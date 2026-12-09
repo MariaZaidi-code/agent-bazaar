@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from typing import Any
 
 from agent_bazaar.ontology.governance import OntologyGovernanceStore
+from app.a2a.broker import Broker
+from app.a2a.marketplace import CapabilityMarketplace, Listing
 from app.agents.agent_registry import AgentRegistry, AgentSpec
 from app.agents.auditor_bridge import AuditorBridge
 from app.agents.client import ClientAgent
@@ -71,6 +74,8 @@ class AppServices:
     jobs: JobManager = field(default_factory=JobManager)
     discovery: StagingRegistry | None = None
     ontology_governance: OntologyGovernanceStore | None = None
+    marketplace: CapabilityMarketplace | None = None
+    broker: Broker | None = None
 
     def _integrate_discovered_providers(self) -> int:
         """Register verified discovery providers into the ProviderRegistry.
@@ -319,10 +324,23 @@ def build_services(settings: Settings | None = None) -> AppServices:
     llm_judge = LLMJudgement(llm) if llm.enabled else None
     auth = AuthManager(resolved.auth_db, secret=resolved.secret_key)
     mcp = McpManager(resolved)
+    def _synonym_provider() -> dict[str, str]:
+        if knowledge is None or getattr(knowledge, "store", None) is None:
+            return {}
+        out: dict[str, str] = {}
+        for concept in knowledge.store.list_concepts():
+            local = str(concept.iri).rsplit("#", 1)[-1] if getattr(concept, "iri", "") else concept.label
+            for alias in getattr(concept, "aliases", []) or []:
+                key = str(alias).strip().lower()
+                if key:
+                    out[key] = f"{local} {concept.label}"
+        return out
+
     retriever = GraphRAGRetriever(
         graph,
         top_k=resolved.ranking_top_k,
         expansion=resolved.graph_expansion,
+        synonym_provider=_synonym_provider,
     )
     auditor = AuditorBridge(
         graph,
@@ -420,67 +438,151 @@ def build_services(settings: Settings | None = None) -> AppServices:
         )
     mcp.register_local_tools(local_tools)
 
+    def _op_planner(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        if not task.strip():
+            raise ValueError("task is required")
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            subgoals, warnings = asyncio.run(services.planner.decompose(task))
+        else:
+            # Inside a running loop (Broker via HTTP): deterministic path,
+            # which is the same first stage decompose() always tries.
+            subgoals = services.planner._deterministic(task)  # noqa: SLF001
+            warnings = []
+        return {"subgoals": [s.model_dump(mode="json") for s in subgoals], "warnings": warnings}
+
+    def _op_retriever(payload: dict[str, Any]) -> dict[str, Any]:
+        query = str(payload.get("query") or payload.get("task") or "")
+        if not query.strip():
+            raise ValueError("query is required")
+        matches = services.retriever.search(
+            query,
+            top_k=max(1, min(int(payload.get("limit") or 8), 25)),
+            capability=str(payload["capability"]) if payload.get("capability") else None,
+        )
+        return {
+            "tools": [
+                {
+                    "tool_id": tool.id,
+                    "name": tool.name,
+                    "provider_id": tool.provider_id,
+                    "capability": tool.capability,
+                    "relevance": round(score, 4),
+                    "reasons": reasons,
+                }
+                for tool, score, reasons in matches
+            ]
+        }
+
+    def _op_verifier(payload: dict[str, Any]) -> dict[str, Any]:
+        tool_id = str(payload.get("tool_id") or "")
+        if not tool_id:
+            raise ValueError("tool_id is required")
+        return {"verification": services.auditor.verify_tool(tool_id)}
+
+    def _op_executor(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        capability = str(payload.get("capability") or "")
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            if task:
+                result = asyncio.run(services.client.run(task))
+                return {"mode": "executed", "result": result.model_dump(mode="json")}
+        if capability:
+            return {"mode": "selected", "selection": services.providers.select_provider(capability)}
+        if task:
+            return {"mode": "selected", "selection": {"task": task, "note": "async context: call run_task to execute"}}
+        raise ValueError("task or capability is required")
+
+    def _op_synthesizer(payload: dict[str, Any]) -> dict[str, Any]:
+        raw = payload.get("results") or payload.get("result") or payload.get("parts") or []
+        if isinstance(raw, (str, dict)):
+            raw = [raw]
+        texts: list[str] = []
+        for item in raw if isinstance(raw, list) else []:
+            if isinstance(item, dict):
+                text = item.get("answer") or item.get("result") or item.get("text") or ""
+                if isinstance(text, dict):
+                    text = text.get("result") or text.get("answer") or ""
+                text = str(text)
+            else:
+                text = str(item)
+            text = text.strip()
+            if text and text not in texts:
+                texts.append(text)
+        return {"answer": "\n\n".join(texts), "sources": len(texts)}
+
+    def _op_repair(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        error = str(payload.get("error") or "")
+        try:
+            subgoals = services.planner._deterministic(task) if task else []  # noqa: SLF001
+        except Exception:
+            subgoals = []
+        candidates: list[str] = []
+        if task:
+            candidates = [tool.id for tool, _s, _r in services.retriever.search(task, top_k=5)]
+        return {
+            "strategy": "replan" if (subgoals or candidates) else "none",
+            "error": error,
+            "subgoals": [s.model_dump(mode="json") for s in subgoals],
+            "candidates": candidates,
+        }
+
+    def _op_trust(payload: dict[str, Any]) -> dict[str, Any]:
+        provider_id = str(payload.get("provider_id") or "")
+        capability = str(payload["capability"]) if payload.get("capability") else None
+        if provider_id:
+            return {"trust": services.trust.get(provider_id, capability)}
+        rows = services.trust.all()
+        if capability:
+            rows = [r for r in rows if capability in str(r.get("capabilities") or "")]
+        return {"providers": rows}
+
+    def _op_drift(payload: dict[str, Any]) -> dict[str, Any]:
+        tool_id = str(payload.get("tool_id") or "")
+        if tool_id:
+            return {"drift": services.auditor.monitor_tool(tool_id)}
+        return {"alerts": services.auditor.snapshot()}
+
     agent_registry = AgentRegistry()
-    agent_registry.register(
-        AgentSpec(
-            "planner",
-            "plan",
-            "Decompose a task into sub-goals",
-            lambda payload, services=services: {"decompose": services.planner.decompose.__name__},
-        )
-    )
-    agent_registry.register(
-        AgentSpec(
-            "retriever",
-            "retrieve",
-            "Retrieve candidate tools",
-            lambda payload, services=services: {"tools": len(services.graph.all())},
-        )
-    )
-    agent_registry.register(
-        AgentSpec(
-            "verifier",
-            "verify",
-            "Verify tool claims",
-            lambda payload, services=services: {"auditor": services.auditor.status()},
-        )
-    )
-    agent_registry.register(
-        AgentSpec(
-            "executor",
-            "execute",
-            "Execute provider calls",
-            lambda payload, services=services: {"providers": len(services.providers.all())},
-        )
-    )
-    agent_registry.register(
-        AgentSpec(
-            "synthesizer",
-            "synthesize",
-            "Synthesize final answers",
-            lambda payload, services=services: {"ok": True},
-        )
-    )
-    agent_registry.register(
-        AgentSpec("repair", "repair", "Repair failed tool chains", lambda payload, services=services: {"ok": True})
-    )
-    agent_registry.register(
-        AgentSpec(
-            "trust",
-            "trust",
-            "Update trust scores",
-            lambda payload, services=services: {"trust": len(services.trust.all())},
-        )
-    )
-    agent_registry.register(
-        AgentSpec(
-            "drift",
-            "drift",
-            "Detect schema drift",
-            lambda payload, services=services: {"alerts": len(services.auditor.snapshot())},
-        )
-    )
+    agent_registry.register(AgentSpec("planner", "plan", "Decompose a task into sub-goals", _op_planner))
+    agent_registry.register(AgentSpec("retriever", "retrieve", "Retrieve candidate tools", _op_retriever))
+    agent_registry.register(AgentSpec("verifier", "verify", "Verify tool claims", _op_verifier))
+    agent_registry.register(AgentSpec("executor", "execute", "Execute provider calls", _op_executor))
+    agent_registry.register(AgentSpec("synthesizer", "synthesize", "Synthesize final answers", _op_synthesizer))
+    agent_registry.register(AgentSpec("repair", "repair", "Repair failed tool chains", _op_repair))
+    agent_registry.register(AgentSpec("trust", "trust", "Update trust scores", _op_trust))
+    agent_registry.register(AgentSpec("drift", "drift", "Detect schema drift", _op_drift))
     services.agents = agent_registry
+    services.broker = Broker(agent_registry)
+    marketplace = CapabilityMarketplace(services.broker)
+    _trust_rows = {r["provider_id"]: r for r in services.trust.all()}
+    for _entry in services.providers.status():
+        _pid = _entry.get("provider_id")
+        _cap = _entry.get("capability")
+        if not _pid or not _cap:
+            continue
+        _trow = _trust_rows.get(_pid)
+        _evidence = [
+            str(c.get("text") or "")[:60]
+            for c in (_entry.get("claims") or [])
+            if isinstance(c, dict) and c.get("text")
+        ][:5]
+        marketplace.list(
+            Listing(
+                provider=_pid,
+                capability=str(_cap),
+                description=str(_entry.get("tool_name") or ""),
+                trust=float(_trow["score"]) if _trow else 0.0,
+                evidence=_evidence,
+                kind="tool",
+            )
+        )
+    services.marketplace = marketplace
 
     services.export_graph()
     services.export_graph_jsonld()
