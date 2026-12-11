@@ -131,6 +131,20 @@ def test_visual_regression(live_server: str) -> None:
                     has_touch=width < 600,
                 )
                 page = context.new_page()
+                # The app shell is auth-gated (boot() renders the sign-in
+                # panel without a session), so register a fresh workspace
+                # user per context; the session cookie is shared with the
+                # page through the browser context.
+                email = f"visual-{name}-{scheme}@example.test"
+                registered = context.request.post(
+                    f"{live_server}/api/auth/register",
+                    data={
+                        "email": email,
+                        "password": "correct-horse",
+                        "display_name": "Visual Tester",
+                    },
+                )
+                assert registered.ok, f"visual fixture registration failed: {registered.status} {registered.text()}"
                 page.add_init_script(
                     f"localStorage.setItem('agent-bazaar-theme','{scheme}');"
                     "localStorage.setItem('agent-bazaar-contrast','off');"
