@@ -474,11 +474,15 @@
     return (
       head +
       collabHtml(result) +
-      answer +
+      '<div class="exec-grid">' +
+      '<section class="run-section"><h3>Timeline</h3>' + messageNote + timelineHtml(timeline) + "</section>" +
+      "<div>" +
       '<section class="run-section"><h3>Planning</h3>' + planningHtml(result) + "</section>" +
       '<section class="run-section"><h3>Agent selection</h3>' + selectionHtml(result) + "</section>" +
-      '<section class="run-section"><h3>Timeline</h3>' + messageNote + timelineHtml(timeline) + "</section>" +
+      "</div>" +
       '<section class="run-section"><h3>Evidence</h3>' + evidenceHtml(result) + "</section>" +
+      "</div>" +
+      answer +
       (failure ? '<section class="run-section run-section--failure"><h3>Failure details</h3>' + failure + "</section>" : "") +
       correlationHtml(messages) +
       '<details class="run-raw"><summary>Raw trace events (' + trace.length + ")</summary>" +

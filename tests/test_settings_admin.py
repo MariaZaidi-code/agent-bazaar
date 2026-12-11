@@ -15,85 +15,35 @@ def test_settings_page_hosts_renderer_and_binding_containers(api) -> None:
     page = api.get("/settings")
     assert page.status_code == 200
     html = page.text
+    assert 'data-page="settings"' in html
+    assert "/static/agentbazaar/app.js" in html
+    js = api.get("/static/agentbazaar/app.js").text
     for marker in (
-        'data-view="settings"',
-        'href="/settings"',  # nav link
-        # containers rendered by the existing platform.js renderer
-        'id="settings-account-badge"',
-        'id="settings-account"',
-        'id="settings-workspaces"',
-        'id="settings-key-list"',
-        'id="settings-saved"',
-        # preference controls bound by views/settings.js
-        'id="settings-theme"',
-        'id="settings-contrast"',
-        'id="settings-notifications"',
-        'id="settings-email-notifications"',
-        'id="settings-save-status"',
-        # workspace + credential forms bound by platform.js/views/settings.js
-        'id="workspace-create-form"',
-        'id="workspace-create-name"',
-        'id="settings-key-form"',
-        'id="settings-key-provider"',
-        'id="settings-key-value"',
-        # honest guest notes and the members placeholder
-        'id="settings-workspaces-note"',
-        'id="settings-keys-note"',
-        'id="settings-role"',
+        "/api/auth/settings",
+        "data-setting",
+        "Save settings",
+        "Sign out",
+        "Execution notifications",
     ):
-        assert marker in html, marker
-    # The old stub card is gone.
-    assert "Manage your preferences in the settings panel." not in html
-    # Workspace and credential forms start disabled for guests; views/settings.js
-    # enables them only after /api/auth/me confirms a session.
-    workspace_input = '<input id="workspace-create-name" name="name" maxlength="80"'
-    assert workspace_input + ' placeholder="e.g. Research" autocomplete="off" disabled>' in html
-    key_input = '<input id="settings-key-value" name="key" type="password"'
-    assert key_input + ' autocomplete="off" placeholder="Paste the key" disabled>' in html
+        assert marker in js, marker
+    # Legacy SSR containers are gone with the replaced shell.
+    assert 'id="settings-account"' not in html
 
 
 def test_admin_page_hosts_platform_containers_and_new_panels(api) -> None:
     page = api.get("/admin")
     assert page.status_code == 200
     html = page.text
+    assert 'data-page="admin"' in html
+    assert "/static/agentbazaar/app.js" in html
+    js = api.get("/static/agentbazaar/app.js").text
     for marker in (
-        'class="page-view admin-page"',
-        'data-view="admin"',
-        # containers and forms owned by platform.js
-        'id="admin-refresh"',
-        'id="admin-flags"',
-        'id="admin-overrides"',
-        'id="admin-override-form"',
-        'id="admin-override-tool"',
-        'id="admin-override-field"',
-        'id="admin-override-value"',
-        'id="admin-webhook-form"',
-        'id="admin-webhook-url"',
-        'id="admin-webhook-event"',
-        'id="admin-webhooks"',
-        'id="admin-schedule-form"',
-        'id="admin-schedule-task"',
-        'id="admin-schedule-cadence"',
-        'id="admin-schedules"',
-        'id="admin-run-due"',
-        'id="admin-clear-cache"',
-        'id="admin-cache"',
-        'id="admin-audit"',
-        # containers owned by views/admin.js
-        'id="admin-stats"',
-        'id="admin-export"',
-        'id="admin-export-result"',
-        'id="admin-analytics"',
+        "/api/gateway/agents",
+        "Service connectivity",
+        "Backend status",
+        "Provider records",
     ):
-        assert marker in html, marker
-    # Interactive admin controls start disabled; views/admin.js enables them
-    # only after /api/auth/me confirms workspace-admin membership.
-    assert 'id="admin-refresh" type="button" disabled' in html
-    assert 'id="admin-export" type="button" disabled' in html
-    assert 'id="admin-clear-cache" type="button" disabled' in html
-    assert 'id="admin-run-due" type="button" disabled' in html
-    # The old stub card is gone.
-    assert "Admin tools are available to workspace administrators." not in html
+        assert marker in js, marker
 
 
 def test_settings_preferences_roundtrip(api) -> None:

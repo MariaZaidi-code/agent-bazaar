@@ -204,6 +204,42 @@
       }
     });
 
+    var matchForm = q("provider-match-form");
+    if (matchForm) {
+      matchForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var host = q("provider-match-results");
+        var queryEl = q("provider-match-q");
+        var capEl = q("provider-match-capability");
+        var trustEl = q("provider-match-trust");
+        var params = new URLSearchParams();
+        if (capEl && capEl.value.trim()) params.set("capability", capEl.value.trim());
+        if (queryEl && queryEl.value.trim()) params.set("q", queryEl.value.trim());
+        if (trustEl && trustEl.value !== "0") params.set("min_trust", trustEl.value);
+        if (!host) return;
+        host.innerHTML = '<p class="small muted">Matching providers…</p>';
+        call("/api/marketplace/match?" + params.toString())
+          .then(function (data) {
+            var matches = (data && data.matches) || [];
+            if (!matches.length) {
+              host.innerHTML = '<p class="small muted">No providers matched. Try a broader capability or query.</p>';
+              return;
+            }
+            host.innerHTML =
+              '<div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">Provider</th><th scope="col">Trust</th><th scope="col">Score</th><th scope="col">Why</th><th scope="col">Evidence</th></tr></thead><tbody>' +
+              matches.map(function (m) {
+                return "<tr><td><strong>" + esc(m.provider) + '</strong><span class="dash-task-id">' + esc(m.capability || "") + "</span></td>" +
+                  "<td>" + esc(m.trust != null ? m.trust : "—") + "</td><td>" + esc(m.score != null ? m.score : "—") + "</td>" +
+                  "<td>" + esc((m.reasons || []).join("; ")) + "</td><td>" + esc((m.evidence || []).slice(0, 2).join("; ")) + "</td></tr>";
+              }).join("") +
+              "</tbody></table></div>";
+          })
+          .catch(function (error) {
+            host.innerHTML = '<p class="small muted">' + esc(error.message) + "</p>";
+          });
+      });
+    }
+
     var connect = q("provider-connect");
     if (connect) {
       connect.addEventListener("click", function () {

@@ -27,6 +27,8 @@ from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.config import BASE_DIR, Settings
+from app.core.events import reset_current_workspace, set_current_workspace
+from starlette.responses import StreamingResponse
 from app.core.observability import RequestMetrics
 from app.core.versioning import build_version_manifest
 from app.discovery.api import register_discovery_routes
@@ -737,6 +739,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def agent_marketplace_page(request: Request) -> HTMLResponse:
         return render_page(request, "agent-marketplace", "Agent marketplace")
 
+    @application.get("/agent-marketplace/compare", response_class=HTMLResponse)
+    async def agent_marketplace_compare_page(request: Request) -> HTMLResponse:
+        return render_page(request, "agent-marketplace", "Agent marketplace")
+
+    @application.get("/marketplace/compare", response_class=HTMLResponse)
+    async def marketplace_compare_page(request: Request) -> HTMLResponse:
+        return render_page(request, "agent-marketplace", "Agent marketplace")
+
     @application.get("/agents", response_class=HTMLResponse)
     async def my_agents_page(request: Request) -> HTMLResponse:
         return render_page(request, "agents", "My agents")
@@ -812,6 +822,62 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/audit", response_class=HTMLResponse)
     async def audit_page(request: Request) -> HTMLResponse:
         return render_page(request, "audit", "Audit logs")
+
+    @application.get("/providers", response_class=HTMLResponse)
+    async def providers_page(request: Request) -> HTMLResponse:
+        return render_page(request, "providers", "Provider marketplace")
+
+    @application.get("/providers/{tool_id}", response_class=HTMLResponse)
+    async def provider_detail_page(tool_id: str, request: Request) -> HTMLResponse:
+        return render_page(request, "provider-detail", "Provider details")
+
+    @application.get("/agents/{agent_id}", response_class=HTMLResponse)
+    async def agent_detail_page(agent_id: str, request: Request) -> HTMLResponse:
+        return render_page(request, "agent-detail", "Agent details")
+
+    @application.get("/executions", response_class=HTMLResponse)
+    async def executions_page(request: Request) -> HTMLResponse:
+        return render_page(request, "executions", "Execution center")
+
+    @application.get("/executions/{task_id}", response_class=HTMLResponse)
+    async def execution_detail_page(task_id: str, request: Request) -> HTMLResponse:
+        return render_page(request, "execution-detail", "Execution details")
+
+    @application.get("/workflow-runs", response_class=HTMLResponse)
+    async def workflow_runs_page(request: Request) -> HTMLResponse:
+        return render_page(request, "workflow-runs", "Workflow runs")
+
+    @application.get("/workflow-runs/{run_id}", response_class=HTMLResponse)
+    async def workflow_run_detail_page(run_id: str, request: Request) -> HTMLResponse:
+        return render_page(request, "workflow-run-detail", "Workflow run details")
+
+    @application.get("/schedules", response_class=HTMLResponse)
+    async def schedules_page(request: Request) -> HTMLResponse:
+        return render_page(request, "schedules", "Schedules")
+
+    @application.get("/api-keys", response_class=HTMLResponse)
+    async def api_keys_page(request: Request) -> HTMLResponse:
+        return render_page(request, "api-keys", "API keys")
+
+    @application.get("/monitoring", response_class=HTMLResponse)
+    async def monitoring_page(request: Request) -> HTMLResponse:
+        return render_page(request, "monitoring", "Monitoring")
+
+    @application.get("/rag", response_class=HTMLResponse)
+    async def rag_page(request: Request) -> HTMLResponse:
+        return render_page(request, "rag", "RAG workspace")
+
+    @application.get("/provider-catalog", response_class=HTMLResponse)
+    async def provider_catalog_page(request: Request) -> HTMLResponse:
+        return render_page(request, "provider-catalog", "Provider catalog")
+
+    @application.get("/tool-catalog", response_class=HTMLResponse)
+    async def tool_catalog_page(request: Request) -> HTMLResponse:
+        return render_page(request, "tool-catalog", "Tool catalog")
+
+    @application.get("/collaboration", response_class=HTMLResponse)
+    async def collaboration_page(request: Request) -> HTMLResponse:
+        return render_page(request, "collaboration", "Collaboration center")
 
     @application.get("/share/{token}", response_class=HTMLResponse)
     async def shared_page(token: str, request: Request) -> HTMLResponse:
@@ -2288,7 +2354,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def agents(request: Request) -> dict[str, Any]:
         state = services(request)
         user, workspace_id, authenticated = session_context(request)
-        definitions = state.platform.list_agents(str(user["user_id"]), workspace_id) if authenticated else []
+        definitions = (
+            state.platform.list_agents(
+                str(user["user_id"]), workspace_id,
+                include_archived=request.query_params.get("archived") == "1",
+            )
+            if authenticated else []
+        )
         for item in definitions:
             if item.get("owner_user_id") != str(user["user_id"]):
                 item.pop("owner_user_id", None)
@@ -2317,19 +2389,147 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"agent": agent}
 
     @application.get("/api/marketplace/agents")
-    async def marketplace_agents(request: Request) -> dict[str, Any]:
+    async def marketplace_agents(
+        request: Request,
+        q: str = Query(default="", max_length=500),
+        category: str = Query(default="", max_length=120),
+        capability: str = Query(default="", max_length=200),
+        provider: str = Query(default="", max_length=200),
+        installed_only: bool = False,
+        min_trust: float = Query(default=0.0, ge=0.0, le=1.0),
+        evidence_level: str = Query(default="", max_length=40),
+        sort: str = Query(default="updated", max_length=40),
+        page: int = Query(default=1, ge=1),
+        page_size: int = Query(default=12, ge=1, le=100),
+    ) -> dict[str, Any]:
+        from app.marketplace import list_marketplace
+
         state = services(request)
         user, workspace_id, authenticated = session_context(request)
-        agents = (
-            state.platform.list_agents(str(user["user_id"]), workspace_id)
-            if authenticated
-            else state.platform.list_agents(public_only=True)
+        return list_marketplace(
+            state,
+            user_id=str(user["user_id"]),
+            workspace_id=workspace_id,
+            authenticated=authenticated,
+            q=q,
+            category=category,
+            capability=capability,
+            provider=provider,
+            installed_only=installed_only,
+            min_trust=min_trust,
+            evidence_level=evidence_level,
+            sort=sort,
+            page=page,
+            page_size=page_size,
         )
-        public_agents = [item for item in agents if item.get("version_status") == "published"]
-        for item in public_agents:
-            item.pop("owner_user_id", None)
-            item.pop("workspace_id", None)
-        return {"agents": public_agents}
+
+    @application.get("/api/marketplace/compare")
+    async def marketplace_compare(
+        request: Request,
+        ids: str = Query(default="", max_length=1000),
+    ) -> dict[str, Any]:
+        from app.marketplace import _installations_by_agent, agent_detail, compare_agents
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        requested = [item.strip() for item in ids.split(",") if item.strip()][:4]
+        if len(requested) < 2:
+            raise HTTPException(status_code=422, detail="Select at least two agents to compare.")
+        installations = _installations_by_agent(state, str(user["user_id"]), workspace_id, authenticated)
+        detailed: list[dict[str, Any]] = []
+        not_found: list[str] = []
+        for agent_id in requested:
+            agent = (
+                state.platform.agent(agent_id, str(user["user_id"]), workspace_id)
+                if authenticated
+                else state.platform.agent(agent_id, public_only=True)
+            )
+            if not agent or agent.get("version_status") != "published":
+                not_found.append(agent_id)
+                continue
+            detailed.append(agent_detail(state, agent, installations))
+        result = compare_agents(detailed)
+        result["not_found"] = not_found
+        return result
+
+    @application.post("/api/marketplace/discover")
+    async def marketplace_discover(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        from app.marketplace import discover
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        task = str(payload.get("q") or payload.get("task") or payload.get("query") or "").strip()
+        if len(task) < 3:
+            raise HTTPException(status_code=422, detail="Describe what you want to accomplish.")
+        limit = payload.get("limit", 10)
+        try:
+            limit = max(1, min(50, int(limit)))
+        except (TypeError, ValueError):
+            limit = 10
+        result = discover(
+            state,
+            user_id=str(user["user_id"]),
+            workspace_id=workspace_id,
+            authenticated=authenticated,
+            query=task[:500],
+            limit=limit,
+        )
+        state.platform.audit(str(user["user_id"]), workspace_id, "marketplace.discover", task[:200])
+        return result
+
+    @application.get("/api/marketplace/agents/{agent_id}/install-check")
+    async def marketplace_install_check(agent_id: str, request: Request) -> dict[str, Any]:
+        from app.marketplace import _installations_by_agent, agent_detail
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to check installation eligibility.")
+        agent = state.platform.agent(agent_id, str(user["user_id"]), workspace_id)
+        if not agent or agent.get("version_status") != "published":
+            raise HTTPException(status_code=404, detail="Published agent not found")
+        installations = _installations_by_agent(state, str(user["user_id"]), workspace_id, authenticated)
+        detailed = agent_detail(state, agent, installations)
+        missing = detailed["missing_dependencies"]
+        return {
+            "agent_id": agent_id,
+            "version_id": agent.get("version_id"),
+            "published": True,
+            "eligible": not missing,
+            "already_installed": bool(detailed["install_status"]["installed"]),
+            "installation": detailed["install_status"],
+            "dependencies": detailed["dependencies"],
+            "missing_dependencies": missing,
+            "requirements": (
+                ["All declared tools are present in the catalogue."]
+                if not missing
+                else [f"Unavailable capability in catalogue: {item}" for item in missing]
+            ),
+            "configuration_required": [],
+            "message": (
+                "This agent is already installed in your workspace."
+                if detailed["install_status"]["installed"]
+                else "This agent can be installed."
+                if not missing
+                else "Install anyway? Some declared capabilities are unavailable in the current catalogue."
+            ),
+        }
+
+    @application.get("/api/marketplace/agents/{agent_id}")
+    async def marketplace_agent_detail(agent_id: str, request: Request) -> dict[str, Any]:
+        from app.marketplace import _installations_by_agent, agent_detail
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        agent = (
+            state.platform.agent(agent_id, str(user["user_id"]), workspace_id)
+            if authenticated
+            else state.platform.agent(agent_id, public_only=True)
+        )
+        if not agent or agent.get("version_status") != "published":
+            raise HTTPException(status_code=404, detail="Published agent not found")
+        installations = _installations_by_agent(state, str(user["user_id"]), workspace_id, authenticated)
+        return {"agent": agent_detail(state, agent, installations)}
 
     @application.get("/api/marketplace/match")
     async def marketplace_match(
@@ -2433,7 +2633,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         state = services(request)
         user, workspace_id, authenticated = session_context(request)
         agent = (
-            state.platform.agent(agent_id, str(user["user_id"]), workspace_id)
+            state.platform.agent(
+                agent_id, str(user["user_id"]), workspace_id,
+                include_archived=request.query_params.get("archived") == "1",
+            )
             if authenticated
             else state.platform.agent(agent_id, public_only=True)
         )
@@ -2563,11 +2766,207 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user, workspace_id, authenticated = session_context(request)
         if not authenticated:
             raise HTTPException(status_code=401, detail="Sign in to add an agent to your workspace.")
-        version_id = str(payload.get("version_id", ""))
+        version_id = str(payload.get("version_id", "") or "")
+        if not version_id:
+            # Marketplace "Install" sends no version: resolve the latest
+            # published version the caller may access (same gate as detail).
+            current = state.platform.agent(agent_id, str(user["user_id"]), workspace_id)
+            if not current or current.get("version_status") != "published":
+                raise HTTPException(status_code=404, detail="Published agent version not found")
+            version_id = str(current.get("version_id") or "")
+        already = next(
+            (
+                item
+                for item in state.platform.installations(str(user["user_id"]), workspace_id)
+                if item.get("agent_id") == agent_id
+            ),
+            None,
+        )
         installation = state.platform.install_agent(agent_id, version_id, str(user["user_id"]), workspace_id)
         if not installation:
             raise HTTPException(status_code=404, detail="Published agent version not found")
-        return {"installation": installation}
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "agent.install", f"{agent_id}:{installation.get('installation_id')}"
+        )
+        return {
+            "installation": installation,
+            "already_installed": already is not None,
+            "created": already is None,
+            "my_agents_path": "/my-agents",
+        }
+
+    def _visible_agent(state: Any, agent_id: str, user: dict[str, Any], workspace_id: str) -> dict[str, Any]:
+        agent = state.platform.agent(agent_id, str(user["user_id"]), workspace_id, include_archived=True)
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        return agent
+
+    @application.patch("/api/agents/{agent_id}")
+    async def update_agent(agent_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to update an agent.")
+        capability_ids: list[Any] | None = None
+        if "capabilities" in payload:
+            capability_ids = payload["capabilities"] if isinstance(payload["capabilities"], list) else []
+            unknown = [str(item) for item in capability_ids if state.graph.get(str(item)) is None]
+            if unknown:
+                raise HTTPException(status_code=422, detail=f"Unknown service IDs: {', '.join(unknown[:5])}")
+        try:
+            agent = state.platform.update_agent(
+                agent_id, str(user["user_id"]), workspace_id,
+                name=str(payload["name"]) if "name" in payload else None,
+                summary=str(payload["summary"]) if "summary" in payload else None,
+                category=str(payload["category"]) if "category" in payload else None,
+                visibility=str(payload["visibility"]) if "visibility" in payload else None,
+                instructions=str(payload["instructions"]) if "instructions" in payload else None,
+                capabilities=capability_ids,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not agent:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        state.platform.audit(str(user["user_id"]), workspace_id, "agent.updated", agent_id)
+        return {"agent": agent}
+
+    @application.delete("/api/agents/{agent_id}")
+    async def archive_agent(agent_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to archive an agent.")
+        if not state.platform.archive_agent(agent_id, str(user["user_id"]), workspace_id):
+            raise HTTPException(status_code=404, detail="Agent not found")
+        state.platform.audit(str(user["user_id"]), workspace_id, "agent.archived", agent_id)
+        return {"archived": True, "agent_id": agent_id}
+
+    @application.post("/api/agents/{agent_id}/restore")
+    async def restore_agent(agent_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to restore an agent.")
+        if not state.platform.restore_agent(agent_id, str(user["user_id"]), workspace_id):
+            raise HTTPException(status_code=404, detail="Archived agent not found")
+        state.platform.audit(str(user["user_id"]), workspace_id, "agent.restored", agent_id)
+        return {"restored": True, "agent_id": agent_id}
+
+    @application.get("/api/agents/{agent_id}/readiness")
+    async def agent_readiness(agent_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to validate an agent.")
+        agent = _visible_agent(state, agent_id, user, workspace_id)
+        issues: list[dict[str, Any]] = []
+        missing = [field for field in ("name", "summary", "instructions") if not str(agent.get(field) or "").strip()]
+        if missing:
+            issues.append({"severity": "error", "code": "missing_definition", "message": f"Missing required definition fields: {', '.join(missing)}."})
+        caps = [str(item) for item in (agent.get("capabilities") or [])]
+        unresolved = [cid for cid in caps if state.graph.get(cid) is None]
+        if unresolved:
+            issues.append({"severity": "error", "code": "unresolved_capabilities", "message": f"{len(unresolved)} declared tool(s) are not in the catalogue: {', '.join(unresolved[:5])}."})
+        if not caps:
+            issues.append({"severity": "warning", "code": "no_capabilities", "message": "No tools attached — runs will have no provider tools available."})
+        status_by_tool = {str(p["tool_id"]): p for p in state.providers.status()}
+        degraded = [
+            cid for cid in caps
+            if ((status_by_tool.get(cid) or {}).get("health") or {}).get("health_score", 100) < 50
+        ]
+        if degraded:
+            issues.append({"severity": "warning", "code": "degraded_tools", "message": f"Tool(s) below 50% health: {', '.join(degraded[:5])}."})
+        published = agent.get("version_status") == "published"
+        installation = next(
+            (i for i in state.platform.installations(str(user["user_id"]), workspace_id) if i["agent_id"] == agent_id),
+            None,
+        )
+        if not published:
+            issues.append({"severity": "warning", "code": "not_published", "message": "Latest version is a draft — publish it before installing."})
+        if not installation:
+            issues.append({"severity": "warning", "code": "not_installed", "message": "Not installed in this workspace — install to execute it."})
+        elif not installation.get("enabled"):
+            issues.append({"severity": "warning", "code": "installation_disabled", "message": "Installed but disabled — enable it to execute."})
+        checks = {
+            "capabilities_total": len(caps),
+            "capabilities_unresolved": unresolved,
+            "degraded_tools": degraded,
+            "published": published,
+            "installed": installation is not None,
+            "enabled": bool(installation and installation.get("enabled")),
+            "archived": bool(agent.get("archived_at")),
+        }
+        ready = not any(issue["severity"] == "error" for issue in issues)
+        return {"agent_id": agent_id, "ready": ready, "issues": issues, "checks": checks}
+
+    def _agent_task_rows(state: Any, agent: dict[str, Any], user: dict[str, Any], workspace_id: str) -> list[Any]:
+        prefix = f"Agent purpose: {agent.get('summary') or ''}"
+        rows = state.traces.result_rows(limit=2000, owner_user_id=str(user["user_id"]), owner_workspace_id=workspace_id)
+        matched = []
+        for row in rows:
+            text = row.get("task") if isinstance(row, dict) else getattr(row, "task", "")
+            if text and str(text).startswith(prefix):
+                matched.append(row)
+        return matched
+
+    @application.get("/api/agents/{agent_id}/runs")
+    async def agent_runs(agent_id: str, request: Request, limit: int = Query(default=50, ge=1, le=200)) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to view agent executions.")
+        agent = _visible_agent(state, agent_id, user, workspace_id)
+        out: list[dict[str, Any]] = []
+        for row in _agent_task_rows(state, agent, user, workspace_id):
+            item = task_summary(row)
+            text = str(item.get("task") or "")
+            user_request = text.split("User request:")[-1].strip() if "User request:" in text else text
+            answer = row.get("answer") if isinstance(row, dict) else getattr(row, "answer", None)
+            out.append({
+                "kind": "task", "task_id": item.get("task_id"), "status": item.get("status"),
+                "created_at": item.get("created_at"), "duration_ms": item.get("duration_ms"),
+                "input": user_request[:300], "output": str(answer or "")[:400] or None,
+                "error": str(item.get("error") or "") or None,
+            })
+        user_id = str(user["user_id"])
+        for wf in state.platform.workflow_graphs(user_id, workspace_id):
+            for run in state.platform.workflow_runs(wf["workflow_id"], user_id, workspace_id, 50):
+                detail = state.platform.workflow_run_detail(run["workflow_run_id"], user_id, workspace_id) or {}
+                result = detail.get("result") or {}
+                steps = result.get("steps", []) if isinstance(result, dict) else []
+                for step in steps:
+                    if step.get("agent") == agent.get("name"):
+                        out.append({
+                            "kind": "workflow-step", "workflow_run_id": run["workflow_run_id"],
+                            "workflow_id": wf["workflow_id"], "step_id": step.get("step_id"),
+                            "status": step.get("status"), "created_at": step.get("started_at"),
+                            "duration_ms": step.get("duration_ms"), "input": str(detail.get("input_text") or "")[:300],
+                            "output": str(step.get("answer") or "")[:400] or None,
+                            "error": str(step.get("error") or "") or None,
+                        })
+        out.sort(key=lambda item: str(item.get("created_at") or ""), reverse=True)
+        return {"runs": out[:limit], "count": len(out), "agent_id": agent_id}
+
+    @application.get("/api/agents/{agent_id}/messages")
+    async def agent_messages(agent_id: str, request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to view agent communication.")
+        agent = _visible_agent(state, agent_id, user, workspace_id)
+        messages: list[dict[str, Any]] = []
+        for row in _agent_task_rows(state, agent, user, workspace_id)[:20]:
+            item = task_summary(row)
+            task_id = item.get("task_id")
+            for message in state.traces.messages(str(task_id)):
+                excerpt = str(message.get("content") or message.get("message") or message.get("task") or message.get("body") or "")[:300]
+                messages.append({
+                    "task_id": task_id, "timestamp": message.get("timestamp"),
+                    "sender": message.get("sender"), "recipient": message.get("recipient"),
+                    "kind": message.get("kind"), "excerpt": excerpt,
+                })
+        messages.sort(key=lambda item: str(item.get("timestamp") or ""), reverse=True)
+        return {"messages": messages[:limit], "count": len(messages), "agent_id": agent_id}
 
     @application.get("/api/installations")
     async def list_installations(request: Request) -> dict[str, Any]:
@@ -2581,16 +2980,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user, workspace_id, authenticated = session_context(request)
         if not authenticated:
             raise HTTPException(status_code=401, detail="Sign in to manage workspace agents.")
-        enabled = bool(payload.get("enabled", True))
-        store = services(request).platform
-        if not store.set_installation_enabled(installation_id, workspace_id, enabled):
+        state = services(request)
+        store = state.platform
+        if "config" in payload:
+            config = payload["config"]
+            if not isinstance(config, dict):
+                raise HTTPException(status_code=422, detail="Configuration must be an object.")
+            allowed: dict[str, Any] = {}
+            if "document_ids" in config:
+                docs = config["document_ids"]
+                if not isinstance(docs, list) or len(docs) > 20:
+                    raise HTTPException(status_code=422, detail="Choose up to 20 knowledge sources.")
+                for document_id in docs:
+                    if not state.providers.document_store.can_access(str(document_id), str(user["user_id"]), workspace_id, authenticated):
+                        raise HTTPException(status_code=404, detail="Selected knowledge source not found")
+                allowed["document_ids"] = [str(item) for item in docs]
+            if "collection_ids" in config:
+                coll_ids = config["collection_ids"]
+                if not isinstance(coll_ids, list) or len(coll_ids) > 20:
+                    raise HTTPException(status_code=422, detail="Choose up to 20 knowledge collections.")
+                allowed["collection_ids"] = [str(item) for item in coll_ids]
+            if not store.set_installation_config(installation_id, workspace_id, allowed):
+                raise HTTPException(status_code=404, detail="Installed agent not found")
+            state.platform.audit(str(user["user_id"]), workspace_id, "agent.installation_configured", installation_id)
+        if "enabled" in payload:
+            if not store.set_installation_enabled(installation_id, workspace_id, bool(payload["enabled"])):
+                raise HTTPException(status_code=404, detail="Installed agent not found")
+        installation = next(
+            (item for item in store.installations(str(user["user_id"]), workspace_id)
+             if item["installation_id"] == installation_id),
+            None,
+        )
+        if installation is None:
             raise HTTPException(status_code=404, detail="Installed agent not found")
-        return {
-            "installation": next(
-                item for item in store.installations(str(user["user_id"]), workspace_id)
-                if item["installation_id"] == installation_id
-            )
-        }
+        return {"installation": installation}
+
+    @application.delete("/api/installations/{installation_id}")
+    async def remove_installation(installation_id: str, request: Request) -> dict[str, Any]:
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to remove a workspace agent.")
+        state = services(request)
+        removed = state.platform.remove_installation(installation_id, workspace_id)
+        if not removed:
+            raise HTTPException(status_code=404, detail="Installed agent not found")
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "agent.installation_removed",
+            f"{removed.get('agent_id')}:{installation_id}",
+        )
+        return {"removed": True, "installation_id": installation_id, "agent_id": removed.get("agent_id")}
 
     @application.post("/api/installations/{installation_id}/runs")
     async def run_installation(installation_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
@@ -2604,7 +3042,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         task = str(payload.get("task", payload.get("input", ""))).strip()
         if len(task) < 3:
             raise HTTPException(status_code=422, detail="Describe what you want the agent to do.")
-        requested_documents = payload.get("document_ids", [])
+        if "document_ids" in payload:
+            requested_documents = payload.get("document_ids", [])
+        else:
+            _cfg = installed.get("config") or {}
+            requested_documents = list(_cfg.get("document_ids") or [])
+            _col_ids = [str(c) for c in (_cfg.get("collection_ids") or [])]
+            if _col_ids:
+                for _doc in state.platform.collection_document_ids(workspace_id, _col_ids):
+                    if _doc not in requested_documents:
+                        requested_documents.append(_doc)
         if not isinstance(requested_documents, list) or len(requested_documents) > 20:
             raise HTTPException(status_code=422, detail="Choose up to 20 knowledge sources.")
         for document_id in requested_documents:
@@ -2617,11 +3064,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"Agent instructions: {installed['instructions']}\n\n"
             f"User request: {task}"
         )
-        result = await state.client.run(
-            prompt,
-            document_ids=[str(item) for item in requested_documents],
-            allowed_tool_ids=installed["capabilities"],
-        )
+        _ws_token = set_current_workspace(workspace_id)
+        try:
+            result = await state.client.run(
+                prompt,
+                document_ids=[str(item) for item in requested_documents],
+                allowed_tool_ids=installed["capabilities"],
+            )
+        finally:
+            reset_current_workspace(_ws_token)
+        _events = getattr(state, "events", None)
+        if _events is not None:
+            _events.publish(workspace_id, "task_completed" if result.status == "completed" else "task_failed", kind="TaskOutcome", task_id=result.task_id, status=result.status, duration_ms=result.duration_ms)
         state.traces.set_owner(result.task_id, str(user["user_id"]), workspace_id)
         state.platform.audit(
             str(user["user_id"]), workspace_id, "agent.run", f"{installed['agent_id']}:{result.task_id}"
@@ -2904,11 +3358,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=404, detail={"message": "Knowledge source not found", "ids": missing_documents}
             )
-        result = await state.client.run(
-            payload.task,
-            document_ids=document_ids,
-            reasoning_mode=payload.reasoning_mode,
-        )
+        _ws_token = set_current_workspace(workspace_id)
+        try:
+            result = await state.client.run(
+                payload.task,
+                document_ids=document_ids,
+                reasoning_mode=payload.reasoning_mode,
+            )
+        finally:
+            reset_current_workspace(_ws_token)
+        _events = getattr(state, "events", None)
+        if _events is not None:
+            _events.publish(workspace_id, "task_completed" if result.status == "completed" else "task_failed", kind="TaskOutcome", task_id=result.task_id, status=result.status, duration_ms=result.duration_ms)
         state.traces.set_owner(result.task_id, str(user["user_id"]), workspace_id)
         state.platform.audit(str(user["user_id"]), workspace_id, "task.completed", result.task_id)
         if state.platform.settings(str(user["user_id"])).get("notifications", True):
@@ -2960,6 +3421,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             1 for row in rows if row.get("status") == "completed" and str(row.get("task_id")) in shared
         )
         return {"tasks_completed": completed, **state.platform.feedback_summary()}
+
+    @application.get("/api/executions/events")
+    async def execution_events(request: Request):
+        """Workspace-scoped SSE stream of execution events (replay + live)."""
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to stream execution events.")
+        hub = services(request).events
+        if hub is None:
+            raise HTTPException(status_code=503, detail="Execution event stream unavailable.")
+        try:
+            last_id = int(request.headers.get("last-event-id") or request.query_params.get("last") or 0)
+        except ValueError:
+            last_id = 0
+        queue = hub.subscribe(workspace_id)
+
+        def _pack(event: dict[str, Any]) -> str:
+            return f"id: {event['id']}\nevent: {event['type']}\ndata: {json.dumps(event, default=str)}\n\n"
+
+        async def gen():
+            try:
+                for event in hub.replay(workspace_id, last_id):
+                    yield _pack(event)
+                yield ": connected\n\n"
+                while True:
+                    try:
+                        event = await asyncio.wait_for(queue.get(), timeout=15)
+                    except asyncio.TimeoutError:
+                        yield ": ping\n\n"
+                        continue
+                    yield _pack(event)
+            finally:
+                hub.unsubscribe(workspace_id, queue)
+
+        return StreamingResponse(
+            gen(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     @application.get("/api/tasks/recent")
     async def recent_tasks(
@@ -3163,6 +3663,72 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def demo_reset(request: Request) -> dict[str, Any]:
         services(request).reset_demo()
         return {"status": "reset", "message": "Trust, breakers, drift alerts and demo overrides cleared."}
+
+    @application.get("/api/knowledge-collections")
+    async def list_collections(request: Request) -> dict[str, Any]:
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to view knowledge collections.")
+        return {"collections": services(request).platform.collections(str(user["user_id"]), workspace_id)}
+
+    @application.post("/api/knowledge-collections")
+    async def create_collection(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to create a knowledge collection.")
+        document_ids = payload.get("document_ids") if isinstance(payload.get("document_ids"), list) else []
+        for document_id in document_ids:
+            if not state.providers.document_store.can_access(str(document_id), str(user["user_id"]), workspace_id, authenticated):
+                raise HTTPException(status_code=404, detail="Selected knowledge source not found")
+        try:
+            collection = state.platform.create_collection(
+                str(user["user_id"]), workspace_id,
+                str(payload.get("name") or ""), str(payload.get("description") or ""),
+                [str(item) for item in document_ids],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        state.platform.audit(str(user["user_id"]), workspace_id, "collection.created", collection.get("collection_id", ""))
+        return {"collection": collection}
+
+    @application.patch("/api/knowledge-collections/{collection_id}")
+    async def update_collection(collection_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to update a knowledge collection.")
+        document_ids = None
+        if "document_ids" in payload:
+            document_ids = payload["document_ids"] if isinstance(payload["document_ids"], list) else []
+            for document_id in document_ids:
+                if not state.providers.document_store.can_access(str(document_id), str(user["user_id"]), workspace_id, authenticated):
+                    raise HTTPException(status_code=404, detail="Selected knowledge source not found")
+            document_ids = [str(item) for item in document_ids]
+        try:
+            collection = state.platform.update_collection(
+                collection_id, str(user["user_id"]), workspace_id,
+                name=str(payload["name"]) if "name" in payload else None,
+                description=str(payload["description"]) if "description" in payload else None,
+                document_ids=document_ids,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not collection:
+            raise HTTPException(status_code=404, detail="Knowledge collection not found")
+        state.platform.audit(str(user["user_id"]), workspace_id, "collection.updated", collection_id)
+        return {"collection": collection}
+
+    @application.delete("/api/knowledge-collections/{collection_id}")
+    async def delete_collection(collection_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to delete a knowledge collection.")
+        if not state.platform.delete_collection(collection_id, str(user["user_id"]), workspace_id):
+            raise HTTPException(status_code=404, detail="Knowledge collection not found")
+        state.platform.audit(str(user["user_id"]), workspace_id, "collection.deleted", collection_id)
+        return {"deleted": True, "collection_id": collection_id}
 
     @application.post("/api/documents")
     async def upload_document(request: Request, file: UploadFile = File(...)) -> dict[str, Any]:

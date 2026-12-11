@@ -11,28 +11,25 @@ def test_health_and_interface(api: TestClient) -> None:
     assert health["mode"] == "offline"
     assert health["tools"] >= 10
     assert api.get("/").status_code == 200
-    assert "Agent Bazaar" in api.get("/").text
-    pages = {
-        "/dashboard": ("Ask anything", "dashboard"),
-        "/tasks": ("Task workspace", "tasks"),
-        "/marketplace": ("API catalogue", "marketplace"),
-        "/monitor": ("System health", "monitor"),
-        "/library": ("Why trust this", "library"),
-        "/documents": ("Your files", "documents"),
-        "/docs": ("Documentation", "docs"),
-        "/help": ("Help", "help"),
-        "/settings": ("Settings", "settings"),
-        "/analytics": ("Usage analytics", "analytics"),
-        "/admin": ("Admin controls", "admin"),
-        "/my-agents": ("My agents", "agents"),
-        "/trust": ("Why trust this", "library"),
-    }
-    for path, (title, page) in pages.items():
+    assert "AgentBazaar" in api.get("/").text
+    # Premium shell: every legacy page path serves the same SPA shell, whose
+    # client-side navigation covers all modules (see tests/test_premium_shell.py).
+    shell_title = "<title>AgentBazaar | Discover. Collaborate. Execute.</title>"
+    for path in (
+        "/dashboard", "/tasks", "/marketplace", "/monitor", "/library",
+        "/documents", "/docs", "/help", "/settings", "/analytics",
+        "/admin", "/my-agents", "/trust",
+    ):
         response = api.get(path)
-        assert response.status_code == 200
-        assert f"<title>{title} | Agent Bazaar</title>" in response.text
-        assert f'data-page="{page}"' in response.text
-    assert 'data-page="docs"' in api.get("/docs").text
+        assert response.status_code == 200, path
+        assert shell_title in response.text, path
+    html = api.get("/").text
+    for page in (
+        "dashboard", "marketplace", "my-agents", "providers", "skills",
+        "documents", "ontology", "executions", "workflows", "trust",
+        "analytics", "settings", "admin",
+    ):
+        assert f'data-page="{page}"' in html, page
     swagger = api.get("/api/docs")
     assert swagger.status_code == 200
     assert "swagger-ui" in swagger.text

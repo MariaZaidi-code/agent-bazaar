@@ -21,6 +21,7 @@ from app.core.cache import Cache
 from app.core.circuit_breaker import CircuitBreakerRegistry
 from app.core.jobs import JobManager
 from app.core.llm import LLMClient
+from app.core.events import ExecutionEventHub
 from app.core.message_bus import MessageBus
 from app.core.scheduled_runs import ScheduledRunManager
 from app.core.scheduler import BackgroundScheduler
@@ -76,6 +77,7 @@ class AppServices:
     ontology_governance: OntologyGovernanceStore | None = None
     marketplace: CapabilityMarketplace | None = None
     broker: Broker | None = None
+    events: ExecutionEventHub | None = None
 
     def _integrate_discovered_providers(self) -> int:
         """Register verified discovery providers into the ProviderRegistry.
@@ -352,6 +354,12 @@ def build_services(settings: Settings | None = None) -> AppServices:
     )
     planner = TaskPlanner(ontology, llm, resolved)
     bus = MessageBus(traces)
+    events_hub = ExecutionEventHub()
+
+    async def _forward_execution_message(message):
+        events_hub.publish_from_message(message)
+
+    bus.subscribe("*", _forward_execution_message)
     client = ClientAgent(
         resolved,
         ontology,
@@ -392,6 +400,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         mapper=mapper,
         planner=planner,
         bus=bus,
+        events=events_hub,
         client=client,
         b1=b1,
         b2=b2,

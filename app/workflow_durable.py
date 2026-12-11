@@ -274,7 +274,17 @@ def restore_and_spawn(
     )
 
 
+from app.core.events import reset_current_workspace, set_current_workspace
+
+
 def spawn_fresh(
     state: Any, workflow_run_id: str, ordered: list[dict[str, Any]], task: str, *, user_id: str, workspace_id: str
 ) -> None:
-    _spawn(run_durable_workflow(state, workflow_run_id, ordered, task, user_id=user_id, workspace_id=workspace_id))
+    async def _wrapped() -> None:
+        token = set_current_workspace(workspace_id)
+        try:
+            await run_durable_workflow(state, workflow_run_id, ordered, task, user_id=user_id, workspace_id=workspace_id)
+        finally:
+            reset_current_workspace(token)
+
+    _spawn(_wrapped())

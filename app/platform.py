@@ -470,6 +470,16 @@ class PlatformStore:
                 created_at TEXT NOT NULL,
                 UNIQUE(workspace_id, agent_id)
             );
+            CREATE TABLE IF NOT EXISTS knowledge_collections (
+                collection_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                document_ids_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS external_agents (
                 endpoint_url TEXT PRIMARY KEY,
                 owner_user_id TEXT NOT NULL,
@@ -593,6 +603,11 @@ class PlatformStore:
                 self._connection.commit()
             except Exception:
                 pass
+        try:
+            self._connection.execute("ALTER TABLE agents ADD COLUMN archived_at TEXT")
+            self._connection.commit()
+        except Exception:
+            pass
         columns = {
             str(row["name"])
             for row in self._connection.execute("PRAGMA table_info(settings)").fetchall()
@@ -697,40 +712,109 @@ class PlatformStore:
             )
             self._connection.commit()
 
+    # Curated catalogue definitions. Each agent bundles real catalogue tools
+    # (verified tool ids) and executes through the standard installed-agent
+    # runtime; tools themselves are never presented as agents. Summaries
+    # avoid slot-shadowing phrasing (see _align_seeded_agent_capabilities).
+    _CATALOGUE_AGENTS = [
+        (
+            "agent_weather_guide", "av_weather_guide_1", "Local Weather Guide",
+            ALIGNED_WEATHER_SUMMARY, "research",
+            "Use the provided forecast service. Summarize the conditions, temperature, and useful "
+            "precautions. State when forecast data is unavailable.",
+            ["open-meteo-forecast", "nominatim-geocode"],
+        ),
+        (
+            "agent_research_librarian", "av_research_librarian_1", "Research Librarian",
+            "Searches scholarly sources and reference works, then synthesizes findings with citations to the underlying records.",
+            "research",
+            "Search academic indexes first, cross-check claims across sources, and report titles, authors and years from the returned records. Say when a source returned nothing.",
+            ["arxiv-search", "semanticscholar-search", "openalex-search", "crossref-works", "wikipedia-summary", "wikidata-search"],
+        ),
+        (
+            "agent_news_analyst", "av_news_analyst_1", "News & Public Events Analyst",
+            "Monitors news feeds and public event streams, summarizing what is happening and what changed recently.",
+            "news",
+            "Use the news and event tools, group findings by recency, and distinguish confirmed reports from single-source items. State when feeds returned no items.",
+            ["hackernews-search", "rss-feed", "nasa-eonet-events", "usgs-earthquakes"],
+        ),
+        (
+            "agent_document_intelligence", "av_document_intelligence_1", "Document Intelligence",
+            "Answers questions grounded in documents uploaded to the workspace, quoting the relevant passage.",
+            "documents",
+            "Answer only from the selected knowledge sources. Quote or paraphrase the supporting passage and say plainly when the documents do not contain the answer.",
+            ["document-qa"],
+        ),
+        (
+            "agent_data_analyst", "av_data_analyst_1", "Data Analyst",
+            "Queries structured data sources and transforms results into clear comparisons, trends and summaries.",
+            "data-analytics",
+            "Use the structured-data tools to retrieve records, transform them when needed, and present results with the underlying numbers. Never invent figures that were not returned.",
+            ["university-sql", "data-transform"],
+        ),
+        (
+            "agent_markets_intelligence", "av_markets_intelligence_1", "Business & Markets Intelligence",
+            "Reports market prices, exchange rates and country indicators with timestamps and source attribution.",
+            "business-intelligence",
+            "Fetch live values with the finance and currency tools, state the source and retrieval time, and avoid presenting stale or mock values as live.",
+            ["yahoo-finance-quote", "coingecko-price", "frankfurter-currency", "exchangerate-latest", "worldbank-indicator", "restcountries-facts"],
+        ),
+        (
+            "agent_developer_assistant", "av_developer_assistant_1", "Developer Research Assistant",
+            "Searches public code repositories and developer Q&A to find relevant projects, examples and answers.",
+            "coding",
+            "Search repositories and questions, summarize relevance with links, and note license or maintenance signals when returned. Do not claim to have run code you only found.",
+            ["github-search", "stackexchange-search"],
+        ),
+        (
+            "agent_language_assistant", "av_language_assistant_1", "Translation & Language Assistant",
+            "Translates text between languages, checks grammar, explains word meanings, and keeps tone consistent with the source.",
+            "communication",
+            "Translate faithfully using the translation tools, flag ambiguous phrases, and use the grammar checker when asked to proofread. Show the original text alongside the result.",
+            ["mymemory-translate", "libretranslate-translate", "languagetool-check", "dictionary-define"],
+        ),
+        (
+            "agent_location_guide", "av_location_guide_1", "Location & Travel Guide",
+            "Resolves place names to coordinates and assembles practical location and travel context.",
+            "specialized",
+            "Geocode places accurately, enrich with country and travel-guide context, and present coordinates with the resolved place name. State when a place could not be resolved.",
+            ["nominatim-geocode", "geonames-search", "wikivoyage-guide", "restcountries-facts"],
+        ),
+        (
+            "agent_knowledge_reference", "av_knowledge_reference_1", "Knowledge & Reference",
+            "Looks up books, encyclopedic summaries and reference entries, and answers factual questions with sources.",
+            "knowledge",
+            "Search book and reference sources, summarize with attribution, and say when sources disagree or nothing was found.",
+            ["open-library-search", "google-books-search", "dbpedia-summary", "wikipedia-summary"],
+        ),
+        (
+            "agent_productivity_tools", "av_productivity_tools_1", "Productivity Utilities",
+            "Performs small deterministic utilities: transforming data, generating identifiers and QR codes, shortening links, and checking password strength.",
+            "productivity",
+            "Use the utility tools exactly as requested and report their raw outputs. Never expose or invent secrets; password checks must only report strength, not store the password.",
+            ["data-transform", "qrcode-generate", "uuid-generate", "password-tools", "isgd-shorten", "email-validate"],
+        ),
+    ]
+
     def _seed_marketplace_agents(self) -> None:
         with self._lock:
-            existing = self._connection.execute(
-                "SELECT 1 FROM agents WHERE agent_id = 'agent_weather_guide'"
-            ).fetchone()
-            if existing:
-                return
             now = iso()
-            self._connection.execute(
-                "INSERT INTO agents(agent_id, owner_user_id, workspace_id, name, summary, category, visibility, "
-                "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'public', ?, ?)",
-                (
-                    "agent_weather_guide",
-                    DEMO_USER_ID,
-                    DEMO_WORKSPACE_ID,
-                    "Local Weather Guide",
-                    ALIGNED_WEATHER_SUMMARY,
-                    "research",
-                    now,
-                    now,
-                ),
-            )
-            self._connection.execute(
-                "INSERT INTO agent_versions(version_id, agent_id, version, instructions, capabilities_json, "
-                "status, created_at) VALUES (?, ?, 1, ?, ?, 'published', ?)",
-                (
-                    "av_weather_guide_1",
-                    "agent_weather_guide",
-                    "Use the provided forecast service. Summarize the conditions, temperature, and useful "
-                    "precautions. State when forecast data is unavailable.",
-                    json.dumps(["open-meteo-forecast", "nominatim-geocode"]),
-                    now,
-                ),
-            )
+            for agent_id, version_id, name, summary, category, instructions, capabilities in self._CATALOGUE_AGENTS:
+                existing = self._connection.execute(
+                    "SELECT 1 FROM agents WHERE agent_id = ?", (agent_id,)
+                ).fetchone()
+                if existing:
+                    continue
+                self._connection.execute(
+                    "INSERT INTO agents(agent_id, owner_user_id, workspace_id, name, summary, category, visibility, "
+                    "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'public', ?, ?)",
+                    (agent_id, DEMO_USER_ID, DEMO_WORKSPACE_ID, name, summary, category, now, now),
+                )
+                self._connection.execute(
+                    "INSERT INTO agent_versions(version_id, agent_id, version, instructions, capabilities_json, "
+                    "status, created_at) VALUES (?, ?, 1, ?, ?, 'published', ?)",
+                    (version_id, agent_id, instructions, json.dumps(capabilities), now),
+                )
             self._connection.commit()
 
     def _align_seeded_agent_capabilities(self) -> None:
@@ -831,14 +915,14 @@ class PlatformStore:
         return self.agent(agent_id, user_id, workspace_id) or {}
 
     def agent(
-        self, agent_id: str, user_id: str | None = None, workspace_id: str | None = None, public_only: bool = False
+        self, agent_id: str, user_id: str | None = None, workspace_id: str | None = None, public_only: bool = False, include_archived: bool = False
     ) -> dict[str, Any] | None:
         query = """SELECT a.agent_id, a.owner_user_id, a.workspace_id, a.name, a.summary, a.category, a.visibility,
-                          a.created_at, a.updated_at, v.version_id, v.version, v.instructions, v.capabilities_json,
+                          a.created_at, a.updated_at, a.archived_at, v.version_id, v.version, v.instructions, v.capabilities_json,
                           v.input_schema_json, v.output_schema_json, v.permissions_json, v.status AS version_status
                    FROM agents a JOIN agent_versions v ON v.agent_id = a.agent_id
                    WHERE a.agent_id = ? AND v.version = (SELECT MAX(v2.version)
-                       FROM agent_versions v2 WHERE v2.agent_id = a.agent_id)"""
+                       FROM agent_versions v2 WHERE v2.agent_id = a.agent_id)""" + ("" if include_archived else " AND a.archived_at IS NULL")
         params: list[Any] = [agent_id]
         if user_id and workspace_id:
             query += (
@@ -855,13 +939,13 @@ class PlatformStore:
         return self._agent_row(row) if row else None
 
     def list_agents(
-        self, user_id: str | None = None, workspace_id: str | None = None, public_only: bool = False
+        self, user_id: str | None = None, workspace_id: str | None = None, public_only: bool = False, include_archived: bool = False
     ) -> list[dict[str, Any]]:
         query = """SELECT a.agent_id, a.owner_user_id, a.workspace_id, a.name, a.summary, a.category, a.visibility,
-                          a.created_at, a.updated_at, v.version_id, v.version, v.instructions, v.capabilities_json,
+                          a.created_at, a.updated_at, a.archived_at, v.version_id, v.version, v.instructions, v.capabilities_json,
                           v.input_schema_json, v.output_schema_json, v.permissions_json, v.status AS version_status
                    FROM agents a JOIN agent_versions v ON v.agent_id = a.agent_id
-                   WHERE v.version = (SELECT MAX(v2.version) FROM agent_versions v2 WHERE v2.agent_id = a.agent_id)"""
+                   WHERE v.version = (SELECT MAX(v2.version) FROM agent_versions v2 WHERE v2.agent_id = a.agent_id)""" + ("" if include_archived else " AND a.archived_at IS NULL")
         params: list[Any] = []
         if user_id and workspace_id:
             query += (
@@ -955,6 +1039,262 @@ class PlatformStore:
             )
             self._connection.commit()
         return result.rowcount > 0
+
+    def update_agent(
+        self, agent_id: str, user_id: str, workspace_id: str, *,
+        name: str | None = None, summary: str | None = None, category: str | None = None,
+        visibility: str | None = None, instructions: str | None = None,
+        capabilities: list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        """Update owner-editable metadata; instruction/capability changes create a new draft version."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT a.name, a.summary, a.category, a.visibility, v.version, v.instructions, "
+                "v.capabilities_json, v.input_schema_json, v.output_schema_json, v.permissions_json "
+                "FROM agents a JOIN agent_versions v ON v.agent_id = a.agent_id "
+                "WHERE a.agent_id = ? AND a.owner_user_id = ? AND a.workspace_id = ? AND a.archived_at IS NULL "
+                "AND v.version = (SELECT MAX(v2.version) FROM agent_versions v2 WHERE v2.agent_id = a.agent_id)",
+                (agent_id, user_id, workspace_id),
+            ).fetchone()
+            if not row:
+                return None
+            updates: dict[str, str] = {}
+            if name is not None:
+                if not name.strip():
+                    raise ValueError("Name is required.")
+                updates["name"] = name.strip()
+            if summary is not None:
+                if not summary.strip():
+                    raise ValueError("Purpose is required.")
+                updates["summary"] = summary.strip()
+            if category is not None:
+                updates["category"] = category.strip() or "custom"
+            if visibility is not None:
+                if visibility not in {"private", "public"}:
+                    raise ValueError("Visibility must be private or public.")
+                updates["visibility"] = visibility
+            now = iso()
+            if updates:
+                updates["updated_at"] = now
+                assignments = ", ".join(f"{key} = ?" for key in updates)
+                self._connection.execute(
+                    f"UPDATE agents SET {assignments} WHERE agent_id = ? AND owner_user_id = ? AND workspace_id = ?",
+                    (*updates.values(), agent_id, user_id, workspace_id),
+                )
+            tool_ids: list[str] | None = None
+            if capabilities is not None:
+                tool_ids = list(dict.fromkeys(str(value).strip() for value in capabilities if str(value).strip()))
+                if len(tool_ids) > 30:
+                    raise ValueError("An agent can declare at most 30 capabilities.")
+            new_instructions = row["instructions"]
+            if instructions is not None:
+                if not instructions.strip():
+                    raise ValueError("Instructions are required.")
+                new_instructions = instructions.strip()
+            current_caps = json.loads(row["capabilities_json"] or "[]")
+            caps_changed = tool_ids is not None and tool_ids != current_caps
+            if new_instructions != row["instructions"] or caps_changed:
+                self._connection.execute(
+                    "INSERT INTO agent_versions(version_id, agent_id, version, instructions, capabilities_json, "
+                    "input_schema_json, output_schema_json, permissions_json, status, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)",
+                    (
+                        f"av_{secrets.token_hex(8)}", agent_id, int(row["version"]) + 1, new_instructions,
+                        json.dumps(tool_ids if tool_ids is not None else current_caps),
+                        row["input_schema_json"], row["output_schema_json"], row["permissions_json"], now,
+                    ),
+                )
+                self._connection.execute(
+                    "UPDATE agents SET updated_at = ? WHERE agent_id = ?", (now, agent_id)
+                )
+            self._connection.commit()
+        return self.agent(agent_id, user_id, workspace_id)
+
+    def archive_agent(self, agent_id: str, user_id: str, workspace_id: str) -> bool:
+        """Soft-delete: hide from listings and disable installations; history is preserved."""
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE agents SET archived_at = ?, updated_at = ? WHERE agent_id = ? "
+                "AND owner_user_id = ? AND workspace_id = ? AND archived_at IS NULL",
+                (iso(), iso(), agent_id, user_id, workspace_id),
+            )
+            if cursor.rowcount:
+                self._connection.execute(
+                    "UPDATE agent_installations SET enabled = 0 WHERE agent_id = ? AND workspace_id = ?",
+                    (agent_id, workspace_id),
+                )
+            self._connection.commit()
+        return cursor.rowcount > 0
+
+    def restore_agent(self, agent_id: str, user_id: str, workspace_id: str) -> bool:
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE agents SET archived_at = NULL, updated_at = ? WHERE agent_id = ? "
+                "AND owner_user_id = ? AND workspace_id = ? AND archived_at IS NOT NULL",
+                (iso(), agent_id, user_id, workspace_id),
+            )
+            self._connection.commit()
+        return cursor.rowcount > 0
+
+    def set_installation_config(self, installation_id: str, workspace_id: str, config: dict[str, Any]) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT config_json FROM agent_installations WHERE installation_id = ? AND workspace_id = ?",
+                (installation_id, workspace_id),
+            ).fetchone()
+            if not row:
+                return False
+            try:
+                merged = json.loads(row["config_json"] or "{}")
+            except (TypeError, json.JSONDecodeError):
+                merged = {}
+            if not isinstance(merged, dict):
+                merged = {}
+            merged.update(config)
+            self._connection.execute(
+                "UPDATE agent_installations SET config_json = ? WHERE installation_id = ? AND workspace_id = ?",
+                (json.dumps(merged), installation_id, workspace_id),
+            )
+            self._connection.commit()
+        return True
+
+    def remove_installation(self, installation_id: str, workspace_id: str) -> dict[str, Any] | None:
+        """Remove an installation from the workspace.
+
+        Execution traces and audit records live outside this table and are
+        preserved; only the workspace association is deleted, so history and
+        marketplace status stay consistent (agent becomes installable again).
+        """
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT installation_id, agent_id, version_id, enabled, created_at "
+                "FROM agent_installations WHERE installation_id = ? AND workspace_id = ?",
+                (installation_id, workspace_id),
+            ).fetchone()
+            if not row:
+                return None
+            removed = dict(row)
+            self._connection.execute(
+                "DELETE FROM agent_installations WHERE installation_id = ? AND workspace_id = ?",
+                (installation_id, workspace_id),
+            )
+            self._connection.commit()
+        return removed
+
+    # -- knowledge collections -------------------------------------------
+    # Named, workspace-owned document groups. Membership is a stored list of
+    # document ids (validated against the document store at write time);
+    # agent installations may reference collections in their config and runs
+    # resolve them to documents at execution time.
+
+    @staticmethod
+    def _collection_row(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        try:
+            item["document_ids"] = json.loads(item.pop("document_ids_json") or "[]")
+        except (TypeError, json.JSONDecodeError):
+            item["document_ids"] = []
+        return item
+
+    def create_collection(
+        self, user_id: str, workspace_id: str, name: str, description: str, document_ids: list[str]
+    ) -> dict[str, Any]:
+        clean_name = name.strip()
+        if not clean_name:
+            raise ValueError("Collection name is required.")
+        collection_id, now = f"coll_{secrets.token_hex(8)}", iso()
+        clean_docs = list(dict.fromkeys(str(value).strip() for value in document_ids if str(value).strip()))
+        with self._lock:
+            self._connection.execute(
+                "INSERT INTO knowledge_collections(collection_id, owner_user_id, workspace_id, name, description, "
+                "document_ids_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (collection_id, user_id, workspace_id, clean_name, description.strip(), json.dumps(clean_docs), now, now),
+            )
+            self._connection.commit()
+        return self.collection(collection_id, user_id, workspace_id) or {}
+
+    def collections(self, user_id: str, workspace_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT collection_id, owner_user_id, workspace_id, name, description, document_ids_json, "
+                "created_at, updated_at FROM knowledge_collections WHERE owner_user_id = ? AND workspace_id = ? "
+                "ORDER BY created_at DESC",
+                (user_id, workspace_id),
+            ).fetchall()
+        return [self._collection_row(row) for row in rows]
+
+    def collection(self, collection_id: str, user_id: str, workspace_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT collection_id, owner_user_id, workspace_id, name, description, document_ids_json, "
+                "created_at, updated_at FROM knowledge_collections WHERE collection_id = ? "
+                "AND owner_user_id = ? AND workspace_id = ?",
+                (collection_id, user_id, workspace_id),
+            ).fetchone()
+        return self._collection_row(row) if row else None
+
+    def update_collection(
+        self, collection_id: str, user_id: str, workspace_id: str, *,
+        name: str | None = None, description: str | None = None, document_ids: list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT collection_id FROM knowledge_collections WHERE collection_id = ? "
+                "AND owner_user_id = ? AND workspace_id = ?",
+                (collection_id, user_id, workspace_id),
+            ).fetchone()
+            if not row:
+                return None
+            updates: dict[str, str] = {}
+            if name is not None:
+                if not name.strip():
+                    raise ValueError("Collection name is required.")
+                updates["name"] = name.strip()
+            if description is not None:
+                updates["description"] = description.strip()
+            if document_ids is not None:
+                updates["document_ids_json"] = json.dumps(
+                    list(dict.fromkeys(str(value).strip() for value in document_ids if str(value).strip()))
+                )
+            if updates:
+                updates["updated_at"] = iso()
+                assignments = ", ".join(f"{key} = ?" for key in updates)
+                self._connection.execute(
+                    f"UPDATE knowledge_collections SET {assignments} WHERE collection_id = ? "
+                    "AND owner_user_id = ? AND workspace_id = ?",
+                    (*updates.values(), collection_id, user_id, workspace_id),
+                )
+                self._connection.commit()
+        return self.collection(collection_id, user_id, workspace_id)
+
+    def delete_collection(self, collection_id: str, user_id: str, workspace_id: str) -> bool:
+        with self._lock:
+            cursor = self._connection.execute(
+                "DELETE FROM knowledge_collections WHERE collection_id = ? AND owner_user_id = ? AND workspace_id = ?",
+                (collection_id, user_id, workspace_id),
+            )
+            self._connection.commit()
+        return cursor.rowcount > 0
+
+    def collection_document_ids(self, workspace_id: str, collection_ids: list[str]) -> list[str]:
+        if not collection_ids:
+            return []
+        placeholders = ", ".join("?" for _ in collection_ids)
+        with self._lock:
+            rows = self._connection.execute(
+                f"SELECT document_ids_json FROM knowledge_collections WHERE workspace_id = ? AND collection_id IN ({placeholders})",
+                (workspace_id, *collection_ids),
+            ).fetchall()
+        merged: list[str] = []
+        for row in rows:
+            try:
+                docs = json.loads(row["document_ids_json"] or "[]")
+            except (TypeError, json.JSONDecodeError):
+                docs = []
+            for doc in docs if isinstance(docs, list) else []:
+                if str(doc) not in merged:
+                    merged.append(str(doc))
+        return merged
 
     # -- external agent registry -------------------------------------------
     # The endpoint URL is the identity: re-submitting the same endpoint

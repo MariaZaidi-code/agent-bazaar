@@ -118,22 +118,17 @@ def test_trust_center_page_hosts_registry_and_audit_sections(api) -> None:
     page = api.get("/trust")
     assert page.status_code == 200
     html = page.text
-    markers = (
-        'id="trust-registry-panel"',
-        'id="trust-registry-list"',
-        'id="trust-registry-detail"',
-        'id="trust-registry-count"',
-        'id="trust-audit-panel"',
-        'id="trust-audit-list"',
-        'id="trust-audit-count"',
-        "Trust registry",
-        "Audit results",
-        'href="/trust"',  # nav link preserved
-        'id="trust-provider"',  # existing Trust history panel preserved
-        'id="trust-leaderboard"',  # existing leaderboard preserved
-    )
-    for marker in markers:
-        assert marker in html, marker
+    assert 'data-page="trust"' in html  # nav link preserved in the shell
+    assert "/static/agentbazaar/app.js" in html
+    js = api.get("/static/agentbazaar/app.js").text
+    for marker in (
+        "/api/providers/health",
+        "Trust records",
+        "Verification results",
+        "Run verification",
+        "Average trust score",
+    ):
+        assert marker in js, marker
 
 
 def test_trust_endpoints_are_read_only(api) -> None:

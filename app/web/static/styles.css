@@ -3268,38 +3268,14 @@ pre {
     padding: 0 24px;
   }
 
-  .toolbar-search {
-    width: min(270px, 26vw);
-  }
-
   .tools-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .library-board {
-    padding: 32px 26px;
-  }
-
-  .library-board h2 {
-    font-size: 48px;
-  }
-
-  .mini-stepper {
-    min-width: 540px;
-  }
-
-  .library-component.span-2 .mini-stepper {
-    overflow-x: auto;
   }
 }
 
 @media (max-width: 1100px) {
   :root {
     --sidebar-width: 212px;
-  }
-
-  .toolbar-search {
-    width: min(240px, 30vw);
   }
 
   .monitor-layout {
@@ -3312,22 +3288,6 @@ pre {
 
   .feed-scroll {
     max-height: 430px;
-  }
-
-  .library-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .library-board {
-    padding: 38px;
-  }
-
-  .library-board h2 {
-    font-size: 62px;
-  }
-
-  .library-components {
-    gap: 28px;
   }
 }
 
@@ -3379,10 +3339,6 @@ pre {
     display: grid;
   }
 
-  .toolbar-search {
-    width: 210px;
-  }
-
   .toolbar-theme,
   #toolbar-theme {
     display: none;
@@ -3406,26 +3362,6 @@ pre {
     gap: 10px;
   }
 
-  .library-hero h1 {
-    font-size: 54px;
-  }
-
-  .library-components {
-    grid-template-columns: 1fr;
-  }
-
-  .library-component.span-2 {
-    grid-column: span 1;
-  }
-
-  .mini-stepper {
-    min-width: 520px;
-  }
-
-  .library-component.span-2 .mini-stepper {
-    overflow-x: auto;
-  }
-
   .window-card.is-maximized {
     inset: 76px 12px 12px;
   }
@@ -3443,11 +3379,6 @@ pre {
 
   .breadcrumb span:first-child {
     display: none;
-  }
-
-  .toolbar-search {
-    width: 100%;
-    min-width: 0;
   }
 
   .toolbar-right {
@@ -3718,80 +3649,6 @@ pre {
 
   .upload-form .btn {
     align-self: stretch;
-  }
-
-  .library-hero {
-    padding: 12px 2px 18px;
-  }
-
-  .library-brand {
-    margin-bottom: 26px;
-  }
-
-  .library-kicker {
-    display: none;
-  }
-
-  .library-hero h1 {
-    font-size: 42px;
-  }
-
-  .library-hero p {
-    font-size: 12px;
-  }
-
-  .library-meta-row {
-    gap: 16px;
-    margin-top: 20px;
-  }
-
-  .library-board {
-    padding: 24px 16px;
-  }
-
-  .library-board-head {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-    margin-bottom: 34px;
-  }
-
-  .library-board h2 {
-    font-size: 42px;
-  }
-
-  .library-board-sub {
-    font-size: 11px;
-  }
-
-  .library-meta-row {
-    font-size: 9px;
-  }
-
-  .library-components {
-    gap: 24px;
-  }
-
-  .badge-demo {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .mini-modal-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .mini-dropzone {
-    min-height: 105px;
-  }
-
-  .breaker-dots {
-    flex-wrap: wrap;
-    gap: 14px 24px;
-  }
-
-  .mini-stepper {
-    min-width: 480px;
   }
 
   .page-footer {

@@ -396,21 +396,17 @@ h2[tabindex]:focus {
   .table-cards td::before { content: attr(data-label); color: var(--text-soft); font-weight: 600; }
   .settings-grid, .help-grid, .analytics-panels, .metric-grid { grid-template-columns: 1fr; }
   .starter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .export-grid { grid-template-columns: repeat(2, 1fr); }
   .chart-bars { gap: 4px; }
 }
 
 @media (max-width: 520px) {
   .starter-grid { grid-template-columns: 1fr; }
-  .share-row { flex-direction: column; }
   .page-heading { margin-bottom: 16px; }
   .task-actions .btn { flex: 1; justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .starter-card, .upload-progress span { transition: none; }
-  .starter-card:hover { transform: none; }
-  .task-skeleton span { animation: none; }
 }
 
 @media print {

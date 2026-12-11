@@ -474,6 +474,11 @@
 
     function selectConcept(name) {
       selected = name;
+      document.querySelectorAll(".onto-node--selected").forEach(function (el) {
+        el.classList.remove("onto-node--selected");
+      });
+      var nodeEl = document.querySelector('[data-onto-node="' + String(name).replace(/"/g, "") + '"]');
+      if (nodeEl) nodeEl.classList.add("onto-node--selected");
       if (!detailBox) return;
       detailBox.innerHTML = detailHtml(concepts, capabilities, name);
       var box = detailBox.querySelector("[data-onto-impact]");

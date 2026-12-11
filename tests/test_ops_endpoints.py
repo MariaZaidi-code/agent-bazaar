@@ -43,4 +43,4 @@ def test_manifest_and_service_worker_are_served(api: TestClient) -> None:
     worker = api.get("/sw.js")
     assert worker.status_code == 200
     assert worker.headers["service-worker-allowed"] == "/"
-    assert "agent-bazaar-v2" in worker.text
+    assert "agent-bazaar-v4" in worker.text

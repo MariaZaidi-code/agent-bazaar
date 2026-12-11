@@ -6,12 +6,14 @@ def test_ontology_page_is_registered_with_nav_and_nvidia_copy(api) -> None:
     page = api.get("/ontology")
     assert page.status_code == 200, page.text
     html = page.text
-    assert 'data-view="ontology"' in html
-    assert 'href="/ontology"' in html, "sidebar must link the explorer (orphan fix)"
-    assert 'href="/ontology-governance"' in html, "sidebar must link governance (orphan fix)"
-    assert "NVIDIA Auto Ontology" in html, "mandatory NVIDIA copy"
-    assert "no generic-LLM fallback" in html, "mandatory no-fallback copy"
-    assert "read-only" in html.lower()
+    assert 'data-page="ontology"' in html, "sidebar must link the explorer"
+    assert 'data-page="workflows"' in html
+    js = api.get("/static/agentbazaar/app.js").text
+    assert "NVIDIA generation" in js, "mandatory NVIDIA lifecycle copy"
+    assert "Human review" in js
+    assert "KG promotion" in js
+    assert "/api/ontology/proposals" in js
+    assert "/api/ontology/generate" in js
 
 
 def test_ontology_apis_are_get_only_and_read_only(api) -> None:

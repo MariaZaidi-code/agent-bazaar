@@ -12,20 +12,14 @@ def test_palette_markup_hosts_the_extended_search(api) -> None:
     page = api.get("/")
     assert page.status_code == 200
     html = page.text
-    for marker in (
-        'id="command-palette"',
-        'id="command-input"',
-        'id="command-results"',
-        # U12: the placeholder now names the real resource groups.
-        'placeholder="Search pages, tools, agents, workflows, files, runs',
-        # Honest label: matching happens client-side over fetched lists.
-        "Lists matched in your browser",
-        # The resource module loads with the page (palette exists everywhere).
-        'src="/static/views/search.js',
-    ):
-        assert marker in html, marker
-    # Keyboard hints are hidden on touch-sized palettes, the label is not.
-    assert html.count('class="kbd-hint"') == 3
+    # Premium shell topbar search: matches agents in the browser and routes
+    # to the marketplace filtered by the query (honest client-side matching).
+    assert 'id="global-search"' in html
+    assert "Search agents, tools, capabilities" in html
+    js = api.get("/static/agentbazaar/app.js").text
+    assert "global-search" in js
+    assert "/api/marketplace/agents" in js
+    assert "render('marketplace')" in js
 
 
 def test_search_module_is_served_and_scoped_to_existing_endpoints(api) -> None:

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "agent-bazaar-v3";
+const CACHE_VERSION = "agent-bazaar-v4";
 const SHELL = [
   "/offline",
   "/static/offline.html",

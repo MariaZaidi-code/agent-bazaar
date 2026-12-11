@@ -759,6 +759,10 @@ async function platformRenderAnalytics() {
         platformMetric("Tasks", totals.tasks ?? 0, "Recorded in this workspace") +
         platformMetric("Success rate", platformFormatPercent(totals.success_rate), `${totals.completed || 0} completed`) +
         platformMetric("Average time", `${Math.round(Number(totals.average_latency_ms || 0))} ms`, "Across recorded tasks") +
+        (totals.latency_p95_ms != null
+          ? platformMetric("p95 latency", `${Math.round(Number(totals.latency_p95_ms || 0))} ms`, "95th percentile of recorded tasks") +
+            ""
+          : "") +
         platformMetric("Needs attention", totals.failed ?? 0, "Partial or failed tasks");
     }
     const days = payload.by_day || [];

@@ -14,36 +14,25 @@ def test_analytics_page_hosts_renderer_and_extension_containers(api) -> None:
     page = api.get("/analytics")
     assert page.status_code == 200
     html = page.text
-    markers = (
-        "Usage analytics",
-        'data-view="analytics"',
-        'href="/analytics"',  # nav link
-        # containers rendered by the existing platform.js renderer
-        'id="analytics-metrics"',
-        'id="analytics-chart"',
-        'id="analytics-tools"',
-        'id="analytics-capabilities"',
-        # containers rendered by the new views/analytics.js module
-        'id="analytics-trend"',
-        'id="analytics-outcomes"',
-        'id="analytics-service"',
-        'id="analytics-admin"',
-        'id="analytics-admin-panel"',
-        "Task volume trend",
-        "Administrator overview",
-        "Service metrics",
-    )
-    for marker in markers:
-        assert marker in html, marker
+    assert "/static/agentbazaar/app.js" in html
+    assert 'data-page="analytics"' in html  # client-side nav entry
+    js = api.get("/static/agentbazaar/app.js").text
+    for marker in (
+        "/api/analytics",
+        "Execution volume",
+        "Top tools",
+        "Success rate",
+        "Average latency",
+    ):
+        assert marker in js, marker
 
 
 def test_analytics_view_module_is_loaded_on_demand(api) -> None:
     html = api.get("/analytics").text
-    # Spec §6: new view JS lives outside the eager bundle and is fetched only
-    # when its view is active, so the template must not inline or preload it.
+    # The premium shell ships one bundle; legacy per-view modules are not preloaded.
     assert "/static/views/analytics.js" not in html
-    assert 'id="analytics-metrics"' in html
-    assert 'data-asset' in html  # loadViewModule appends ?v=<asset> for cache-busting
+    assert "/static/agentbazaar/app.js" in html
+    assert 'data-page="analytics"' in html
 
 
 def test_admin_analytics_is_admin_gated_and_reports_real_counts(api) -> None:
