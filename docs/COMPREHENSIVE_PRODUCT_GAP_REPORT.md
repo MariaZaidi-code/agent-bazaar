@@ -4,7 +4,7 @@
 persistence, agent lifecycle, workflows, A2A communication, automation tests, visual
 screenshots and the acceptance criteria supplied for the product.
 
-**Local commit:** `a9f81fb` (`Complete premium platform and real agent orchestration`)
+**Implementation commit:** `9fee805` (`Complete premium platform and real agent orchestration`)
 
 **Branch:** `maria`
 
@@ -273,7 +273,8 @@ The remaining major gaps are:
 ## 13. Git and delivery status
 
 - Implementation commit: `9fee805`
-- Main merge commit: `97699a0`
+- Local `main`/`origin/main` tip: `0865fd7`
+- Local `maria`/`origin/maria` tip: `7f5a934`
 - Current branch: `maria`
 - Worktree after commit: clean
 - `maria` push: completed through the authenticated GitHub CLI token
@@ -281,13 +282,12 @@ The remaining major gaps are:
 
 ## 14. Prioritized remaining work
 
-1. Push `maria` and merge/push `main` after credential forwarding is restored.
-2. Complete a clean browser pass for all 21 pages and every primary interaction.
-3. Create and execute the three named workflows.
-4. Complete research/document/data coordinator browser A2A scenario.
-5. Complete API import/key/execute/assign and test error branches.
-6. Complete schedule create/pause/resume/trigger/delete browser flow.
-7. Complete external registry verification with a real external A2A endpoint.
-8. Add browser coverage for archive/restore, role/permission and secret exposure.
-9. Add final cross-page analytics source reconciliation.
+1. Complete a clean browser pass for all 21 pages and every primary interaction.
+2. Create and execute the three named workflows.
+3. Complete research/document/data coordinator browser A2A scenario.
+4. Complete API import/key/execute/assign and test error branches.
+5. Complete schedule create/pause/resume/trigger/delete browser flow.
+6. Complete external registry verification with a real external A2A endpoint.
+7. Add browser coverage for archive/restore, role/permission and secret exposure.
+8. Add final cross-page analytics source reconciliation.
 10. Run full test suite and visual suite in a clean environment and publish exact counts.

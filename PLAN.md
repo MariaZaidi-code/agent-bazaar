@@ -362,9 +362,9 @@ delivery gap analysis is maintained in
 
 ## Delivery status
 
-- `maria` implementation commit: `9fee805`
-- `main` merge commit: `97699a0`
-- Both branches pushed to `origin`.
+- `maria` implementation tip: `7f5a934`
+- `main` tip: `0865fd7`
+- Both branches synchronized and pushed to `origin`.
 
 ## Final implementation status
 
