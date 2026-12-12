@@ -273,8 +273,8 @@ The remaining major gaps are:
 ## 13. Git and delivery status
 
 - Implementation commit: `9fee805`
-- Local `main`/`origin/main` tip: `0865fd7`
-- Local `maria`/`origin/maria` tip: `7f5a934`
+- Local `main`/`origin/main` tip: `3f1df94`
+- Local `maria`/`origin/maria` tip: `f9af653`
 - Current branch: `maria`
 - Worktree after commit: clean
 - `maria` push: completed through the authenticated GitHub CLI token

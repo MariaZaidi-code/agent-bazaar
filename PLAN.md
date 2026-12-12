@@ -362,8 +362,8 @@ delivery gap analysis is maintained in
 
 ## Delivery status
 
-- `maria` implementation tip: `7f5a934`
-- `main` tip: `0865fd7`
+- `maria` implementation tip: `f9af653`
+- `main` tip: `3f1df94`
 - Both branches synchronized and pushed to `origin`.
 
 ## Final implementation status
