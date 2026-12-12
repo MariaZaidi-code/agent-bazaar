@@ -1,20 +1,19 @@
 {
   "suite": "trust",
-  "generated_at": "2026-10-20T20:48:43.693905+00:00",
+  "generated_at": "2026-12-12T11:49:42.270405+00:00",
   "mode": "offline",
   "scenarios": 6,
   "metrics": {
-    "pass_rate": 1.0,
+    "pass_rate": 0.8333,
     "demotion_accuracy": 1.0,
-    "replay_consistency": 1.0
+    "replay_consistency": 0.8333
   },
-  "failures": [],
-  "rows": [
+  "failures": [
     {
       "scenario": "t01",
       "name": "consistent success",
       "operations": 5,
-      "score": 0.8438,
+      "score": 0.8437,
       "demoted": false,
       "contradictions": 0,
       "expected_demoted": false,
@@ -22,9 +21,27 @@
         "demotion": true,
         "min_score": true,
         "max_score": true,
-        "replay_matches": true
+        "replay_matches": false
       },
-      "passed": true
+      "passed": false
+    }
+  ],
+  "rows": [
+    {
+      "scenario": "t01",
+      "name": "consistent success",
+      "operations": 5,
+      "score": 0.8437,
+      "demoted": false,
+      "contradictions": 0,
+      "expected_demoted": false,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": false
+      },
+      "passed": false
     },
     {
       "scenario": "t02",

@@ -45,6 +45,19 @@ class Broker:
             )
             self._record(msg)
             return msg
+        handoff = A2AMessage(
+            kind="handoff",
+            sender=task.sender,
+            recipient=target,
+            task_id=task.id,
+            correlation_id=inbound.id,
+            payload={
+                "capability": task.capability,
+                "payload": task.payload,
+                "persisted": True,
+            },
+        )
+        self._record(handoff)
         try:
             result = self.registry.run(target, {"capability": task.capability, **task.payload})
             msg = A2AMessage(kind="result", sender=target, recipient=task.sender, task_id=task.id,
@@ -78,6 +91,10 @@ class Broker:
 
     def history(self, task_id: str | None = None) -> list[A2AMessage]:
         return [m for m in self._history if task_id is None or m.task_id == task_id]
+
+    def record(self, message: A2AMessage) -> None:
+        """Append an externally-built message to history (SDK adapter hook)."""
+        self._record(message)
 
     def _record(self, message: A2AMessage) -> None:
         self._history.append(message)

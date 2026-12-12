@@ -1,24 +1,24 @@
 {
   "suite": "matching",
-  "generated_at": "2026-10-20T20:48:20.135230+00:00",
+  "generated_at": "2026-12-12T11:48:19.351272+00:00",
   "mode": "offline",
   "tasks": 50,
   "expected_links": 67,
   "metrics": {
     "capability_coverage": 1.0,
     "hit_at_k": 1.0,
-    "top1_accuracy": 1.0,
-    "mrr": 1.0,
-    "selected_tool_accuracy": 1.0,
+    "top1_accuracy": 0.8955,
+    "mrr": 0.9453,
+    "selected_tool_accuracy": 0.9104,
     "task_completion_rate": 1.0,
-    "avg_candidates": 1.9701
+    "avg_candidates": 3.2836
   },
   "per_capability": {
     "AnswerFromDocument": {
       "cases": 6,
       "hit_at_k": 1.0,
-      "top1_accuracy": 1.0,
-      "selected_tool_accuracy": 1.0
+      "top1_accuracy": 0.0,
+      "selected_tool_accuracy": 0.0
     },
     "ConvertCurrency": {
       "cases": 10,
@@ -47,7 +47,7 @@
     "GetWeatherForecast": {
       "cases": 11,
       "hit_at_k": 1.0,
-      "top1_accuracy": 1.0,
+      "top1_accuracy": 0.9091,
       "selected_tool_accuracy": 1.0
     },
     "QueryStructuredData": {
@@ -63,7 +63,92 @@
       "selected_tool_accuracy": 1.0
     }
   },
-  "failures": [],
+  "failures": [
+    {
+      "task_id": "m40",
+      "task": "According to the uploaded document, what is the main goal of the project?",
+      "capability": "AnswerFromDocument",
+      "expected_tool": "document-qa",
+      "task_status": "completed",
+      "group_found": true,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
+      "hit_at_k": true,
+      "top1": false,
+      "selected_ok": false
+    },
+    {
+      "task_id": "m41",
+      "task": "According to the uploaded document, what does the Auditor do?",
+      "capability": "AnswerFromDocument",
+      "expected_tool": "document-qa",
+      "task_status": "completed",
+      "group_found": true,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
+      "hit_at_k": true,
+      "top1": false,
+      "selected_ok": false
+    },
+    {
+      "task_id": "m42",
+      "task": "According to the uploaded document, which baselines does the project report?",
+      "capability": "AnswerFromDocument",
+      "expected_tool": "document-qa",
+      "task_status": "completed",
+      "group_found": true,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
+      "hit_at_k": true,
+      "top1": false,
+      "selected_ok": false
+    },
+    {
+      "task_id": "m43",
+      "task": "According to the uploaded document, which free resources does the project use?",
+      "capability": "AnswerFromDocument",
+      "expected_tool": "document-qa",
+      "task_status": "completed",
+      "group_found": true,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
+      "hit_at_k": true,
+      "top1": false,
+      "selected_ok": false
+    },
+    {
+      "task_id": "m44",
+      "task": "According to the uploaded document, what does the demonstration chain show?",
+      "capability": "AnswerFromDocument",
+      "expected_tool": "document-qa",
+      "task_status": "completed",
+      "group_found": true,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
+      "hit_at_k": true,
+      "top1": false,
+      "selected_ok": false
+    },
+    {
+      "task_id": "m50",
+      "task": "What is the temperature in Karachi tomorrow, and according to the uploaded document, what is the main goal?",
+      "capability": "AnswerFromDocument",
+      "expected_tool": "document-qa",
+      "task_status": "completed",
+      "group_found": true,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
+      "hit_at_k": true,
+      "top1": false,
+      "selected_ok": false
+    }
+  ],
   "rows": [
     {
       "task_id": "m01",
@@ -86,11 +171,11 @@
       "expected_tool": "open-meteo-forecast",
       "task_status": "completed",
       "group_found": true,
-      "rank": 1,
+      "rank": 3,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
-      "top1": true,
+      "top1": false,
       "selected_ok": true
     },
     {
@@ -116,7 +201,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -144,7 +229,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -172,7 +257,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -200,7 +285,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -228,7 +313,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -256,7 +341,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -284,7 +369,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -578,7 +663,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "arxiv-search",
-      "candidate_count": 2,
+      "candidate_count": 8,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -592,7 +677,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "arxiv-search",
-      "candidate_count": 2,
+      "candidate_count": 8,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -606,7 +691,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "arxiv-search",
-      "candidate_count": 2,
+      "candidate_count": 8,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -620,7 +705,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "arxiv-search",
-      "candidate_count": 2,
+      "candidate_count": 8,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -634,7 +719,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "arxiv-search",
-      "candidate_count": 2,
+      "candidate_count": 8,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -648,7 +733,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "university-sql",
-      "candidate_count": 1,
+      "candidate_count": 2,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -662,7 +747,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "university-sql",
-      "candidate_count": 1,
+      "candidate_count": 2,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -676,7 +761,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "university-sql",
-      "candidate_count": 1,
+      "candidate_count": 2,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -690,7 +775,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "university-sql",
-      "candidate_count": 1,
+      "candidate_count": 2,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -704,7 +789,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "university-sql",
-      "candidate_count": 1,
+      "candidate_count": 2,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -718,7 +803,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "university-sql",
-      "candidate_count": 1,
+      "candidate_count": 2,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -730,12 +815,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 1,
-      "selected_tool": "document-qa",
-      "candidate_count": 1,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
       "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "top1": false,
+      "selected_ok": false
     },
     {
       "task_id": "m41",
@@ -744,12 +829,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 1,
-      "selected_tool": "document-qa",
-      "candidate_count": 1,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
       "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "top1": false,
+      "selected_ok": false
     },
     {
       "task_id": "m42",
@@ -758,12 +843,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 1,
-      "selected_tool": "document-qa",
-      "candidate_count": 1,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
       "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "top1": false,
+      "selected_ok": false
     },
     {
       "task_id": "m43",
@@ -772,12 +857,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 1,
-      "selected_tool": "document-qa",
-      "candidate_count": 1,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
       "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "top1": false,
+      "selected_ok": false
     },
     {
       "task_id": "m44",
@@ -786,12 +871,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 1,
-      "selected_tool": "document-qa",
-      "candidate_count": 1,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
       "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "top1": false,
+      "selected_ok": false
     },
     {
       "task_id": "m45",
@@ -816,7 +901,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -858,7 +943,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "arxiv-search",
-      "candidate_count": 2,
+      "candidate_count": 8,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -914,7 +999,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -942,7 +1027,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "university-sql",
-      "candidate_count": 1,
+      "candidate_count": 2,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -956,7 +1041,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "arxiv-search",
-      "candidate_count": 2,
+      "candidate_count": 8,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -984,7 +1069,7 @@
       "group_found": true,
       "rank": 1,
       "selected_tool": "open-meteo-forecast",
-      "candidate_count": 3,
+      "candidate_count": 6,
       "hit_at_k": true,
       "top1": true,
       "selected_ok": true
@@ -996,12 +1081,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 1,
-      "selected_tool": "document-qa",
-      "candidate_count": 1,
+      "rank": 2,
+      "selected_tool": "document-qa-backup",
+      "candidate_count": 2,
       "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "top1": false,
+      "selected_ok": false
     }
   ]
 }

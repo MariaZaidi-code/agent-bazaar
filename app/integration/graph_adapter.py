@@ -65,6 +65,15 @@ class RdfToolGraph:
         if self.local_graph is not None:
             self.local_graph.add(tool)
 
+    def remove(self, tool_id: str) -> bool:
+        """Drop a dynamically added tool from the reachable set."""
+        removed = self._added.pop(tool_id, None) is not None
+        if self.local_graph is not None:
+            local_remover = getattr(self.local_graph, "remove", None)
+            if callable(local_remover):
+                local_remover(tool_id)
+        return removed
+
     def all(self) -> list[ToolSpec]:
         tools: dict[str, ToolSpec] = {}
         for summary in self.store.list_tools():

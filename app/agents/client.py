@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import Sequence
 from typing import Any
@@ -263,25 +264,36 @@ class ClientAgent:
             )
 
         plan_started = time.perf_counter()
-        subgoals, warnings = await self.planner.decompose(
-            task, correlation_id=task_id, reasoning_mode=reasoning_mode
-        )
+        try:
+            subgoals, warnings = await self.planner.decompose(
+                task, correlation_id=task_id, reasoning_mode=reasoning_mode
+            )
+        except ValueError as exc:
+            # Out-of-domain requests ("find the best tool to analyze trends")
+            # have no deterministic decomposition. Instead of failing, answer
+            # with ranked capability candidates from ontology retrieval —
+            # discovery is a completed outcome; fabrication would not be.
+            if "could not decompose" not in str(exc):
+                raise
+            discovery = self._capability_discovery(task_id, task, reasoning_mode, allowed_tool_ids, started)
+            if discovery is not None:
+                return discovery
+            raise
         if selected_document_ids:
             document_goals = [item for item in subgoals if item.capability == "AnswerFromDocument"]
             if not document_goals:
-                document_goals = [
-                    SubGoal(
-                        id=f"g{len(subgoals) + 1}",
-                        capability="AnswerFromDocument",
-                        description=(
-                            f"Retrieve relevant evidence from the selected workspace knowledge sources for: {task}"
-                        ),
-                        intent="workspace knowledge evidence retrieval",
-                        slots={"question": task},
-                        branch="workspace-knowledge",
-                    )
-                ]
-                subgoals.append(document_goals[0])
+                if re.search(r"\b(document|uploaded|file|pdf|docx|according to)\b", task, re.I):
+                    document_goals = [
+                        SubGoal(
+                            id=f"g{len(subgoals) + 1}",
+                            capability="AnswerFromDocument",
+                            description=f"Retrieve evidence from selected workspace knowledge sources for: {task}",
+                            intent="workspace knowledge evidence retrieval",
+                            slots={"question": task},
+                            branch="workspace-knowledge",
+                        )
+                    ]
+                    subgoals = [document_goals[0]]
             for subgoal in document_goals:
                 subgoal.slots["document_id"] = selected_document_ids[0]
                 subgoal.slots["document_ids"] = selected_document_ids
@@ -855,6 +867,10 @@ class ClientAgent:
                         }
                     )
             if passing:
+                if subgoal.capability == "AnswerFromDocument":
+                    primary = [item for item in passing if item[0].tool.id == "document-qa"]
+                    if primary:
+                        passing = primary
                 chosen = self._consensus_vote([item[0] for item in passing])
                 for candidate, bindings, checks in passing:
                     if chosen is not None and candidate is chosen:
@@ -1746,6 +1762,33 @@ class ClientAgent:
                 papers = output["papers"]
                 preview = "; ".join(f"{item.get('title')} ({item.get('url')})" for item in papers[:3])
                 parts.append(f"Top research results: {preview}.")
+            elif capability == "SearchResearchPapers" and "works" in output:
+                works = output["works"]
+                preview = "; ".join(
+                    f"{item.get('title')} ({item.get('year') or 'n/a'})"
+                    for item in works[:3]
+                    if isinstance(item, dict)
+                )
+                parts.append(f"Research works found: {preview or 'No matching works returned.'}")
+            elif capability == "SearchRepositories" and "repositories" in output:
+                repositories = output["repositories"]
+                preview = "; ".join(
+                    f"{item.get('name')} ({item.get('stars', 0)} stars)"
+                    for item in repositories[:5]
+                    if isinstance(item, dict)
+                )
+                parts.append(f"Repositories found: {preview or 'No matching repositories returned.'}")
+            elif capability == "SearchQuestions" and "questions" in output:
+                questions = output["questions"]
+                preview = "; ".join(
+                    f"{item.get('title')} (score {item.get('score', 0)})"
+                    for item in questions[:5]
+                    if isinstance(item, dict)
+                )
+                parts.append(f"Developer questions found: {preview or 'No matching questions returned.'}")
+            elif capability == "GenerateUUID" and "uuids" in output:
+                uuids = output["uuids"]
+                parts.append(f"Generated UUID(s): {', '.join(str(item) for item in uuids[:20])}.")
             elif capability == "QueryStructuredData" and "table" in output:
                 table = output["table"]
                 rows = table.get("rows") or []
@@ -1762,7 +1805,8 @@ class ClientAgent:
                 payload = output["answer"]
                 citations = payload.get("citations") or []
                 citation = citations[0].get("name") if citations else "the uploaded document"
-                parts.append(f"{payload.get('answer')} (Source: {citation}.)")
+                answer_text = str(payload.get("answer") or "").lstrip("\ufeff \t\r\n")
+                parts.append(f"{answer_text} (Source: {citation}.)")
             elif capability == "SearchNews" and "articles" in output:
                 articles = output["articles"]
                 preview = "; ".join(f"{item.get('title')} ({item.get('source')})" for item in articles[:3])
@@ -1829,6 +1873,26 @@ class ClientAgent:
                     for item in scores[:3]
                 )
                 parts.append(f"Latest scores: {preview}.")
+            else:
+                # Generic fallback for capabilities without a dedicated
+                # template (e.g. GetQuote, converted API operations): surface
+                # the step's own primary text value verbatim — never invent.
+                text_value = ""
+                for key in ("quote", "advice", "text", "content", "answer", "result", "value"):
+                    candidate = output.get(key)
+                    if isinstance(candidate, str) and candidate.strip():
+                        text_value = candidate.strip()
+                        break
+                    if isinstance(candidate, dict):
+                        for sub in ("text", "quote", "advice", "content", "answer"):
+                            sub_value = candidate.get(sub)
+                            if isinstance(sub_value, str) and sub_value.strip():
+                                text_value = sub_value.strip()
+                                break
+                    if text_value:
+                        break
+                if text_value:
+                    parts.append(f"From {step.tool_name or step.tool_id}: {text_value}")
         if substituted:
             parts.append(
                 "A provider failed during execution, so the Client recovered the chain "
@@ -1842,6 +1906,93 @@ class ClientAgent:
         if not parts:
             parts.append("No step produced an answer.")
         return " ".join(parts)
+
+    def _capability_discovery(
+        self,
+        task_id: str,
+        task: str,
+        reasoning_mode: str,
+        allowed_tool_ids: Sequence[str] | None,
+        started: float,
+    ) -> TaskResult | None:
+        """Ranked capability answer when no execution plan matches the request."""
+        try:
+            matches = self.retriever.search(task, top_k=8, capability=None)
+        except Exception:  # noqa: BLE001 - discovery is best-effort; planner error stands
+            return None
+        allowed = set(allowed_tool_ids) if allowed_tool_ids is not None else None
+        # The retriever floors zero-overlap tools at a baseline score, so a
+        # positive score alone is not evidence of a match: require actual
+        # vocabulary overlap between the request and the tool's own text.
+        stopwords = {"best", "tool", "tools", "find", "get", "the", "for", "and", "with", "using", "please", "want", "need"}
+        query_tokens = {
+            token
+            for token in re.split(r"[^a-z0-9]+", task.lower())
+            if len(token) >= 3 and token not in stopwords
+        }
+
+        def _has_evidence(tool: Any, reasons: Any) -> bool:
+            for reason in reasons or []:
+                match = re.search(r"lexical similarity ([0-9]*\.?[0-9]+)", str(reason))
+                if match and float(match.group(1)) > 0:
+                    return True
+            haystack = f"{tool.id} {tool.name} {tool.capability} {tool.search_text}".lower()
+            return any(token in haystack for token in query_tokens)
+
+        hits = [
+            (tool, score, reasons)
+            for tool, score, reasons in matches
+            if score > 0 and (allowed is None or tool.id in allowed) and _has_evidence(tool, reasons)
+        ]
+        if not hits:
+            return None
+        self._trace(
+            task_id,
+            "capability_discovery",
+            "client",
+            f"No execution plan matched; returning {len(hits)} ranked capability candidate(s).",
+            {
+                "candidates": [
+                    {
+                        "tool_id": tool.id,
+                        "capability": tool.capability,
+                        "provider_id": tool.provider_id,
+                        "relevance": round(float(score), 4),
+                        "reasons": list(reasons or []),
+                    }
+                    for tool, score, reasons in hits
+                ]
+            },
+        )
+        lines = [
+            "I couldn't build an execution plan for that request, so here are the "
+            "closest matching capabilities from the registry (ranked by ontology retrieval):"
+        ]
+        for index, (tool, score, reasons) in enumerate(hits, 1):
+            reason_text = "; ".join(str(r) for r in (reasons or [])[:2])
+            suffix = f" — {reason_text}" if reason_text else ""
+            lines.append(
+                f"{index}. {tool.name} ({tool.id}) — capability {tool.capability} "
+                f"via {tool.provider_id} · relevance {float(score):.2f}{suffix}"
+            )
+        lines.append(
+            "Ask me to run one of these with concrete data (for example a city, "
+            "currency or topic) and I will execute it for real."
+        )
+        return TaskResult(
+            task_id=task_id,
+            task=task,
+            status=TaskStatus.completed,
+            answer="\n".join(lines),
+            warnings=[
+                "No execution plan matched the request; returned ranked capability "
+                "candidates instead of failing."
+            ],
+            duration_ms=round((time.perf_counter() - started) * 1000, 2),
+            mode=self._mode(),
+            reasoning_mode=reasoning_mode,
+            document_context=[],
+        )
 
     def _mode(self, plan: ExecutionPlan | None = None) -> str:
         if self.settings.offline_mode:

@@ -2,14 +2,11 @@
 (() => {
   const API = (window.AGENTBAZAAR_API_BASE || '').replace(/\/$/, '');
   const $ = (s, root=document) => root.querySelector(s);
-  const state = { page:'dashboard', data:{}, apiOnline:false, agents:[], providers:[], runs:[], query:'' };
-  /* Dark-canvas pages: the four pres.docx reference-backed layouts (Behance
-     marketplace, n8n studio, OntoCanvas ontology, execution review). */
-  const DARK_PAGES=['marketplace','workflows','ontology','executions'];
+  const state = { page:'dashboard', data:{}, apiOnline:false, agents:[], providers:[], runs:[], query:'', dagData:{} };
   const routes = {
     dashboard:'Dashboard', marketplace:'Agent marketplace', 'my-agents':'My agents',
-    providers:'Provider marketplace', ontology:'Ontology explorer', executions:'Execution center',
-    trust:'Trust & verification', analytics:'Analytics', settings:'Settings', admin:'Admin',workflows:'Workflows',skills:'Skills',documents:'Documents','workflow-runs':'Workflow runs',evaluations:'Evaluations',rag:'RAG workspace','provider-catalog':'Provider catalog','tool-catalog':'Tool catalog',collaboration:'Collaboration center',monitoring:'Monitoring',audit:'Audit log',registries:'External registries',schedules:'Schedules','api-keys':'API keys',agentDetail:'Agent details',providerDetail:'Provider details',executionDetail:'Execution details',workflowRunDetail:'Workflow run'
+    providers:'API Marketplace', ontology:'Ontology explorer', executions:'Execution center',
+    trust:'Trust Center', analytics:'Analytics', settings:'Settings & Admin', admin:'Administration',workflows:'Workflow Studio',skills:'Skills',documents:'Documents & Knowledge','workflow-runs':'Workflow runs',evaluations:'Evaluations',rag:'RAG workspace','provider-catalog':'Provider catalog','tool-catalog':'Tool catalog',collaboration:'Live Agent Collaboration',monitoring:'Monitoring',audit:'Audit Logs',registries:'External registries',schedules:'Schedules','api-keys':'API keys',agentDetail:'Agent details',providerDetail:'Provider details',executionDetail:'Execution details',workflowRunDetail:'Workflow run',notfound:'Not found'
   };
   const endpoints = {
     health:['/api/health'], agents:['/api/marketplace/agents?page_size=100','/api/agents','/api/marketplace'], 
@@ -31,7 +28,7 @@
     if(!r.ok){const d=data.detail;throw new Error(typeof d==='string'?d:(d&&d.message?d.message+(d.errors?': '+d.errors.join('; '):''):(data.message||('Request failed ('+r.status+')'))))}
     return data;
   }
-  const arr = x => Array.isArray(x)?x:(Array.isArray(x?.items)?x.items:(Array.isArray(x?.results)?x.results:(Array.isArray(x?.agents)?x.agents:(Array.isArray(x?.providers)?x.providers:(Array.isArray(x?.tasks)?x.tasks:(Array.isArray(x?.concepts)?x.concepts:(Array.isArray(x?.proposals)?x.proposals:(Array.isArray(x?.skills)?x.skills:(Array.isArray(x?.installed)?x.installed:(Array.isArray(x?.workflows)?x.workflows:(Array.isArray(x?.runs)?x.runs:(Array.isArray(x?.documents)?x.documents:(Array.isArray(x?.installations)?x.installations:(Array.isArray(x?.reports)?x.reports:(Array.isArray(x?.entries)?x.entries:(Array.isArray(x?.jobs)?x.jobs:(Array.isArray(x?.schedules)?x.schedules:(Array.isArray(x?.api_keys)?x.api_keys:(Array.isArray(x?.events)?x.events:(Array.isArray(x?.sources)?x.sources:(Array.isArray(x?.messages)?x.messages:(Array.isArray(x?.collections)?x.collections:[]))))))))))))))))))))));
+  const arr = x => Array.isArray(x)?x:(Array.isArray(x?.items)?x.items:(Array.isArray(x?.results)?x.results:(Array.isArray(x?.agents)?x.agents:(Array.isArray(x?.providers)?x.providers:(Array.isArray(x?.tasks)?x.tasks:(Array.isArray(x?.concepts)?x.concepts:(Array.isArray(x?.proposals)?x.proposals:(Array.isArray(x?.skills)?x.skills:(Array.isArray(x?.installed)?x.installed:(Array.isArray(x?.workflows)?x.workflows:(Array.isArray(x?.runs)?x.runs:(Array.isArray(x?.documents)?x.documents:(Array.isArray(x?.installations)?x.installations:(Array.isArray(x?.reports)?x.reports:(Array.isArray(x?.entries)?x.entries:(Array.isArray(x?.jobs)?x.jobs:(Array.isArray(x?.schedules)?x.schedules:(Array.isArray(x?.api_keys)?x.api_keys:(Array.isArray(x?.events)?x.events:(Array.isArray(x?.sources)?x.sources:(Array.isArray(x?.messages)?x.messages:(Array.isArray(x?.collections)?x.collections:(Array.isArray(x?.specs)?x.specs:[])))))))))))))))))))))));
   const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const toast = (msg, error=false) => {const n=document.createElement('div');n.className='toast'+(error?' error':'');n.textContent=msg;$('#toast-region').append(n);setTimeout(()=>n.remove(),3200)};
   const heading=(title,desc,action='')=>`<div class="page-heading"><div><div class="eyebrow">AgentBazaar workspace</div><h1>${title}</h1><p>${desc}</p></div><div class="actions">${action}</div></div>`;
@@ -51,7 +48,7 @@
     const provs=arr(state.data.providerList);
     const avgHealth=provs.length?Math.round(provs.reduce((s,p)=>s+((p.health&&p.health.health_score)||0),0)/provs.length):null;
     const me=state.me||{};
-    const uname=String((me.user&&me.user.email)||'there').split('@')[0];
+    const uname=String((me.user&&me.user.display_name)||((me.user&&me.user.email)||'there').split('@')[0]).trim();
     const qa=(page,label)=>`<button class="btn subtle" data-page="${page}">${label}</button>`;
     const presence=gw.length?gw.slice(0,6).map(a=>`<div class="setting-row"><span><b><span class="presence-dot ${a.connected?'on':''}"></span>${esc(a.name||a.agent_id)}</b><small>${esc((a.capabilities||[]).join(', ')||'gateway worker')}</small></span><span class="status ${a.connected?'':'warn'}">${a.connected?'online':'offline'}</span></div>`).join(''):'<p class="small-note">No gateway workers registered. Workers connect with the SDK demo and appear here live.</p>';
     const platformRows=
@@ -130,7 +127,11 @@
       <p class="small-note">Ranking uses the platform discovery formula over real agent/tool metadata, measured trust evidence, and governed ontology synonyms — no invented scores.</p>
       <div id="mkt-discover-results">${m.discover?mktDiscoverHTML(m.discover):'<p class="small-note">Matching agents, matched and missing capabilities, required tools and provider evidence will appear here.</p>'}</div>
     </div></section>
-    <div class="tag-row mb16" id="mkt-cats">${cats.map(c=>`<button class="btn subtle ${m.category===c.name?'primary':''}" data-action="mkt-cat" data-cat="${esc(c.name)}">${esc(c.name)} · ${c.count}</button>`).join('')||'<span class="pill">Categories load from the catalogue</span>'}</div>
+    <div class="tag-row mb16" id="mkt-cats">${cats.map(c=>{
+      const name=typeof c==='object'?(c.name||c.id||c.category||c.value||''):c;
+      const count=c&&typeof c==='object'?c.count:undefined;
+      return `<button class="btn subtle ${m.category===name?'primary':''}" data-action="mkt-cat" data-cat="${esc(name)}">${esc(name)}${count!=null?` · ${count}`:''}</button>`;
+    }).join('')||'<span class="pill">Categories load from the catalogue</span>'}</div>
     <div class="toolbar"><label class="searchbox">⌕ <input id="mkt-q" placeholder="Search agents, summaries, capabilities, providers" value="${esc(m.q)}" /></label>
       <label class="select-button"><select id="mkt-category" aria-label="Category"><option value="">All categories</option></select></label>
       <label class="select-button"><select id="mkt-capability" aria-label="Capability"><option value="">Any capability</option></select></label>
@@ -164,12 +165,24 @@
   }
   function mktFillFacets(data){
     const m=mktState();
-    const fill=(id,firstLabel,items,val)=>{const el=$(id);if(!el)return;const cur=val||'';el.innerHTML=`<option value="" ${!cur?'selected':''}>${esc(firstLabel)}</option>`+items.map(x=>`<option value="${esc(x.id||x)}" ${((x.id||x)===cur)?'selected':''}>${esc((x.id||x)+(x.count!=null?' ('+x.count+')':''))}</option>`).join('')};
+    const fill=(id,firstLabel,items,val)=>{
+      const el=$(id);if(!el)return;
+      const cur=val||'';
+      el.innerHTML=`<option value="" ${!cur?'selected':''}>${esc(firstLabel)}</option>`+items.map(x=>{
+        const raw=typeof x==='object'?(x.id||x.name||x.category||x.value||''):x;
+        const label=raw+(x&&typeof x==='object'&&x.count!=null?` (${x.count})`:'');
+        return `<option value="${esc(raw)}" ${(raw===cur?'selected':'')}>${esc(label)}</option>`;
+      }).join('');
+    };
     fill('#mkt-category','All categories',(data&&data.categories)||[],m.category);
     fill('#mkt-capability','Any capability',(data&&data.capabilities)||[],m.capability);
     fill('#mkt-provider','Any provider',(data&&data.providers)||[],m.provider);
     const host=$('#mkt-cats');
-    if(host&&(data.categories||[]).length)host.innerHTML=`<button class="btn subtle ${!m.category?'primary':''}" data-action="mkt-cat" data-cat="">All</button>`+data.categories.map(c=>`<button class="btn subtle ${m.category===c.name?'primary':''}" data-action="mkt-cat" data-cat="${esc(c.name)}">${esc(c.name)} · ${c.count}</button>`).join('');
+    if(host&&(data.categories||[]).length)host.innerHTML=`<button class="btn subtle ${!m.category?'primary':''}" data-action="mkt-cat" data-cat="">All</button>`+data.categories.map(c=>{
+      const name=typeof c==='object'?(c.name||c.id||c.category||c.value||''):c;
+      const count=c&&typeof c==='object'?c.count:undefined;
+      return `<button class="btn subtle ${m.category===name?'primary':''}" data-action="mkt-cat" data-cat="${esc(name)}">${esc(name)}${count!=null?` · ${count}`:''}</button>`;
+    }).join('');
   }
   function mktRenderResults(data){
     const m=mktState();const host=$('#mkt-results');if(!host)return;
@@ -347,7 +360,52 @@
       </aside>
       <div class="cat-rows">${pageItems.length?rows+pager:`<div class="empty"><b>No providers match</b>Try broadening your search or filters.</div>`}</div>
     </div>
-    ${providerMatchPanel()}`;
+    ${providerMatchPanel()}
+    ${apiSpecsSection()}`;
+  }
+  function apiSpecsSection(){
+    const specs=arr(state.data.apiSpecs);
+    const rows=specs.map(s=>`<tr><td><b>${esc(s.title||s.spec_id)}</b><small>${esc(s.source||'')}${s.source_ref?' · '+esc(s.source_ref):''}</small></td><td><span class="pill">${esc(s.state||'imported')}</span></td><td>${esc(s.operations_count??0)} ops</td><td>${s.credential_configured?'<span class="pill">saved</span>':'<span class="small-note">none</span>'}</td><td><span class="tag-row"><button class="btn subtle" data-action="apispec-open" data-id="${esc(s.spec_id)}">Open</button><button class="btn subtle" data-action="apispec-delete" data-id="${esc(s.spec_id)}">Delete</button></span></td></tr>`).join('');
+    let detail='';
+    const det=state.apiSpecDetail;
+    if(det&&det.spec){
+      const sp=det.spec;const sch=sp.security||{};const schemes=Object.entries(sch.schemes||{});
+      const authText=schemes.length?schemes.map(([n,sc])=>esc(n+' ('+(sc.type||'?')+(sc.in?' in '+sc.in:'')+(sc.scheme?' '+sc.scheme:'')+')')).join(', '):'none';
+      const ops=(sp.operations||[]).map(o=>`<tr><td><span class="pill">${esc(o.method||'')}</span> <code>${esc(o.path||'')}</code><small>${esc(o.operation_id||'')}</small></td><td>${(o.parameters||[]).map(p=>esc(p.name)+(p.required?'*':'')).join(', ')||'—'}</td><td><span class="tag-row"><button class="btn subtle" data-action="apispec-execute" data-op="${esc(o.operation_id||'')}">Execute</button>${sp.state==='connected'?`<button class="btn subtle" data-action="apispec-convert" data-op="${esc(o.operation_id||'')}">Create tool</button>`:'<small class="small-note">validate first</small>'}</span></td></tr>`).join('');
+      const val=sp.validation||{};
+      detail=`<div class="panel mt16"><div class="panel-head"><h3>${esc(sp.title||'')} <span class="pill">${esc(sp.state||'imported')}</span></h3></div><div class="panel-body">
+        <p class="small-note">${esc(sp.description||'')} · v${esc(sp.api_version||'')} · ${esc(sp.source||'')} · ${esc(sp.source_ref||'')}</p>
+        <p class="small-note">Servers: ${esc((sp.servers||[]).map(s=>s.url).join(', ')||'none declared')} · Auth: ${authText}${sp.credential_configured?' · credential saved (encrypted)':''}</p>
+        ${schemes.length?`<div class="toolbar"><input id="apispec-key" type="password" placeholder="API credential (stored encrypted, server-side only)" autocomplete="off"><button type="button" class="btn" data-action="apispec-credential-save">Save credential</button></div>`:''}
+        <div class="field"><label>Probe / execution params (JSON)</label><textarea id="apispec-params" rows="3" placeholder='{"latitude":31.52,"longitude":74.36}'>{}</textarea></div>
+        <div class="tag-row"><button type="button" class="btn" data-action="apispec-validate">Validate connection</button></div>
+        ${val&&val.operation_id?`<p class="small-note">Last validation: ${val.ok?'<b>connected</b>':'<b>failed</b>'} — ${esc(val.error||('HTTP '+(val.status_code??'')))} (op ${esc(val.operation_id||'')})</p>`:''}
+        <div class="table-wrap mt16"><table class="table"><thead><tr><th>Operation</th><th>Parameters (* required)</th><th></th></tr></thead><tbody>${ops||'<tr><td colspan="3">No operations parsed.</td></tr>'}</tbody></table></div>
+        <div id="apispec-result"></div>
+      </div></div>`;
+    }
+    return `<div class="section-title">OpenAPI specifications</div>
+    <section class="panel mb16"><div class="panel-body">
+      <p class="small-note">Search public OpenAPI catalogs (APIs.guru / Jentic) or import a spec URL. Importing saves only the definition — validate a live connection before converting an operation into a tool. Credentials are encrypted server-side and never displayed.</p>
+      <div class="toolbar">
+        <span class="select-button"><select id="apispec-source" aria-label="Catalog source"><option value="apis-guru">APIs.guru</option><option value="jentic">Jentic</option></select></span>
+        <input id="apispec-q" placeholder="Search APIs, e.g. open-meteo">
+        <button type="button" class="btn" data-action="apispec-search">Search catalogs</button>
+        <input id="apispec-url" placeholder="Or paste an OpenAPI spec URL">
+        <button type="button" class="btn subtle" data-action="apispec-import-url">Import URL</button>
+      </div>
+      <div id="apispec-results"></div>
+      ${specs.length?`<div class="table-wrap mt16"><table class="table"><thead><tr><th>Specification</th><th>State</th><th>Operations</th><th>Credential</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="small-note mt16">No specifications imported yet.</p>'}
+      ${detail}
+    </div></section>`;
+  }
+  async function openApiSpec(id){
+    try{const r=await fetch(API+'/api/api-specs/'+encodeURIComponent(id),{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error('Specification not found ('+r.status+')');state.apiSpecDetail=await r.json();render('providers')}catch(e){toast(e.message,true)}
+  }
+  function apiSpecParams(){
+    const ta=$('#apispec-params');const raw=ta?(ta.value||'{}').trim():'{}';
+    if(!raw)return{};
+    try{const v=JSON.parse(raw);if(!v||typeof v!=='object'||Array.isArray(v))throw new Error('not an object');return v}catch(e){toast('Params must be a JSON object — '+e.message,true);return null}
   }
   function ontology(){
     const o=state.data.ontology||{};
@@ -529,6 +587,47 @@
       </aside>
     </div>`;
   }
+  function helpPage(){
+    const guides=[
+      ['Start with a task','Describe an outcome on the dashboard, then inspect the candidates and execution trace.','dashboard'],
+      ['Discover agents','Search the agent marketplace and install an agent into My Agents.','marketplace'],
+      ['Connect providers','Inspect provider health, API credentials and executable capabilities.','providers'],
+      ['Ground answers','Upload documents and test retrieval in the RAG workspace.','documents'],
+      ['Build workflows','Add real agents, tools and API nodes, then validate and execute the DAG.','workflows'],
+      ['Review executions','Inspect persisted task and workflow traces, errors and outputs.','executions']
+    ];
+    return `${heading('Help','Quickstart and troubleshooting for the AgentBazaar workspace.')}
+      <div class="panel"><div class="panel-head"><h3>Quickstart</h3><span class="pill">guided paths</span></div><div class="panel-body">
+        <div class="grid-two">${guides.map(([title,desc,page])=>`<section class="tile"><h3>${esc(title)}</h3><p>${esc(desc)}</p><button class="btn subtle" data-page="${esc(page)}">Open</button></section>`).join('')}</div>
+      </div></div>
+      <div class="panel"><div class="panel-head"><h3>Troubleshooting</h3></div><div class="panel-body">
+        <div class="setting-row"><span><b>Live provider unavailable</b><small>Check provider health and retry an offline fixture or keyless public provider.</small></span><button class="btn subtle" data-page="monitoring">Open monitoring</button></div>
+        <div class="setting-row"><span><b>Execution failed</b><small>Open the execution trace to inspect failed steps, inputs and error details.</small></span><button class="btn subtle" data-page="executions">Open executions</button></div>
+        <div class="setting-row"><span><b>Credential required</b><small>Provider credentials are stored server-side and can be managed from API Keys.</small></span><button class="btn subtle" data-page="api-keys">Manage API keys</button></div>
+      </div></div>`;
+  }
+  function docsPage(){
+    const docs=[
+      ['Architecture','System components and execution design','/docs'],
+      ['API specification','Generated OpenAPI and endpoint reference','/api/docs'],
+      ['Demo guide','Safe end-to-end demonstration steps','https://github.com/MariaZaidi-code/agent-bazaar/blob/main/docs/demo-guide.md'],
+      ['Operations','Docker, Kubernetes and reliability operations','https://github.com/MariaZaidi-code/agent-bazaar/blob/main/docs/operations.md'],
+      ['Ontology','Ontology classes, mappings and validation','https://github.com/MariaZaidi-code/agent-bazaar/blob/main/docs/ontology.md'],
+      ['Security','Authentication, permissions and credential handling','https://github.com/MariaZaidi-code/agent-bazaar/blob/main/docs/operations.md']
+    ];
+    return `${heading('Documentation','Repository guides and live API reference.')}
+      <div class="panel"><div class="panel-head"><h3>Guides</h3><span class="pill">${docs.length} resources</span></div><div class="panel-body">
+        ${docs.map(([title,desc,href])=>`<div class="setting-row"><span><b>${esc(title)}</b><small>${esc(desc)}</small></span>${href.startsWith('/')?`<a class="btn subtle" href="${esc(href)}">Open</a>`:`<a class="btn subtle" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Open</a>`}</div>`).join('')}
+      </div></div>`;
+  }
+  function approvalsPage(){
+    const runs=arr(state.runs);
+    const pending=runs.filter(r=>/pending|waiting|approval/i.test(String(r.status||'')));
+    return `${heading('Human approvals','Review workflow runs that are waiting for a human decision.')}
+      <div class="panel"><div class="panel-head"><h3>Pending approvals</h3><span class="pill">${pending.length} waiting</span></div><div class="panel-body">
+        ${pending.length?pending.map(r=>`<div class="setting-row"><span><b>${esc(r.task||r.title||r.task_id||'Workflow run')}</b><small>${esc(r.task_id||r.id||'')} · ${esc(r.status||'pending')}</small></span><div class="tag-row"><button class="btn primary" data-action="nav-exec" data-id="${esc(r.task_id||r.id||'')}">Inspect</button></div></div>`).join(''):'<div class="empty"><b>No approvals waiting</b><p class="small-note">Approval-gated workflow runs will appear here.</p></div>'}
+      </div></div>`;
+  }
   function settings(){
     const me=state.me||{};const s=me.settings||{};const u=me.user||{};const ws=me.workspace||{};
     const sw=(k,on)=>`<span class="switch ${on?'on':''}" data-setting="${k}"></span>`;
@@ -637,11 +736,19 @@
     showDetail('Register agent',`<form id="create-agent-form"><div class="field"><label>Name</label><input name="name" required placeholder="e.g. Weather Comparison Agent"></div><div class="field"><label>Category</label><input name="category" value="custom"></div><div class="field"><label>Summary</label><input name="summary" required placeholder="What this agent does"></div><div class="field"><label>Instructions</label><textarea name="instructions" rows="3" required placeholder="How the agent should work (required by the backend)"></textarea></div><div class="field"><label>Visibility</label><select name="visibility"><option value="private">Private</option><option value="public">Public</option></select></div><div class="field"><label>Capabilities (provider tools)</label><div class="cap-list">${tools.map(t=>`<label><input type="checkbox" class="cap-check" value="${esc(t)}"> ${esc(t)}</label>`).join('')||'<p class="small-note">No provider tools loaded.</p>'}</div><p class="small-note">Unknown tool IDs are rejected by the backend.</p></div><button class="btn primary" type="submit">Register agent</button></form>`);
   }
   function showWfRunForm(wid,name){showDetail('Run workflow — '+(name||''),`<form id="wf-run-form"><input type="hidden" name="wid" value="${esc(wid)}"><div class="field"><label>Task for the workflow to execute</label><textarea name="input" rows="2" required placeholder="Describe what the workflow should do…"></textarea></div><p class="small-note">Runs as a durable, checkpointed execution in the background. Steps requiring approval will pause for your review.</p><button class="btn primary" type="submit">Start durable run</button></form>`)}
+  function wfStepRow(s){
+    const icon=s.status==='completed'?'✓':s.status==='failed'?'✕':s.status==='skipped'?'⊘':'◈';
+    const typePill=`<span class="pill">${esc(s.type||'agent')}</span>`;
+    const skipPill=s.status==='skipped'?'<span class="pill">skipped</span>':'';
+    const io=JSON.stringify({input:s.input||{},output:s.output||{},error:s.error||''},null,2);
+    const inspect=`<details><summary>Inspect input / output</summary><div class="trivyn-code"><header><span>Node I/O</span><span>${esc(s.type||'agent')}</span></header><pre>${esc(io)}</pre></div></details>`;
+    return `<div class="activity"><span class="activity-icon">${icon}</span><div><b>${esc(s.step_id||'')} — ${esc(s.agent||'')}</b> ${typePill} ${skipPill}<p>${esc(String(s.error||s.answer||'').slice(0,240))}</p>${inspect}</div><time>${s.duration_ms!=null?Math.round(s.duration_ms)+' ms':''}</time></div>`;
+  }
   async function showWfRunDetail(id){
     try{const r=await fetch(API+'/api/workflow-runs/'+encodeURIComponent(id),{credentials:'same-origin',headers:{Accept:'application/json'}});if(!r.ok)throw new Error('Run not found ('+r.status+')');const run=(await r.json()).run||{};
     const steps=(run.result&&run.result.steps)||[];
-    const acts=run.status==='awaiting_approval'?`<div class="tag-row"><button class="btn primary" data-action="wf-approve" data-id="${esc(id)}">Approve step</button><button class="btn subtle" data-action="wf-reject" data-id="${esc(id)}">Reject</button></div>`:run.status==='running'?`<div class="tag-row"><button class="btn subtle" data-action="wf-pause" data-id="${esc(id)}">Pause</button><button class="btn subtle" data-action="wf-run-refresh" data-id="${esc(id)}">Refresh</button></div>`:run.status==='paused'?`<div class="tag-row"><button class="btn primary" data-action="wf-resume" data-id="${esc(id)}">Resume</button></div>`:'';
-    showDetail('Workflow run — '+esc(run.status||''),`<p>${esc(run.input_text||'')}</p><div class="setting-row"><span><b>Status</b><small>${esc((run.created_at||'').slice(0,16).replace('T',' '))}</small></span><span class="status">${esc(run.status||'—')}</span></div>${steps.length?`<div class="activity-list">${steps.map(s=>`<div class="activity"><span class="activity-icon">${s.status==='completed'?'✓':s.status==='failed'?'✕':'◈'}</span><div><b>${esc(s.step_id)} — ${esc(s.agent||'')}</b><p>${esc(String(s.error||s.answer||'').slice(0,220))}</p></div><time>${s.duration_ms!=null?Math.round(s.duration_ms)+' ms':''}</time></div>`).join('')}</div>`:'<p class="small-note">Step results will appear as execution progresses.</p>'}${acts}`)}catch(e){toast(e.message,true)}
+    const acts=run.status==='awaiting_approval'?`<div class="tag-row"><button class="btn primary" data-action="wf-approve" data-id="${esc(id)}">Approve step</button><button class="btn subtle" data-action="wf-reject" data-id="${esc(id)}">Reject</button></div>`:run.status==='running'?`<div class="tag-row"><button class="btn subtle" data-action="wf-pause" data-id="${esc(id)}">Pause</button><button class="btn subtle" data-action="wf-run-refresh" data-id="${esc(id)}">Refresh</button></div>`:run.status==='paused'?`<div class="tag-row"><button class="btn primary" data-action="wf-resume" data-id="${esc(id)}">Resume</button></div>`:['completed','failed','partial'].includes(run.status)?`<div class="tag-row"><button class="btn primary" data-action="wf-rerun" data-id="${esc(id)}">Run again</button></div>`:'';
+    showDetail('Workflow run — '+esc(run.status||''),`<p>${esc(run.input_text||'')}</p><div class="setting-row"><span><b>Status</b><small>${esc((run.created_at||'').slice(0,16).replace('T',' '))}</small></span><span class="status">${esc(run.status||'—')}</span></div>${steps.length?`<div class="activity-list">${steps.map(s=>wfStepRow(s)).join('')}</div>`:'<p class="small-note">Step results will appear as execution progresses.</p>'}${acts}`)}catch(e){toast(e.message,true)}
   }
   function workflows(){
     const list=state.data.workflows||[];
@@ -658,14 +765,23 @@
         <span class="tag-row"><button type="button" class="btn subtle" data-action="studio-zoom-out">Zoom −</button><button type="button" class="btn subtle" data-action="studio-zoom-in">Zoom +</button><button type="button" class="btn subtle" data-action="studio-clear">Clear canvas</button><button type="button" class="btn primary" data-action="studio-save">Save workflow</button></span>
       </div>
       <aside class="studio2-rail">
-        <h4>Nodes</h4>
-        <button type="button" class="snippet" data-action="studio-add-node"><i class="k-agent">◈</i>Agent node</button>
-        <p class="small-note">Drag nodes to arrange. Click a node's right port, then another node's left port to connect a dependency; click an edge to remove it. The backend validates cycles and installations on save — saving always creates a new workflow.</p>
+        <h4>Add node</h4>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="input"><i class="k-agent">▶</i>Input node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="agent"><i class="k-agent">◈</i>Agent node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="tool"><i class="k-agent">⚙</i>Tool node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="api"><i class="k-agent">⇄</i>API node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="knowledge"><i class="k-agent">⌕</i>Knowledge node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="condition"><i class="k-agent">◇</i>Condition node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="merge"><i class="k-agent">⊕</i>Merge node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="auditor"><i class="k-agent">✓</i>Auditor node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="parallel"><i class="k-agent">⚡</i>Parallel node</button>
+        <button type="button" class="snippet" data-action="studio-add-node" data-type="output"><i class="k-agent">■</i>Output node</button>
+        <p class="small-note">Drag nodes to arrange. Drag from a node's right port to another node's left port to connect a dependency; double-click a connection (or click a connected input port) to remove it; press Esc or click the empty canvas to cancel a pending connection. The backend validates node types, tools, cycles and installations on save — saving always creates a new workflow.</p>
         <h4>Saved workflows</h4>
         ${railWf}
       </aside>
       <div class="studio2-center">
-        <div id="studio-canvas" class="studio-canvas"><div id="studio-stage" class="studio-stage"><svg id="studio-edges" class="studio-edges" viewBox="0 0 1400 560"></svg><div id="studio-nodes"></div></div></div>
+        <div id="studio-canvas" class="studio-canvas"><div id="studio-rete" class="studio-rete" aria-label="Workflow graph editor"></div><div id="studio-stage" class="studio-stage"><svg id="studio-edges" class="studio-edges" viewBox="0 0 1400 560"></svg><div id="studio-nodes"></div></div></div>
       </div>
       <aside class="studio2-side">
         <h4>Node settings</h4>
@@ -677,7 +793,7 @@
       </aside>
     </div>
     <div class="section-title">Workflow library</div>
-    ${list.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Workflow</th><th>Steps</th><th>Version</th><th>Created</th><th></th></tr></thead><tbody>${list.map(w=>`<tr class="row-link" data-action="wf-select" data-id="${esc(w.workflow_id)}"><td><b>${esc(w.name||w.workflow_id)}</b></td><td>${(((w.graph||{}).nodes)||[]).length}</td><td>v${esc(w.version||1)}</td><td>${esc((w.created_at||'').slice(0,16).replace('T',' '))}</td><td><span class="tag-row"><button class="btn subtle" data-action="studio-load" data-id="${esc(w.workflow_id)}">Edit</button><button class="btn subtle" data-action="wf-validate" data-id="${esc(w.workflow_id)}">Validate</button><button class="btn subtle" data-action="wf-run-open" data-id="${esc(w.workflow_id)}" data-name="${esc(w.name||'')}">Run</button><button class="btn subtle" data-action="wf-delete" data-id="${esc(w.workflow_id)}">Delete</button></span></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty"><b>No workflows saved</b>Arrange agent nodes on the studio canvas and save to create your first pipeline.</div>`}`;
+    ${list.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Workflow</th><th>Steps</th><th>Version</th><th>Created</th><th></th></tr></thead><tbody>${list.map(w=>`<tr class="row-link" data-action="wf-select" data-id="${esc(w.workflow_id)}"><td><b>${esc(w.name||w.workflow_id)}</b></td><td>${(((w.graph||{}).nodes)||[]).length}</td><td>v${esc(w.version||1)}</td><td>${esc((w.created_at||'').slice(0,16).replace('T',' '))}</td><td><span class="tag-row"><button class="btn subtle" data-action="studio-load" data-id="${esc(w.workflow_id)}">Edit</button><button class="btn subtle" data-action="wf-validate" data-id="${esc(w.workflow_id)}">Validate</button><button class="btn subtle" data-action="wf-run-open" data-id="${esc(w.workflow_id)}" data-name="${esc(w.name||'')}">Run</button><button class="btn subtle" data-action="wf-duplicate" data-id="${esc(w.workflow_id)}">Duplicate</button><button class="btn subtle" data-action="wf-delete" data-id="${esc(w.workflow_id)}">Delete</button></span></td></tr>`).join('')}</tbody></table></div>`:`<div class="empty"><b>No workflows saved</b>Arrange agent nodes on the studio canvas and save to create your first pipeline.</div>`}`;
   }
   function skills(){
     const list=state.data.skills||[];
@@ -747,8 +863,9 @@
     const pos={};
     Object.entries(levels).forEach(([d,arr])=>{const totalH=arr.length*(NH+GY)-GY;const y0=(H-totalH)/2;arr.forEach((n,i)=>{pos[n.id]={x:Number(d)*(NW+GX)+6,y:y0+i*(NH+GY)}})});
     state.dagData[dagId]={nodesById:byId,fit:{w:W,h:H}};
-    const edgePaths=edges.filter(([a,b])=>pos[a]&&pos[b]).map(([a,b])=>{const p1=pos[a],p2=pos[b];const x1=p1.x+NW,y1=p1.y+NH/2,x2=p2.x,y2=p2.y+NH/2;const mx=(x1+x2)/2;return `<path class="dag-edge" marker-end="url(#${dagId}-arrow)" d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2-8} ${y2}"/>`}).join('');
-    const nodeEls=nodes.map(n=>{const p=pos[n.id];return `<g class="dag-node ${n.status?'dag-node--'+esc(n.status):''}" data-action="dag-node" data-dag="${esc(dagId)}" data-node="${esc(n.id)}"><rect x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="12"/><text x="${p.x+12}" y="${p.y+22}">${esc(String(n.title||n.id).slice(0,26))}</text><text class="dag-sub" x="${p.x+12}" y="${p.y+39}">${esc(String(n.sub||n.status||'').slice(0,34))}</text></g>`}).join('');
+    const nodeStatus={};nodes.forEach(n=>{nodeStatus[n.id]=String(n.status||'').toLowerCase().replace(/[^a-z_-]/g,'')});
+    const edgePaths=edges.filter(([a,b])=>pos[a]&&pos[b]).map(([a,b])=>{const p1=pos[a],p2=pos[b];const x1=p1.x+NW,y1=p1.y+NH/2,x2=p2.x,y2=p2.y+NH/2;const mx=(x1+x2)/2;const edgeStatus=nodeStatus[b]==='running'?'active':['completed','complete','done'].includes(nodeStatus[a])?'completed':'';return `<path class="dag-edge${edgeStatus?' dag-edge--'+edgeStatus:''}" data-from="${esc(a)}" data-to="${esc(b)}" marker-end="url(#${dagId}-arrow)" d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2-8} ${y2}"/>`}).join('');
+    const nodeEls=nodes.map(n=>{const p=pos[n.id],status=nodeStatus[n.id];return `<g class="dag-node ${status?'dag-node--'+status:''}" data-action="dag-node" data-dag="${esc(dagId)}" data-node="${esc(n.id)}"><rect x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="12"/><text x="${p.x+12}" y="${p.y+22}">${esc(String(n.title||n.id).slice(0,26))}</text><text class="dag-sub" x="${p.x+12}" y="${p.y+39}">${esc(String(n.sub||n.status||'').slice(0,34))}</text></g>`}).join('');
     return `<div class="dag-tools"><button type="button" class="btn subtle" data-action="dag-zoom-out" data-dag="${esc(dagId)}">Zoom −</button><button type="button" class="btn subtle" data-action="dag-zoom-in" data-dag="${esc(dagId)}">Zoom +</button><button type="button" class="btn subtle" data-action="dag-fit" data-dag="${esc(dagId)}">Fit</button><span class="small-note">Drag to pan · scroll to zoom · click a node to inspect</span></div><div class="dag-viewport" data-dag="${esc(dagId)}"><svg class="dag-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Execution graph"><defs><marker id="${esc(dagId)}-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6" fill="none" stroke="#8fa0d8" stroke-width="1.4"/></marker></defs>${edgePaths}${nodeEls}</svg></div><div class="dag-inspector" id="${esc(dagId)}-inspector"><p class="small-note">Select a node to inspect its inputs, outputs and status.</p></div>`;
   }
   function dagInspect(dagId,nodeId){
@@ -756,6 +873,29 @@
     const n=d.nodesById[nodeId];if(!n)return;
     const meta=n.meta||[['Status',n.status||'recorded'],['Details',n.sub||'']];
     host.innerHTML=`<div class="panel"><div class="panel-head"><h3>${esc(n.title||n.id)}</h3><span class="status">${esc(n.status||'recorded')}</span></div><div class="panel-body"><div class="kv-grid">${meta.map(([k,v])=>`<span><label>${esc(k)}</label><b>${esc(v==null||v===''?'—':String(v))}</b></span>`).join('')}</div></div></div>`;
+  }
+  function applyWorkflowStepEvent(d){
+    if(!d.run_id||!d.node_id)return;
+    state.workflowLiveEvents=state.workflowLiveEvents||{};
+    const events=state.workflowLiveEvents[d.run_id]||(state.workflowLiveEvents[d.run_id]={});
+    events[d.node_id]=d;
+    if(state.page!=='workflowRunDetail'||String(state.routeParam)!==String(d.run_id))return;
+    const graph=state.dagData['wfrun-dag']||{};
+    document.querySelectorAll('#wfrun-dag [data-node]').forEach(node=>{
+      const event=events[node.dataset.node],base=graph.nodesById&&graph.nodesById[node.dataset.node];
+      const status=String(event&&event.status||base&&base.status||'').toLowerCase().replace(/[^a-z_-]/g,'');
+      node.className.baseVal='dag-node'+(status?' dag-node--'+status:'');
+      const sub=node.querySelector('.dag-sub');
+      if(event&&sub)sub.textContent=[event.node_type||'step',status].filter(Boolean).join(' · ');
+    });
+    document.querySelectorAll('#wfrun-dag .dag-edge').forEach(edge=>{
+      edge.classList.remove('dag-edge--active','dag-edge--completed');
+      const fromNode=graph.nodesById&&graph.nodesById[edge.dataset.from],toNode=graph.nodesById&&graph.nodesById[edge.dataset.to];
+      const from=String(events[edge.dataset.from]&&events[edge.dataset.from].status||fromNode&&fromNode.status||'').toLowerCase();
+      const to=String(events[edge.dataset.to]&&events[edge.dataset.to].status||toNode&&toNode.status||'').toLowerCase();
+      if(to==='running')edge.classList.add('dag-edge--active');
+      else if(['completed','complete','done'].includes(from))edge.classList.add('dag-edge--completed');
+    });
   }
   function dagViewport(dagId){return document.querySelector('.dag-viewport[data-dag="'+dagId+'"]')}
   function dagVB(vp){const svg=vp.querySelector('svg');let vb=(vp.dataset.vb||'').split(' ').map(Number);if(vb.length!==4||vb.some(isNaN))vb=(svg.getAttribute('viewBox')||'0 0 600 300').split(' ').map(Number);return vb}
@@ -786,7 +926,7 @@
     const host=$('#agent-detail-host');if(!host||!state.agentDetail)return;
     const {agent}=state.agentDetail;
     const inst=(state.data.installations||[]).find(i=>i.agent_id===agent.agent_id);
-    const mine=(state.myAgents||[]).some(x=>x.agent_id===agent.agent_id);
+    const mine=agent.owned_by_me===true;
     const archived=!!agent.archived_at;
     const lc=agentLifecycle(agent,agentToolsMap());
     const tabBtn=(k,l)=>`<button class="btn subtle ${state.agentTab===k?'primary':''}" data-action="agent-tab" data-tab="${k}">${l}</button>`;
@@ -808,7 +948,7 @@
     const tab=state.agentTab||'overview';
     const toolsById=agentToolsMap();
     const inst=(state.data.installations||[]).find(i=>i.agent_id===agent.agent_id);
-    const mine=(state.myAgents||[]).some(x=>x.agent_id===agent.agent_id);
+    const mine=agent.owned_by_me===true;
     if(tab==='overview'){
       const issues=(readiness&&readiness.issues)||[];const checks=(readiness&&readiness.checks)||{};
       const lc=agentLifecycle(agent,toolsById);
@@ -821,6 +961,7 @@
       body.innerHTML=`${rows||'<p class="small-note">No capabilities declared. Attach tools in Tools & configuration.</p>'}<h3>Input schema</h3>${schema(agent.input_schema)}<h3>Output schema</h3>${schema(agent.output_schema)}<p class="small-note">Capability changes create a new draft version (max 30 tools, backend-validated against the catalogue).</p>${typeof mktEvidenceHTML==='function'?mktEvidenceHTML(state.agentDetail.market):''}`;
     }
     else if(tab==='tools'){
+      if(state.agentToolSelFor!==state.routeParam){state.agentToolSel=new Set(agent.capabilities||[]);state.agentToolSelFor=state.routeParam}
       const all=arr(state.data.providerList);
       const q=(state.agentToolQuery||'').toLowerCase();
       const caps=new Set(agent.capabilities||[]);
@@ -828,14 +969,14 @@
       const list=all.filter(p=>!q||JSON.stringify(p).toLowerCase().includes(q)).slice(0,40);
       const docs=(state.data.documents||[]);
       const defDocs=(inst&&inst.config&&inst.config.document_ids)||[];
-      body.innerHTML=`<h3>Attached tools</h3>${mine?`<label class="searchbox"><input id="agent-tool-search" placeholder="Search tools to attach" value="${esc(state.agentToolQuery||'')}"></label><div class="cap-list cap-list-lg">${list.map(p=>`<label><input type="checkbox" class="agent-tool-check" value="${esc(p.tool_id)}" ${caps.has(p.tool_id)?'checked':''}> <span><b>${esc(p.tool_name||p.tool_id)}</b><small>${esc(p.provider_id)} · ${esc(p.capability||'')} · ${p.health&&p.health.health_score!=null?Math.round(p.health.health_score)+'%':'—'} · ${keysByProv[p.provider_id]?'key saved':'no key'}</small></span></label>`).join('')||'<p class="small-note">No tools match.</p>'}</div><div class="tag-row"><button class="btn primary" data-action="agent-save-tools">Save tools (new draft version)</button></div>`:'<p class="small-note">Only the workspace owner can change tool attachments.</p>'}<h3>Installation configuration</h3>${inst?`<p class="small-note">Default knowledge sources applied to runs that do not specify documents (max 20):</p><div class="cap-list">${docs.map(d=>`<label><input type="checkbox" class="agent-doc-check" value="${esc(d.document_id)}" ${defDocs.includes(d.document_id)?'checked':''}> ${esc(d.name||d.document_id)}</label>`).join('')||'<p class="small-note">No documents uploaded yet.</p>'}</div><div class="tag-row"><button class="btn subtle" data-action="agent-save-instconfig" data-id="${esc(inst.installation_id)}">Save default documents</button></div>`:'<p class="small-note">Install this agent to configure default documents.</p>'}${mine?`<h3>Definition</h3><form id="agent-config-form"><div class="field"><label>Name</label><input name="name" value="${esc(agent.name||'')}"></div><div class="field"><label>Purpose</label><input name="summary" value="${esc(agent.summary||'')}"></div><div class="field"><label>Category</label><input name="category" value="${esc(agent.category||'custom')}"></div><div class="field"><label>Visibility</label><select name="visibility"><option value="private"${agent.visibility==='private'?' selected':''}>Private</option><option value="public"${agent.visibility==='public'?' selected':''}>Public</option></select></div><div class="field"><label>Instructions</label><textarea name="instructions" rows="3">${esc(agent.instructions||'')}</textarea></div><button class="btn primary" type="submit">Save definition</button><p class="small-note">Saving instructions creates a new draft version — publish to make it live; existing installations keep their pinned version until updated.</p></form>`:''}`;
+      body.innerHTML=`<h3>Attached tools</h3>${mine?`<label class="searchbox"><input id="agent-tool-search" placeholder="Search tools to attach" value="${esc(state.agentToolQuery||'')}"></label><div class="cap-list cap-list-lg">${list.map(p=>`<label><input type="checkbox" class="agent-tool-check" value="${esc(p.tool_id)}" ${state.agentToolSel&&state.agentToolSel.has(p.tool_id)?'checked':''}> <span><b>${esc(p.tool_name||p.tool_id)}</b><small>${esc(p.provider_id)} · ${esc(p.capability||'')} · ${p.health&&p.health.health_score!=null?Math.round(p.health.health_score)+'%':'—'} · ${keysByProv[p.provider_id]?'key saved':'no key'}</small></span></label>`).join('')||'<p class="small-note">No tools match.</p>'}</div><div class="tag-row"><button class="btn primary" data-action="agent-save-tools">Save tools (new draft version)</button></div><p class="small-note">Saving creates a new draft version. Publish it (Overview tab) and reinstall the agent for runs to use these tools — existing installations keep running the previously published version.</p>`:'<div class="cap-list cap-list-lg">'+list.map(p=>`<label><input type="checkbox" class="agent-tool-check" value="${esc(p.tool_id)}" ${state.agentToolSel&&state.agentToolSel.has(p.tool_id)?'checked':''} disabled> <span><b>${esc(p.tool_name||p.tool_id)}</b><small>${esc(p.provider_id)} · ${esc(p.capability||'')} · ${p.health&&p.health.health_score!=null?Math.round(p.health.health_score)+'%':'—'} · ${keysByProv[p.provider_id]?'key saved':'no key'}</small></span></label>`).join('')+'</div><p class="small-note">Attached tools are defined by the publisher. Only the workspace owner can change this definition — create your own agent to customise capabilities.</p>'}<h3>Installation configuration</h3>${inst?`<p class="small-note">Default knowledge sources applied to runs that do not specify documents (max 20):</p><div class="cap-list">${docs.map(d=>`<label><input type="checkbox" class="agent-doc-check" value="${esc(d.document_id)}" ${defDocs.includes(d.document_id)?'checked':''}> ${esc(d.name||d.document_id)}</label>`).join('')||'<p class="small-note">No documents uploaded yet.</p>'}</div><div class="tag-row"><button class="btn subtle" data-action="agent-save-instconfig" data-id="${esc(inst.installation_id)}">Save default documents</button></div>`:'<p class="small-note">Install this agent to configure default documents.</p>'}${mine?`<h3>Definition</h3><form id="agent-config-form"><div class="field"><label>Name</label><input name="name" value="${esc(agent.name||'')}"></div><div class="field"><label>Purpose</label><input name="summary" value="${esc(agent.summary||'')}"></div><div class="field"><label>Category</label><input name="category" value="${esc(agent.category||'custom')}"></div><div class="field"><label>Visibility</label><select name="visibility"><option value="private"${agent.visibility==='private'?' selected':''}>Private</option><option value="public"${agent.visibility==='public'?' selected':''}>Public</option></select></div><div class="field"><label>Instructions</label><textarea name="instructions" rows="3">${esc(agent.instructions||'')}</textarea></div><button class="btn primary" type="submit">Save definition</button><p class="small-note">Saving instructions creates a new draft version — publish to make it live; existing installations keep their pinned version until updated.</p></form>`:''}`;
     }
     else if(tab==='executions'){
       const checks=(readiness&&readiness.checks)||{};
       const checkRow=(label,ok)=>`<div class="setting-row"><span><b>${esc(label)}</b></span><span class="status ${ok?'':'warn'}">${ok?'ok':'missing'}</span></div>`;
       const canRun=!!(inst&&inst.enabled&&!agent.archived_at);
       const tr=state.agentTestResult;
-      body.innerHTML=`<h3>Test agent</h3>${checkRow('Published version',checks.published)}${checkRow('Installed in workspace',checks.installed)}${checkRow('Installation enabled',checks.enabled)}${checkRow('All tools resolved',!(checks.capabilities_unresolved||[]).length)}${canRun?`<form id="agent-test-form" class="toolbar"><input name="task" required placeholder="Test task for this agent…"><input type="hidden" name="inst" value="${esc(inst.installation_id)}"><button class="btn primary" type="submit">Run test</button></form>`:`<p class="small-note">Install (published) and enable this agent to run a real test execution.</p>`}<div id="agent-test-result">${tr?`<div class="setting-row"><span><b>${esc(tr.classification)}</b><small>${esc(tr.text||'')}</small></span><span class="status ${tr.classification==='Passed'?'':'fail'}">${esc(tr.status||'')}</span></div>${tr.taskId?`<button class="btn subtle" data-action="nav-exec" data-id="${esc(tr.taskId)}">Open execution trace</button>`:''}`:''}</div><h3>Execution history (${runs.length})</h3>${runs.length?runs.map(r=>`<div class="setting-row clickable-row" data-action="${r.kind==='workflow-step'?'nav-wfrun':'nav-exec'}" data-id="${esc(r.workflow_run_id||r.task_id||'')}"><span><b>${esc(r.kind==='workflow-step'?'Workflow step '+String(r.step_id||''):'Task')}</b><small>${esc(String(r.input||'').slice(0,110))}</small></span><span class="tag-row"><span class="status ${r.status==='failed'?'fail':r.status==='completed'?'':'warn'}">${esc(r.status||'—')}</span><span class="pill">${r.duration_ms!=null?Math.round(r.duration_ms)+' ms':''}</span></span></div>`).join(''):'<p class="small-note">No executions recorded for this agent yet.</p>'}`;
+      body.innerHTML=`<h3>Test agent</h3>${inst&&agent.version_id&&inst.version_id&&inst.version_id!==agent.version_id?`<p class="small-note">This installation runs an older published version than the current draft. Publish the draft and reinstall the agent (Overview tab) so test runs use the newest tools and instructions.</p>`:''}${checkRow('Published version',checks.published)}${checkRow('Installed in workspace',checks.installed)}${checkRow('Installation enabled',checks.enabled)}${checkRow('All tools resolved',!(checks.capabilities_unresolved||[]).length)}${canRun?`<form id="agent-test-form" class="toolbar"><input name="task" required placeholder="Test task for this agent…"><input type="hidden" name="inst" value="${esc(inst.installation_id)}"><button class="btn primary" type="submit">Run test</button></form>`:`<p class="small-note">Install (published) and enable this agent to run a real test execution.</p>`}<div id="agent-test-result">${tr?`<div class="setting-row"><span><b>${esc(tr.classification)}</b><small>${esc(tr.text||'')}</small></span><span class="status ${tr.classification==='Passed'?'':'fail'}">${esc(tr.status||'')}</span></div>${tr.taskId?`<button class="btn subtle" data-action="nav-exec" data-id="${esc(tr.taskId)}">Open execution trace</button>`:''}`:''}</div><h3>Execution history (${runs.length})</h3>${runs.length?runs.map(r=>`<div class="setting-row clickable-row" data-action="${r.kind==='workflow-step'?'nav-wfrun':'nav-exec'}" data-id="${esc(r.workflow_run_id||r.task_id||'')}"><span><b>${esc(r.kind==='workflow-step'?'Workflow step '+String(r.step_id||''):'Task')}</b><small>${esc(String(r.input||'').slice(0,110))}</small></span><span class="tag-row"><span class="status ${r.status==='failed'?'fail':r.status==='completed'?'':'warn'}">${esc(r.status||'—')}</span><span class="pill">${r.duration_ms!=null?Math.round(r.duration_ms)+' ms':''}</span></span></div>`).join(''):'<p class="small-note">No executions recorded for this agent yet.</p>'}`;
     }
     else if(tab==='communication'){
       body.innerHTML='<p class="small-note">Loading communication…</p>';
@@ -868,6 +1009,30 @@
     const keys=(state.data.apiKeys||[]).filter(k=>k.provider===tool.provider_id);
     const h=tool.health||{};
     host.innerHTML=`<div class="panel-body"><div class="panel-head"><h3>${esc(tool.tool_name||tool.tool_id)}</h3><span class="tag-row"><span class="pill">${esc(tool.provider_id)}</span><span class="status ${h.health_score!=null&&h.health_score<50?'warn':''}">${h.health_score!=null?Math.round(h.health_score)+'% health':'—'}</span></span></div><div class="kv-grid"><span><label>Capability</label><b>${esc(tool.capability||'—')}</b></span><span><label>Tool ID</label><b>${esc(tool.tool_id)}</b></span><span><label>Mode</label><b>${esc(tool.mode||'—')}</b></span><span><label>Execution</label><b>${esc(tool.execution||'—')}</b></span><span><label>Trust score</label><b>${trustScore!=null?Number(trustScore).toFixed(2):'—'}</b></span><span><label>Uptime</label><b>${h.uptime!=null?Math.round(h.uptime*100)+'%':'—'}</b></span><span><label>Calls / errors</label><b>${h.calls??0} / ${h.errors??0}</b></span><span><label>Latency</label><b>${h.avg_latency_ms!=null?Math.round(h.avg_latency_ms)+' ms':'—'}</b></span></div><div class="tag-row"><button class="btn subtle" data-action="provider-verify" data-id="${esc(tool.tool_id)}">Verify with auditor</button><button class="btn subtle" data-action="refresh-all">Refresh health</button></div></div><div class="panel-body"><div class="panel-head"><h3>Tools from ${esc(tool.provider_id)}</h3></div><div class="panel-body">${siblings.map(s=>`<div class="setting-row clickable-row" data-action="nav-provider" data-id="${esc(s.tool_id)}"><span><b>${esc(s.tool_name||s.tool_id)}</b><small>${esc(s.tool_id)} · ${esc(s.capability||'')}</small></span><span class="status">${s.health&&s.health.health_score!=null?Math.round(s.health.health_score)+'%':'—'}</span></div>`).join('')}</div></div><div class="panel-body"><div class="panel-head"><h3>Claims & evidence</h3></div><div class="panel-body">${(tool.claims||[]).length?tool.claims.map(c=>`<div class="setting-row"><span><b>${esc(c.label||'Claim')}</b><small>${esc(c.text||'')}</small></span><span class="pill">${esc(c.evidence||'')}</span></div>`).join(''):'<p class="small-note">No claims recorded for this tool.</p>'}</div></div><div class="panel-body"><div class="panel-head"><h3>API key for ${esc(tool.provider_id)}</h3></div><div class="panel-body"><form id="provider-key-form" class="toolbar match-form"><input type="hidden" name="provider" value="${esc(tool.provider_id)}"><input type="password" name="value" required placeholder="Paste API key" autocomplete="off"><button class="btn primary" type="submit">Save key</button></form>${keys.length?keys.map(k=>`<div class="setting-row"><span><b>${esc(k.provider)}</b><small>${esc(k.masked||k.preview||'saved')}</small></span><button class="btn subtle" data-action="delete-key" data-id="${esc(k.provider)}">Delete</button></div>`).join(''):'<p class="small-note">No key saved for this provider. Keys are stored server-side and never shown again.</p>'}</div></div>`;
+    const play=document.createElement('section');
+    play.className='panel';
+    play.innerHTML='<div class="panel-body"><p class="small-note">Loading API playground…</p></div>';
+    host.appendChild(play);
+    (async()=>{
+      try{
+        const full=await getAny(['/api/tools']);
+        const record=((full&&full.tools)||[]).find(t=>(t.id||t.tool_id)===tool.tool_id);
+        if(!record){play.remove();return}
+        const ins=Array.isArray(record.inputs)?record.inputs:[];
+        const fields=ins.map((f,i)=>{
+          const key=String(f.name||f.concept||('param'+i));
+          const dt=String(f.datatype||'string');
+          const req=f.required?1:0;
+          const hint=f.description?`<small class="small-note">${esc(f.description)}</small>`:'';
+          if(dt==='object'||dt==='array'){
+            return `<label class="cap-list"><span>${esc(key)}${req?' *':''}</span>${hint}<textarea data-pk="${esc(key)}" data-dt="${dt}" data-req="${req}" rows="3" placeholder='{"latitude": 31.52, "longitude": 74.36}'></textarea></label>`;
+          }
+          const num=(dt==='number'||dt==='integer')?' inputmode="decimal"':'';
+          return `<label class="cap-list"><span>${esc(key)}${req?' *':''}</span>${hint}<input data-pk="${esc(key)}" data-dt="${dt}" data-req="${req}"${num} placeholder="${esc(f.description||dt)}"></label>`;
+        }).join('');
+        play.innerHTML=`<div class="panel-head"><h3>API playground</h3><span class="pill">executes the real operation</span></div><div class="panel-body"><p class="small-note">Run this operation with your own parameters through the platform's provider path. Offline demo mode returns a labeled fixture; live mode contacts the service. The result reports the actual source, warnings and latency.</p><form id="tool-play-form" class="cap-list">${fields||'<p class="small-note">This tool declares no input parameters — run it as-is.</p>'}<button class="btn primary" type="submit">Run operation</button></form><div id="tool-play-result" aria-live="polite"></div></div>`;
+      }catch(e){play.remove()}
+    })();
     $('#crumb')&&($('#crumb').textContent='Provider details');
   }
   function executionDetailPage(){return `<button class="btn subtle mb16" data-page="executions">← Execution center</button><div id="execution-detail-host"><div class="panel"><div class="panel-body"><p class="small-note">Loading execution…</p></div></div></div>`}
@@ -896,15 +1061,15 @@
       if(!r.ok)throw new Error('Workflow run not found ('+r.status+')');
       const run=(await r.json()).run||{};
       const wf=(state.data.workflows||[]).find(w=>w.workflow_id===run.workflow_id);
-      const instById={};(state.data.installations||[]).forEach(i=>{instById[i.installation_id]=i});
       const gnodes=((wf&&wf.graph)||{}).nodes||[];
       const steps=(run.result&&run.result.steps)||[];
       const stepById={};steps.forEach(s=>{stepById[s.step_id]=s});
-      const nodes=gnodes.map(n=>{const s=stepById[n.id];const st=s?s.status:(run.status==='completed'?'completed':'pending');return{id:n.id,title:(instById[n.installation_id]||{}).name||n.installation_id||n.id,sub:n.require_approval?'approval gate':(s?s.agent||'':'waiting'),status:st,meta:[['Step',n.id],['Agent',s?s.agent:(instById[n.installation_id]||{}).name||'—'],['Status',st],['Duration',s&&s.duration_ms!=null?Math.round(s.duration_ms)+' ms':'—'],['Attempts',s?(s.attempts+'/'+s.max_attempts):'—'],['Depends on',(n.depends_on||[]).join(', ')||'—'],['Require approval',n.require_approval?'yes':'no'],['Answer / error',s?String(s.error||s.answer||'').slice(0,300):'']]}});
+      const liveSteps=(state.workflowLiveEvents||{})[String(runId)]||{};
+      const nodes=gnodes.map(n=>{const s=stepById[n.id],live=liveSteps[n.id];const st=live&&live.status||s&&s.status||(run.status==='completed'?'completed':'pending');return{id:n.id,title:wfNodeLabel(n),sub:(n.type||'agent')+(n.require_approval?' · approval gate':''),status:st,meta:[['Step',n.id],['Type',n.type||'agent'],['Label',s?s.agent:'—'],['Status',st],['Duration',s&&s.duration_ms!=null?Math.round(s.duration_ms)+' ms':'—'],['Attempts',s?(s.attempts+'/'+s.max_attempts):'—'],['Depends on',(n.depends_on||[]).join(', ')||'—'],['Require approval',n.require_approval?'yes':'no'],['Input',s?JSON.stringify(s.input||{}).slice(0,300):'—'],['Output',s?JSON.stringify(s.output||{}).slice(0,300):'—'],['Error',s&&s.error?String(s.error).slice(0,300):'—'],['Answer',s?String(s.answer||'').slice(0,300):'—']] }});
       const edges=[];gnodes.forEach(n=>(n.depends_on||[]).forEach(d=>edges.push([d,n.id])));
       const dag=nodes.length?dagGraph('wfrun-dag',nodes,edges):'<p class="small-note">No graph definition available for this run.</p>';
-      const acts=run.status==='awaiting_approval'?`<button class="btn primary" data-action="wf-approve" data-id="${esc(runId)}">Approve step</button><button class="btn subtle" data-action="wf-reject" data-id="${esc(runId)}">Reject run</button>`:run.status==='running'?`<button class="btn subtle" data-action="wf-pause" data-id="${esc(runId)}">Pause</button><button class="btn subtle" data-action="wf-run-refresh" data-id="${esc(runId)}">Refresh</button>`:run.status==='paused'?`<button class="btn primary" data-action="wf-resume" data-id="${esc(runId)}">Resume</button>`:'';
-      const stepRows=steps.length?steps.map(s=>`<div class="activity"><span class="activity-icon">${s.status==='completed'?'✓':s.status==='failed'?'✕':'◈'}</span><div><b>${esc(s.step_id)} — ${esc(s.agent||'')}</b><p>${esc(String(s.error||s.answer||'').slice(0,240))}</p></div><time>${s.duration_ms!=null?Math.round(s.duration_ms)+' ms':''}</time></div>`).join(''):'<p class="small-note">No step results recorded yet.</p>';
+      const acts=run.status==='awaiting_approval'?`<button class="btn primary" data-action="wf-approve" data-id="${esc(runId)}">Approve step</button><button class="btn subtle" data-action="wf-reject" data-id="${esc(runId)}">Reject run</button>`:run.status==='running'?`<button class="btn subtle" data-action="wf-pause" data-id="${esc(runId)}">Pause</button><button class="btn subtle" data-action="wf-run-refresh" data-id="${esc(runId)}">Refresh</button>`:run.status==='paused'?`<button class="btn primary" data-action="wf-resume" data-id="${esc(runId)}">Resume</button>`:['completed','failed','partial'].includes(run.status)?`<button class="btn primary" data-action="wf-rerun" data-id="${esc(runId)}">Run again</button>`:'';
+      const stepRows=steps.length?steps.map(s=>wfStepRow(s)).join(''):'<p class="small-note">No step results recorded yet.</p>';
       const total=run.result&&run.result.total_duration_ms!=null?Math.round(run.result.total_duration_ms)+' ms':'—';
       host.innerHTML=`<section class="panel"><div class="panel-head"><h3>${esc(wf?wf.name:run.workflow_id||'Workflow run')}</h3><span class="status ${run.status==='awaiting_approval'?'warn':''}">${esc(run.status||'—')}</span></div><div class="panel-body"><p>${esc(run.input_text||'')}</p><div class="kv-grid"><span><label>Run ID</label><b>${esc(run.workflow_run_id||runId)}</b></span><span><label>Created</label><b>${esc((run.created_at||'').slice(0,16).replace('T',' '))}</b></span><span><label>Finished</label><b>${run.finished_at?esc(String(run.finished_at).slice(0,16).replace('T',' ')):'—'}</b></span><span><label>Total duration</label><b>${total}</b></span></div>${acts?`<div class="tag-row">${acts}</div>`:''}</div></section><section class="panel"><div class="panel-head"><h3>Execution DAG</h3></div><div class="panel-body">${dag}</div></section><section class="panel"><div class="panel-head"><h3>Steps</h3></div><div class="panel-body"><div class="activity-list">${stepRows}</div></div></section>`;
     }catch(e){host.innerHTML='<div class="panel"><div class="panel-body"><p class="small-note">'+esc(e.message)+'</p></div></div>'}
@@ -974,13 +1139,16 @@
   }
   function evaluations(){
     const reports=state.data.evaluations||[];
-    if(!reports.length)return `${heading('Evaluations','Benchmark suites that measure chain success, recovery and substitution behaviour.',btn('Refresh','refresh-all',false))}<div class="empty"><b>No evaluation reports</b>Reports appear here after a suite runs on the backend.</div>`;
+    const runBtn=(state.evalRun&&state.evalRun.running)?`<button class="btn subtle" disabled>Running suites…</button>`:btn('Run suites','eval-run',false);
+    const runNote=(state.evalRun&&state.evalRun.error)?`<div class="panel mb16"><div class="panel-body"><p class="small-note">The last evaluation run failed: ${esc(state.evalRun.error)}. Existing reports below are unchanged.</p></div></div>`:'';
+    if(!reports.length)return `${heading('Evaluations','Benchmark suites that measure chain success, recovery and substitution behaviour.',btn('Refresh','refresh-all',false)+runBtn)}${runNote}<div class="empty"><b>No evaluation reports</b>Reports appear here after a suite runs on the backend.</div>`;
     const sel=reports.find(r=>r.name===state.evalSel)||reports[0];
     const s=sel.summary||{};const m=s.metrics||{};
     const pct=v=>v!=null?Math.round(Number(v)*100)+'%':'—';
     const rows=(s.rows||[]).map(r=>`<tr><td>${esc(r.configuration||'')}</td><td>${esc(r.tasks??'—')}</td><td>${pct(r.success_rate)}</td><td>${r.recovered_from_failure?'yes':'no'}</td><td>${r.substitution_used?'yes':'no'}</td><td>${r.avg_latency_ms!=null?Math.round(r.avg_latency_ms)+' ms':'—'}</td></tr>`).join('');
     const bars=[['Chain success',m.chain_success_rate],['Recovery',m.recovery_rate],['Substitution',m.substitution_rate],['Completion',m.completion_rate]].filter(x=>x[1]!=null);
-    return `${heading('Evaluations','Benchmark suites that measure chain success, recovery and substitution behaviour.',btn('Refresh','refresh-all',false))}
+    return `${heading('Evaluations','Benchmark suites that measure chain success, recovery and substitution behaviour.',btn('Refresh','refresh-all',false)+runBtn)}
+    ${runNote}
     <div class="toolbar"><div class="tag-row">${reports.map(r=>`<button class="btn ${sel.name===r.name?'primary':'subtle'}" data-action="eval-select" data-name="${esc(r.name)}">${esc(r.name)}</button>`).join('')}</div><span class="pill">${reports.length} suite(s)</span></div>
     <div class="stat-cards dash-stats">
       <div class="stat-card"><label>Chain success rate</label><strong>${pct(m.chain_success_rate)}</strong><small>selected chain tasks</small></div>
@@ -1259,6 +1427,7 @@
   function startExecStream(){
     if(state._execStreamOn)return;state._execStreamOn=true;
     const handleData=d=>{state._lastLiveAt=Date.now();
+      if(d.type==='workflow_step')applyWorkflowStepEvent(d);
       feedAppend({source:'task',title:d.type||d.kind||'event',sub:[d.sender,d.recipient].filter(Boolean).join(' → '),time:String(d.timestamp||'').slice(11,19),taskId:d.task_id||'',agent:d.sender||'',excerpt:d.excerpt||''});
       if(state.dashFollowLive&&d.task_id&&d.type==='task_received'&&state.dashTaskId!==d.task_id){state.dashFollowLive=false;state.dashTaskId=d.task_id;loadDashComm(d.task_id)}
       if(d.task_id&&d.task_id===state.dashTaskId&&d.sender&&d.recipient){
@@ -1353,7 +1522,7 @@
         <section class="panel"><div class="panel-head"><h3>Grounded answer</h3></div><div class="panel-body"><div id="rag-answer"><p class="small-note">Run a retrieval, then generate an answer grounded in the retrieved chunks.</p></div></div></section>
       </div>
     </div>
-    <div class="tag-row mt16"><button class="btn primary" data-action="rag-generate">Generate grounded answer</button><button class="btn subtle" data-page="documents">Manage documents</button><button class="btn subtle" data-page="ontology">Ontology matches</button></div>`;
+    <div class="tag-row mt16"><button class="btn subtle" data-page="documents">Manage documents</button><button class="btn subtle" data-page="ontology">Ontology matches</button></div>`;
   }
   function ragSetStage(n){document.querySelectorAll('#rag-pipeline .step-chip, .stepper .step-chip[data-stage]').forEach(el=>{el.classList.toggle('active',Number(el.dataset.stage)<=n)})}
   function ragPush(role,text){
@@ -1416,11 +1585,17 @@
     const cards=pageRows.map(p=>{
       const hs=p.health&&p.health.health_score!=null?p.health.health_score:null;
       const cls=hs==null?'':hs>=80?'g':hs<50?'r':'';
-      return `<article class="tool-card"><div class="tool-card-top"><span class="cat-glyph">${esc(String(p.tool_name||p.tool_id||'T').charAt(0).toUpperCase())}</span><span class="status ${hs!=null&&hs<50?'warn':''}">${hs!=null?Math.round(hs)+'%':'—'}</span></div><h3>${esc(p.tool_name||p.tool_id)}</h3><p class="tool-id">${esc(p.tool_id)}</p><p>${esc(p.capability||'No capability declared')} · ${esc(p.execution||p.mode||'—')}</p><div class="tool-meter"><span class="meter ${hs!=null&&hs<80?'warn':''}"><i class="${cls}" data-w="${hs!=null?Math.max(2,Math.round(hs)):0}"></i></span><small>${esc(p.provider_id)}</small></div><div class="tool-actions"><button class="btn subtle" data-action="nav-provider" data-id="${esc(p.tool_id)}">Inspect</button><button class="btn subtle" data-action="provider-verify" data-id="${esc(p.tool_id)}">Verify</button><button class="btn subtle" data-action="tool-attach" data-id="${esc(p.tool_id)}">Attach</button></div></article>`;
+      return `<article class="tool-card"><div class="tool-card-top"><span class="cat-glyph">${esc(String(p.tool_name||p.tool_id||'T').charAt(0).toUpperCase())}</span>${p.workspace_tool?'<span class="pill">workspace</span>':''}<span class="status ${hs!=null&&hs<50?'warn':''}">${hs!=null?Math.round(hs)+'%':'—'}</span></div><h3>${esc(p.tool_name||p.tool_id)}</h3><p class="tool-id">${esc(p.tool_id)}</p><p>${esc(p.capability||'No capability declared')} · ${esc(p.execution||p.mode||'—')}</p><div class="tool-meter"><span class="meter ${hs!=null&&hs<80?'warn':''}"><i class="${cls}" data-w="${hs!=null?Math.max(2,Math.round(hs)):0}"></i></span><small>${esc(p.provider_id)}</small></div><div class="tool-actions"><button class="btn subtle" data-action="nav-provider" data-id="${esc(p.tool_id)}">Inspect</button><button class="btn subtle" data-action="provider-verify" data-id="${esc(p.tool_id)}">Verify</button><button class="btn subtle" data-action="tool-attach" data-id="${esc(p.tool_id)}">Attach</button>${p.workspace_tool?`<button class="btn subtle" data-action="tool-custom-delete" data-id="${esc(p.tool_id)}">Delete</button>`:''}</div></article>`;
     }).join('');
     return `${heading('Tool catalog','Every executable tool in the registry — inspect, verify and attach tools to your agents.',btn('Refresh','refresh-all',false))}
-    <div class="toolbar"><label class="searchbox">⌕ <input id="tool-search" placeholder="Search tools, providers, capabilities" value="${esc(state.toolQuery||'')}"></label><label class="select-button"><select id="tool-exec-filter" aria-label="Execution mode"><option value="">Any execution</option><option value="live"${ex==='live'?' selected':''}>Live</option><option value="offline"${ex==='offline'?' selected':''}>Offline</option><option value="mock"${ex==='mock'?' selected':''}>Mock</option></select></label><label class="select-button"><select id="tool-health-filter" aria-label="Health"><option value="">Any health</option><option value="healthy"${hf==='healthy'?' selected':''}>Healthy ≥80%</option><option value="degraded"${hf==='degraded'?' selected':''}>Degraded &lt;80%</option></select></label><span class="pill">${rows.length} tool(s) · ${healthy} healthy</span></div>
-    ${pageRows.length?`<div class="tool-grid">${cards}</div>${pager}`:`<div class="empty"><b>No tools match</b>Try broadening your search or clearing the filters.</div>`}`;
+    <div class="toolbar"><label class="searchbox">⌕ <input id="tool-search" placeholder="Search tools, providers, capabilities" value="${esc(state.toolQuery||'')}"></label><label class="select-button"><select id="tool-exec-filter" aria-label="Execution mode"><option value="">Any execution</option><option value="live"${ex==='live'?' selected':''}>Live</option><option value="offline"${ex==='offline'?' selected':''}>Offline</option><option value="mock"${ex==='mock'?' selected':''}>Mock</option></select></label><label class="select-button"><select id="tool-health-filter" aria-label="Health"><option value="">Any health</option><option value="healthy"${hf==='healthy'?' selected':''}>Healthy ≥80%</option><option value="degraded"${hf==='degraded'?' selected':''}>Degraded &lt;80%</option></select></label><span class="pill">${rows.length} tool(s) · ${healthy} healthy</span>${btn('Create tool from operation','tool-custom-create',false)}</div>
+    ${pageRows.length?`<div class="tool-grid">${cards}</div>${pager}`:`<div class="empty"><b>No tools match</b>Try broadening your search or clearing the filters.</div>`}
+    <div class="section-title">MCP Registry discovery</div>
+    <section class="panel mb16"><div class="panel-body">
+      <p class="small-note">Discover MCP servers in the official Model Context Protocol Registry (registry.modelcontextprotocol.io). This is a directory — connecting a server is done through the MCP manager, never by merely listing it here.</p>
+      <div class="toolbar"><input id="mcpreg-q" placeholder="Search MCP servers, e.g. filesystem"><button type="button" class="btn" data-action="mcpreg-search">Search registry</button></div>
+      <div id="mcpreg-results"></div>
+    </div></section>`;
   }
   function collaborationPage(){
     const runs=arr(state.runs||[]);
@@ -1430,6 +1605,7 @@
     const gw=state.data.gatewayAgents||[];
     const done=runs.filter(r=>r.status==='completed').length;
     return `${heading('Live agent collaboration','Actual agent-to-agent communication for a selected execution — live while it runs, reconstructed from persisted traces afterwards.',btn('Refresh','refresh-all',false))}
+    <section class="panel mb16"><div class="panel-head"><h3>Start a multi-agent task</h3><span class="pill">orchestrator selects agents</span></div><div class="panel-body"><form id="collab-start-form" class="toolbar"><input name="task" required placeholder="Describe the shared objective — the orchestrator assigns agents and tasks" aria-label="Collaboration objective"><button class="btn primary" type="submit">Start collaboration</button></form><p class="small-note">Submits the objective to the real orchestration pipeline. The execution appears in the graph and message stream below, and in Execution Center.</p></div></section>
     <div class="mesh-stats">
       <div class="mesh-stat"><label>Messages</label><strong id="collab-stat-msgs">${msgs.length}</strong></div>
       <div class="mesh-stat"><label>Participants</label><strong id="collab-stat-peers">${peers.size}</strong></div>
@@ -1532,10 +1708,50 @@
     return studioEdges().map(([a,b])=>{const x1=a.x+190,y1=a.y+34,x2=b.x,y2=b.y+34;const mx=(x1+x2)/2;return `<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2-8} ${y2}" fill="none" stroke="#8fa0d8" stroke-width="1.8" data-action="studio-edge" data-from="${esc(a.uid)}" data-to="${esc(b.uid)}"/>`}).join('');
   }
   function renderStudioEdges(){const svg=$('#studio-edges');if(svg)svg.innerHTML=studioEdgePaths()}
+  function wfDefaultConfig(type){
+    if(type==='tool'||type==='api')return {tool_id:'',params:{}};
+    if(type==='knowledge')return {collection_id:'',query:'',top_k:5};
+    if(type==='condition')return {source:'$input',operator:'not_empty',value:''};
+    if(type==='auditor')return {require_nonempty:true,must_contain:'',must_not_contain:'',tool_id:''};
+    if(type==='parallel')return {operations:[],params:{}};
+    return {};
+  }
+  function wfNodeLabel(n){
+    const t=n.type||'agent';const cfg=(n.config&&typeof n.config==='object')?n.config:{};
+    if(t==='agent'){const inst=(state.data.installations||[]).find(i=>i.installation_id===n.installation_id);return (inst&&(inst.name||inst.installation_id))||n.installation_id||'agent step'}
+    if(t==='tool'||t==='api'){const p=arr(state.data.providerList).find(x=>x.tool_id===cfg.tool_id);return (p&&(p.tool_name||p.tool_id))||cfg.tool_id||(t==='api'?'api step':'tool step')}
+    if(t==='knowledge'){if(cfg.collection_id){const c=(state.data.collections||[]).find(x=>x.collection_id===cfg.collection_id);return c?(c.name||c.collection_id):'knowledge:'+cfg.collection_id}return 'knowledge lookup'}
+    if(t==='condition')return 'if '+(cfg.operator||'not_empty');
+    if(t==='merge')return 'merge inputs';
+    if(t==='auditor')return 'verify outputs';
+    if(t==='parallel')return ((cfg.operations||[]).length)+' operation(s) in parallel';
+    if(t==='input')return 'workflow input';
+    if(t==='output')return 'final output';
+    return t;
+  }
+  /* Rete.js studio adapter hooks: state.studio stays authoritative in app.js;
+     the Rete editor (vendor/rete-studio.js) mirrors it and reports gestures
+     back. If the vendored libraries fail to load, the legacy canvas below
+     remains the fallback editor. */
+  function studioReteHooks(){
+    return {
+      getNodes:()=>state.studio.nodes,
+      getSelected:()=>state.studio.selected,
+      labelFor:n=>({title:wfNodeLabel(n),sub:`${n.type||'agent'} · ${n.uid}${n.require_approval?' · approval':''} · retries ${n.retries??0}`}),
+      onSelect:uid=>{state.studio.selected=uid;renderStudioConfig()},
+      onConnect:(from,to)=>{const node=state.studio.nodes.find(n=>n.uid===to);if(node&&!(node.depends_on||[]).includes(from)){node.depends_on=[...(node.depends_on||[]),from]}renderStudioConfig()},
+      onDisconnect:(from,to)=>{const node=state.studio.nodes.find(n=>n.uid===to);if(node){node.depends_on=(node.depends_on||[]).filter(d=>d!==from)}renderStudioConfig()},
+      onMoved:(uid,x,y)=>{const node=state.studio.nodes.find(n=>n.uid===uid);if(node){node.x=x;node.y=y}},
+      onCycle:()=>toast('That connection would create a cycle',true)
+    };
+  }
   function renderStudio(){
+    const reteHost=$('#studio-rete');
+    if(reteHost&&window.ABRete&&window.ABRete.available()){
+      if(window.ABRete.attach(reteHost,studioReteHooks())){window.ABRete.sync();return}
+    }
     const host=$('#studio-nodes');if(!host)return;
-    const instById={};(state.data.installations||[]).forEach(i=>{instById[i.installation_id]=i});
-    host.innerHTML=state.studio.nodes.map(n=>{const inst=instById[n.installation_id]||{};return `<div class="studio-node ${state.studio.selected===n.uid?'selected':''}" data-uid="${esc(n.uid)}"><span class="studio-port in" data-action="studio-port-in" data-uid="${esc(n.uid)}"></span><div class="sn-title">${esc(inst.name||n.installation_id||'No installation')}</div><div class="sn-sub">${esc(n.uid)}${n.require_approval?' · approval':''} · retries ${esc(n.retries??0)}</div><span class="studio-port out ${state.studio.pendingFrom===n.uid?'armed':''}" data-action="studio-port-out" data-uid="${esc(n.uid)}"></span></div>`}).join('')||'<p class="small-note studio-empty">Canvas empty — add an agent node to begin.</p>';
+    host.innerHTML=state.studio.nodes.map(n=>{const t=n.type||'agent';return `<div class="studio-node ${state.studio.selected===n.uid?'selected':''}" data-uid="${esc(n.uid)}"><span class="studio-port in" data-action="studio-port-in" data-uid="${esc(n.uid)}"></span><div class="sn-title">${esc(wfNodeLabel(n))}</div><div class="sn-sub">${esc(t)} · ${esc(n.uid)}${n.require_approval?' · approval':''} · retries ${esc(n.retries??0)}</div><span class="studio-port out ${state.studio.pendingFrom===n.uid?'armed':''}" data-action="studio-port-out" data-uid="${esc(n.uid)}"></span></div>`}).join('')||'<p class="small-note studio-empty">Canvas empty — add a node from the palette to begin.</p>';
     host.querySelectorAll('.studio-node').forEach(el=>{
       const node=state.studio.nodes.find(x=>x.uid===el.dataset.uid);if(!node)return;
       el.style.left=node.x+'px';el.style.top=node.y+'px';
@@ -1556,8 +1772,36 @@
   function renderStudioConfig(){
     const host=$('#studio-config');if(!host)return;
     const node=state.studio.nodes.find(n=>n.uid===state.studio.selected);
-    if(!node){host.innerHTML='<p class="small-note">No node selected. Click a node to configure its installation, approval gate and retries.</p>';return}
-    host.innerHTML=`<div class="panel"><div class="panel-body"><div class="field"><label>Agent installation</label><select id="studio-node-inst">${(state.data.installations||[]).map(i=>`<option value="${esc(i.installation_id)}"${i.installation_id===node.installation_id?' selected':''}>${esc(i.name||i.installation_id)}</option>`).join('')||'<option value="">No installations — install an agent first</option>'}</select></div><label class="chk-row"><input type="checkbox" id="studio-node-approval" ${node.require_approval?'checked':''}> Require human approval</label><div class="field"><label>Retries</label><input type="number" id="studio-node-retries" min="0" max="5" value="${esc(node.retries??0)}"></div><p class="small-note">Depends on: ${esc((node.depends_on||[]).join(', ')||'none (start)')}. Click an edge on the canvas to remove it.</p><div class="tag-row"><button class="btn subtle" data-action="studio-node-save">Apply</button><button class="btn subtle" data-action="studio-node-delete">Delete node</button></div></div></div>`;
+    if(!node){host.innerHTML='<p class="small-note">No node selected. Click a node to configure it.</p>';return}
+    const t=node.type||'agent';
+    const cfg=(node.config&&typeof node.config==='object')?node.config:{};
+    const installs=(state.data.installations||[]);
+    const tools=arr(state.data.providerList).filter(p=>p.tool_id).sort((a,b)=>String(a.tool_name||a.tool_id).localeCompare(String(b.tool_name||b.tool_id)));
+    const cols=state.data.collections||[];
+    const toolOpts=(sel)=>tools.map(p=>`<option value="${esc(p.tool_id)}"${p.tool_id===sel?' selected':''}>${esc(p.tool_name||p.tool_id)} · ${esc(p.provider_id||'')}</option>`).join('');
+    let fields='';
+    if(t==='agent'){
+      fields=`<div class="field"><label>Agent installation *</label><select id="studio-node-inst">${installs.map(i=>`<option value="${esc(i.installation_id)}"${i.installation_id===node.installation_id?' selected':''}>${esc(i.name||i.installation_id)}</option>`).join('')||'<option value="">No installations — install an agent first</option>'}</select></div>`;
+    }else if(t==='tool'||t==='api'){
+      fields=`<div class="field"><label>Tool *</label><select data-cfg="tool_id" data-kind="string"><option value="">Select a tool…</option>${toolOpts(cfg.tool_id)}</select></div><div class="field"><label>Parameters (JSON)</label><textarea data-cfg="params" data-kind="json" rows="4" placeholder='{"q":"$input"}'>${esc(JSON.stringify(cfg.params||{},null,2))}</textarea><small class="small-note">Values may reference earlier steps: <code>$input</code>, <code>$n2.answer</code>, <code>$n2.data.field</code>.</small></div>`;
+    }else if(t==='knowledge'){
+      fields=`<div class="field"><label>Collection</label><select data-cfg="collection_id" data-kind="string"><option value="">All accessible documents</option>${cols.map(c=>`<option value="${esc(c.collection_id)}"${c.collection_id===cfg.collection_id?' selected':''}>${esc(c.name||c.collection_id)}</option>`).join('')}</select></div><div class="field"><label>Query</label><input data-cfg="query" data-kind="string" value="${esc(cfg.query||'')}" placeholder="Leave empty to use the workflow input"></div><div class="field"><label>Passages (1–20)</label><input type="number" data-cfg="top_k" data-kind="number" min="1" max="20" value="${esc(cfg.top_k??5)}"></div>`;
+    }else if(t==='condition'){
+      const depOpts=(node.depends_on||[]).flatMap(d=>[`<option value="$${esc(d)}.answer"${cfg.source==='$'+d+'.answer'?' selected':''}>$${esc(d)}.answer (answer text)</option>`,`<option value="$${esc(d)}.data"${cfg.source==='$'+d+'.data'?' selected':''}>$${esc(d)}.data (raw output)</option>`]).join('');
+      fields=`<div class="field"><label>Source value</label><select data-cfg="source" data-kind="string"><option value="$input"${!cfg.source||cfg.source==='$input'?' selected':''}>$input (workflow input)</option>${depOpts}</select></div><div class="field"><label>Operator</label><select data-cfg="operator" data-kind="string">${['contains','not_contains','equals','not_equals','not_empty','empty'].map(o=>`<option value="${o}"${(cfg.operator||'not_empty')===o?' selected':''}>${o}</option>`).join('')}</select></div><div class="field"><label>Expected value</label><input data-cfg="value" data-kind="string" value="${esc(cfg.value||'')}" placeholder="Required for contains / equals operators"></div><p class="small-note">When the condition does not match, every step downstream of it is recorded as <b>skipped</b> — other branches still run.</p>`;
+    }else if(t==='auditor'){
+      fields=`<label class="chk-row"><input type="checkbox" data-cfg="require_nonempty" data-kind="bool" ${cfg.require_nonempty!==false?'checked':''}> Require non-empty upstream answers</label><div class="field"><label>Answer must contain</label><input data-cfg="must_contain" data-kind="string" value="${esc(cfg.must_contain||'')}" placeholder="e.g. http"></div><div class="field"><label>Answer must not contain</label><input data-cfg="must_not_contain" data-kind="string" value="${esc(cfg.must_not_contain||'')}" placeholder="e.g. error"></div><div class="field"><label>Verify tool (optional)</label><select data-cfg="tool_id" data-kind="string"><option value="">No tool verification</option>${toolOpts(cfg.tool_id)}</select></div><p class="small-note">Text checks run over every upstream answer; tool verification asks the auditor for its verdict on the selected tool.</p>`;
+    }else if(t==='parallel'){
+      const ops=cfg.operations||[];
+      fields=`<div class="field"><label>Tools to run concurrently *</label><div class="cap-list">${tools.map(p=>`<label class="chk-row"><input type="checkbox" class="par-op" data-tool="${esc(p.tool_id)}" ${ops.some(o=>o&&o.tool_id===p.tool_id)?'checked':''}> ${esc(p.tool_name||p.tool_id)}</label>`).join('')||'<p class="small-note">No tools available.</p>'}</div></div><div class="field"><label>Shared parameters (JSON)</label><textarea data-cfg="params" data-kind="json" rows="3" placeholder='{"q":"$input"}'>${esc(JSON.stringify(cfg.params||{},null,2))}</textarea><small class="small-note">Applied to every selected tool unless an operation defines its own.</small></div>`;
+    }else if(t==='merge'){
+      fields='<p class="small-note">Merges the answers of every upstream step into one result. No configuration needed.</p>';
+    }else if(t==='input'){
+      fields='<p class="small-note">Passes the workflow input through as this step’s result. Reference it downstream as <code>$input</code>.</p>';
+    }else if(t==='output'){
+      fields='<p class="small-note">Collects the answers of every upstream step into the run’s final output.</p>';
+    }
+    host.innerHTML=`<div class="panel"><div class="panel-body"><div class="tag-row"><span class="pill">${esc(t)}</span><span class="pill">${esc(node.uid)}</span></div>${fields}<label class="chk-row"><input type="checkbox" id="studio-node-approval" ${node.require_approval?'checked':''}> Require human approval</label><div class="field"><label>Retries (0–3)</label><input type="number" id="studio-node-retries" min="0" max="3" value="${esc(node.retries??0)}"></div><p class="small-note">Depends on: ${esc((node.depends_on||[]).join(', ')||'none (start)')}. Click an edge on the canvas to remove it.</p><div class="tag-row"><button class="btn subtle" data-action="studio-node-save">Apply</button><button class="btn subtle" data-action="studio-node-delete">Delete node</button></div></div></div>`;
   }
   function studioReachable(fromUid,goalUid){
     const seen=new Set();const stack=[fromUid];
@@ -1567,18 +1811,30 @@
   function studioLoad(wf){
     const nodes=((wf.graph||{}).nodes)||[];
     const uidById={};nodes.forEach((n,i)=>{uidById[n.id]='n'+(i+1)});
-    state.studio.nodes=nodes.map((n,i)=>({uid:uidById[n.id],installation_id:n.installation_id||'',depends_on:(n.depends_on||[]).map(d=>uidById[d]).filter(Boolean),require_approval:!!n.require_approval,retries:n.retries??0,x:40+i*215,y:40+(i%3)*120}));
+    state.studio.nodes=nodes.map((n,i)=>({uid:uidById[n.id],type:n.type||'agent',installation_id:n.installation_id||'',config:(n.config&&typeof n.config==='object')?JSON.parse(JSON.stringify(n.config)):{},depends_on:(n.depends_on||[]).map(d=>uidById[d]).filter(Boolean),require_approval:!!n.require_approval,retries:n.retries??0,x:(n.position&&isFinite(n.position.x))?Number(n.position.x):40+i*215,y:(n.position&&isFinite(n.position.y))?Number(n.position.y):40+(i%3)*120}));
     state.studio.seq=nodes.length;state.studio.selected=null;state.studio.pendingFrom=null;
     const nameEl=$('#studio-name');if(nameEl)nameEl.value=wf.name||'';
     renderStudio();renderStudioConfig();
+    if(window.ABRete&&window.ABRete.fit)window.ABRete.fit();
     toast('Loaded into studio — saving creates a new workflow');
   }
   async function studioSave(){
     const nameEl=$('#studio-name');const name=nameEl?nameEl.value.trim():'';
     if(!name){toast('Name the workflow first',true);return}
     if(!state.studio.nodes.length){toast('Add at least one node',true);return}
-    if(state.studio.nodes.some(n=>!n.installation_id)){toast('Every node needs an installation',true);return}
-    const nodes=state.studio.nodes.map(n=>({id:n.uid,installation_id:n.installation_id,depends_on:n.depends_on||[],retries:Number(n.retries||0),require_approval:!!n.require_approval}));
+    for(const n of state.studio.nodes){
+      const t=n.type||'agent';const cfg=(n.config&&typeof n.config==='object')?n.config:{};
+      if(t==='agent'&&!n.installation_id){toast('Step '+n.uid+' needs an installed agent',true);return}
+      if((t==='tool'||t==='api')&&!String(cfg.tool_id||'').trim()){toast('Step '+n.uid+' needs a tool selected',true);return}
+      if(t==='parallel'&&!(cfg.operations||[]).length){toast('Step '+n.uid+' needs at least one tool to run in parallel',true);return}
+      if(t==='condition'){
+        const op=String(cfg.operator||'not_empty');
+        if(!['contains','not_contains','equals','not_equals','not_empty','empty'].includes(op)){toast('Step '+n.uid+' has an unknown condition operator',true);return}
+        if(['contains','not_contains','equals','not_equals'].includes(op)&&!String(cfg.value||'').trim()){toast('Step '+n.uid+' needs an expected value for the '+op+' condition',true);return}
+      }
+      if(t==='knowledge'){const k=Number(cfg.top_k||5);if(!isFinite(k)||k<1||k>20){toast('Step '+n.uid+' passages must be between 1 and 20',true);return}}
+    }
+    const nodes=state.studio.nodes.map(n=>({id:n.uid,type:n.type||'agent',installation_id:(n.type||'agent')==='agent'?n.installation_id:'',config:(n.config&&typeof n.config==='object')?n.config:{},depends_on:n.depends_on||[],retries:Number(n.retries||0),require_approval:!!n.require_approval,position:{x:Math.round(n.x||0),y:Math.round(n.y||0)}}));
     try{await post('/api/workflows/graph',{name,graph:{nodes}});toast('Workflow saved');await loadData();render('workflows')}catch(err){toast(err.message,true)}
   }
   state._commLoopIdx=state._commLoopIdx||{};
@@ -1603,27 +1859,32 @@
       });
     },650);
   }
-  const renderers={dashboard,marketplace,'my-agents':myAgents,providers,ontology,executions,trust,analytics,settings,admin,workflows,skills,documents,rag:ragPage,'provider-catalog':providerCatalogPage,'tool-catalog':toolCatalogPage,collaboration:collaborationPage,'workflow-runs':workflowRunsPage,evaluations,audit,monitoring,registries,schedules,'api-keys':apiKeysPage,agentDetail:agentDetailPage,providerDetail:providerDetailPage,executionDetail:executionDetailPage,workflowRunDetail:workflowRunDetailPage};
+  const renderers={dashboard,marketplace,'my-agents':myAgents,providers,ontology,executions,trust,analytics,settings,admin,workflows,skills,documents,rag:ragPage,'provider-catalog':providerCatalogPage,'tool-catalog':toolCatalogPage,collaboration:collaborationPage,'workflow-runs':workflowRunsPage,evaluations,audit,monitoring,registries,schedules,'api-keys':apiKeysPage,help:helpPage,docs:docsPage,approvals:approvalsPage,agentDetail:agentDetailPage,providerDetail:providerDetailPage,executionDetail:executionDetailPage,workflowRunDetail:workflowRunDetailPage,notfound:()=>`<div class="panel"><div class="panel-body empty"><b>Page not found</b><p class="small-note">That address is not part of AgentBazaar. Nothing was redirected — the page simply does not exist.</p><div class="tag-row mt8"><button class="btn primary" data-page="dashboard">Go to Dashboard</button><button class="btn subtle" data-page="marketplace">Browse Agent Marketplace</button></div></div></div>`};
   async function loadData(){
-    const [health,agents,providers,runs,ontology,analytics,trust,myAgents,proposals,gwAgents,ontVersion,installations,wfGraphs,skillsList,skillsInst,documentsList,evals,auditEntries,monitoring,schedulesList,apiKeysList,externalAgents,a2aAgents,gatewayJobs,discSources,collectionsList,metricsData]=await Promise.all([
+    const [health,agents,providers,runs,ontology,analytics,trust,myAgents,proposals,gwAgents,ontVersion,installations,wfGraphs,skillsList,skillsInst,documentsList,evals,auditEntries,monitoring,schedulesList,apiKeysList,externalAgents,a2aAgents,gatewayJobs,discSources,collectionsList,metricsData,apiSpecsList]=await Promise.all([
       getAny(endpoints.health),getAny(endpoints.agents),getAny(endpoints.providers),getAny(endpoints.runs),
-      getAny(endpoints.ontology),getAny(endpoints.analytics),getAny(endpoints.trust),getAny(['/api/agents']),getAny(['/api/ontology/proposals']),getAny(['/api/gateway/agents']),getAny(['/api/ontology/version']),getAny(['/api/installations']),getAny(['/api/workflows/graph']),getAny(['/api/skills']),getAny(['/api/skills/installed']),getAny(['/api/documents']),getAny(['/api/evaluations']),getAny(['/api/audit']),getAny(['/api/monitoring']),getAny(['/api/schedules']),getAny(['/api/auth/api-keys']),getAny(['/api/external-agents']),getAny(['/a2a/agents']),getAny(['/api/gateway/jobs']),getAny(['/api/discovery/sources']),getAny(['/api/knowledge-collections']),getAny(['/api/metrics'])
+      getAny(endpoints.ontology),getAny(endpoints.analytics),getAny(endpoints.trust),getAny(['/api/agents']),getAny(['/api/ontology/proposals']),getAny(['/api/gateway/agents']),getAny(['/api/ontology/version']),getAny(['/api/installations']),getAny(['/api/workflows/graph']),getAny(['/api/skills']),getAny(['/api/skills/installed']),getAny(['/api/documents']),getAny(['/api/evaluations']),getAny(['/api/audit']),getAny(['/api/monitoring']),getAny(['/api/schedules']),getAny(['/api/auth/api-keys']),getAny(['/api/external-agents']),getAny(['/a2a/agents']),getAny(['/api/gateway/jobs']),getAny(['/api/discovery/sources']),getAny(['/api/knowledge-collections']),getAny(['/api/metrics']),getAny(['/api/api-specs'])
     ]);
-    state.apiOnline=!!health;state.agents=arr(agents);state.providers=arr(providers);state.runs=runs;state.myAgents=arr(myAgents);
-    state.data={health,ontology,analytics,trust,providerList:providers,proposals:arr(proposals),gatewayAgents:arr(gwAgents),ontologyVersion:ontVersion||{versions:[],count:0},installations:arr(installations),workflows:arr(wfGraphs),skills:arr(skillsList),skillsInstalled:arr(skillsInst),documents:arr(documentsList),evaluations:arr(evals),auditEntries:arr(auditEntries),monitoring:monitoring||{},schedules:arr(schedulesList),apiKeys:arr(apiKeysList),externalAgents:arr(externalAgents),a2aAgents:arr(a2aAgents),gatewayJobs:arr(gatewayJobs),discSources:arr(discSources),collections:arr(collectionsList),metrics:metricsData||{},workflowRuns:state.workflowRuns||[],activity:arr(runs),executionEvents:arr(runs)};
+    state.apiOnline=!!health;state.evalRun=(evals&&evals.run)||state.evalRun||null;state.agents=arr(agents);state.providers=arr(providers);state.runs=runs;state.myAgents=arr(myAgents);
+    state.data={health,ontology,analytics,trust,providerList:providers,proposals:arr(proposals),gatewayAgents:arr(gwAgents),ontologyVersion:ontVersion||{versions:[],count:0},installations:arr(installations),workflows:arr(wfGraphs),skills:arr(skillsList),skillsInstalled:arr(skillsInst),documents:arr(documentsList),evaluations:arr(evals),auditEntries:arr(auditEntries),monitoring:monitoring||{},schedules:arr(schedulesList),apiKeys:arr(apiKeysList),externalAgents:arr(externalAgents),a2aAgents:arr(a2aAgents),gatewayJobs:arr(gatewayJobs),discSources:arr(discSources),collections:arr(collectionsList),metrics:metricsData||{},apiSpecs:arr(apiSpecsList),workflowRuns:state.workflowRuns||[],activity:arr(runs),executionEvents:arr(runs)};
     $('#connection-label').textContent=state.apiOnline?'Backend connected':'Backend unavailable';
     $('.pulse').style.background=state.apiOnline?'#3ac69a':'#f3bd5d';
     $('#api-state').textContent=state.apiOnline?'API: connected':'API: unavailable / configure endpoints';
   }
-  const PAGE_PATHS={dashboard:'/dashboard',marketplace:'/agent-marketplace','my-agents':'/my-agents',providers:'/providers',skills:'/skills',documents:'/documents',ontology:'/ontology',executions:'/executions',workflows:'/workflows','workflow-runs':'/workflow-runs',trust:'/trust',evaluations:'/evaluations',monitoring:'/monitoring',analytics:'/analytics',audit:'/audit',registries:'/external-registries',schedules:'/schedules','api-keys':'/api-keys',settings:'/settings',admin:'/admin',rag:'/rag','provider-catalog':'/provider-catalog','tool-catalog':'/tool-catalog',collaboration:'/collaboration'};
+  const PAGE_PATHS={dashboard:'/dashboard',marketplace:'/agent-marketplace','my-agents':'/my-agents',providers:'/providers',skills:'/skills',documents:'/documents',ontology:'/ontology','knowledge-graph':'/knowledge-graph',executions:'/executions',workflows:'/workflows','workflow-runs':'/workflow-runs',trust:'/trust',evaluations:'/evaluations',monitoring:'/monitoring',analytics:'/analytics',audit:'/audit',registries:'/external-registries',schedules:'/schedules','api-keys':'/api-keys',settings:'/settings',admin:'/admin',rag:'/rag','provider-catalog':'/provider-catalog','tool-catalog':'/tool-catalog',collaboration:'/collaboration',help:'/help',docs:'/docs',approvals:'/approvals'};
+  function navCollapsed(){try{return JSON.parse(localStorage.getItem('ab-nav-collapsed')||'[]')}catch(e){return[]}}
+  function setNavGroup(name,collapsed){const items=document.querySelector(`[data-nav-items="${name}"]`);const head=document.querySelector(`[data-nav-group="${name}"]`);if(items)items.classList.toggle('collapsed',collapsed);if(head)head.setAttribute('aria-expanded',String(!collapsed))}
+  function persistNavGroup(name,collapsed){const a=new Set(navCollapsed());if(collapsed)a.add(name);else a.delete(name);try{localStorage.setItem('ab-nav-collapsed',JSON.stringify([...a]))}catch(e){}}
+  function expandNavGroupFor(page){const item=document.querySelector(`.nav-item[data-page="${page}"]`);if(!item)return;const items=item.closest('.nav-group-items');if(items&&items.classList.contains('collapsed')){const name=items.dataset.navItems;setNavGroup(name,false);persistNavGroup(name,false)}}
+  function initNavGroups(){navCollapsed().forEach(n=>setNavGroup(n,true))}
   function routeFromPath(path){
     const seg=path.split('/').filter(Boolean);
-    const exact={'':'dashboard','dashboard':'dashboard',tasks:'executions',executions:'executions',runs:'executions',marketplace:'marketplace','agent-marketplace':'marketplace',agents:'my-agents','my-agents':'my-agents',providers:'providers',skills:'skills',documents:'documents',ontology:'ontology','knowledge-graph':'ontology','ontology-governance':'ontology',workflows:'workflows','workflow-runs':'workflow-runs',approvals:'workflows',trust:'trust',evaluations:'evaluations',monitoring:'monitoring',monitor:'monitoring',analytics:'analytics',audit:'audit','external-registries':'registries',schedules:'schedules','api-keys':'api-keys',rag:'rag','provider-catalog':'provider-catalog','tool-catalog':'tool-catalog',collaboration:'collaboration',settings:'settings',admin:'admin',library:'dashboard',help:'dashboard',docs:'dashboard'};
+    const exact={'':'dashboard','dashboard':'dashboard',tasks:'executions',executions:'executions',runs:'executions',marketplace:'marketplace','agent-marketplace':'marketplace',agents:'my-agents','my-agents':'my-agents',providers:'providers',skills:'skills',documents:'documents',ontology:'ontology','knowledge-graph':'ontology','ontology-governance':'ontology',workflows:'workflows','workflow-runs':'workflow-runs',approvals:'approvals',trust:'trust',evaluations:'evaluations',monitoring:'monitoring',monitor:'monitoring',analytics:'analytics',audit:'audit','external-registries':'registries',schedules:'schedules','api-keys':'api-keys',rag:'rag','provider-catalog':'provider-catalog','tool-catalog':'tool-catalog',collaboration:'collaboration',settings:'settings',admin:'admin',library:'documents',help:'help',docs:'docs'};
     if(seg[0]==='agents'&&seg[1])return{page:'agentDetail',param:decodeURIComponent(seg[1])};
     if(seg[0]==='providers'&&seg[1])return{page:'providerDetail',param:decodeURIComponent(seg[1])};
     if(seg[0]==='executions'&&seg[1])return{page:'executionDetail',param:decodeURIComponent(seg[1])};
     if(seg[0]==='workflow-runs'&&seg[1])return{page:'workflowRunDetail',param:decodeURIComponent(seg[1])};
-    return{page:exact[seg[0]||'']||'dashboard',param:null};
+    return{page:exact[seg[0]||'']||(seg[0]?'notfound':'dashboard'),param:null};
   }
   function navigate(page,param){
     let path=PAGE_PATHS[page];
@@ -1645,7 +1906,7 @@
     scope.querySelectorAll('[data-x]').forEach(el=>{el.style.left=el.dataset.x+'%'});
     scope.querySelectorAll('[data-p]').forEach(el=>{el.style.setProperty('--p',el.dataset.p)});
   }
-  function render(page=state.page,param){state.routeParam=param!==undefined?param:state.routeParam;if(page==='workflows'){const list=(state.data&&state.data.workflows)||[];const sel=state.selectedWorkflow||(list[0]&&list[0].workflow_id);if(sel&&state._wfFor!==sel){state._wfFor=sel;state.selectedWorkflow=sel;loadWfRuns(sel).then(()=>{if(state.page==='workflows')render('workflows')})}}state.page=page;document.body.classList.toggle('dark-page',DARK_PAGES.indexOf(page)>=0);$('#crumb').textContent=routes[page]||'Dashboard';document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===page));$('#page-content').innerHTML=(renderers[page]||dashboard)();hydrate($('#page-content'));if(page==='workflows')refreshStepDeps();mountPage(page);window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+  function render(page=state.page,param){state.routeParam=param!==undefined?param:state.routeParam;if(page==='workflows'){const list=(state.data&&state.data.workflows)||[];const sel=state.selectedWorkflow||(list[0]&&list[0].workflow_id);if(sel&&state._wfFor!==sel){state._wfFor=sel;state.selectedWorkflow=sel;loadWfRuns(sel).then(()=>{if(state.page==='workflows')render('workflows')})}}state.page=page;document.body.classList.remove('dark-page');$('#crumb').textContent=routes[page]||'Dashboard';document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===page));expandNavGroupFor(page);$('#page-content').innerHTML=(renderers[page]||dashboard)();hydrate($('#page-content'));if(page==='workflows')refreshStepDeps();mountPage(page);window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
   document.addEventListener('click',async e=>{
     const page=e.target.closest('[data-page]');if(page){e.preventDefault();const pn=page.dataset.page;if(PAGE_PATHS[pn])navigate(pn);else render(pn);$('#sidebar').classList.remove('open');return}
     const agBtn=e.target.closest('[data-agent]');if(agBtn){showAgentDetail(agBtn.dataset.agent);return}
@@ -1662,6 +1923,8 @@
       else if(act==='nav-wfrun'){navigate('workflowRunDetail',actEl.dataset.id)}
       else if(act==='nav-agent'){navigate('agentDetail',actEl.dataset.id)}
       else if(act==='nav-provider'){navigate('providerDetail',actEl.dataset.id)}
+      else if(act==='tool-custom-create'){const opts=arr(state.data.providerList).filter(p=>p.tool_id).sort((a,b)=>String(a.tool_name||a.tool_id).localeCompare(String(b.tool_name||b.tool_id))).map(p=>`<option value="${esc(p.tool_id)}">${esc(p.tool_name||p.tool_id)} · ${esc(p.provider_id)}</option>`).join('');showDetail('Create tool from an API operation',`<p class="small-note">Wrap an executable API operation as a named tool your agents and workflows can attach. The tool inherits the operation's inputs, outputs and capability, and executes through the same provider path.</p><form id="tool-custom-form" class="cap-list"><label class="cap-list"><span>Operation *</span><select name="operation_tool_id" required>${opts}</select></label><label class="cap-list"><span>Tool name *</span><input name="name" required maxlength="80" placeholder="Get Current Weather"></label><label class="cap-list"><span>Description</span><input name="description" maxlength="200" placeholder="What this tool does for agents"></label><label class="cap-list"><span>Default parameters (JSON, optional)</span><small class="small-note">Merged under parameters supplied at call time — e.g. fixed coordinates or a region.</small><textarea name="default_params" rows="3" placeholder="{}"></textarea></label><button class="btn primary" type="submit">Create tool</button></form>`)}
+      else if(act==='tool-custom-delete'){const id=actEl.dataset.id;if(!confirm('Delete workspace tool '+id+'? Agents using it will lose this capability.'))return;try{const r=await fetch(API+'/api/tools/custom/'+encodeURIComponent(id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error((d.detail&&d.detail.message)||d.detail||('Delete failed ('+r.status+')'))}toast('Workspace tool deleted');await loadData();render(state.page)}catch(err){toast(err.message,true)}}
       else if(act==='inst-toggle'){const dr=await fetch(API+'/api/installations/'+encodeURIComponent(actEl.dataset.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf()},body:JSON.stringify({enabled:actEl.dataset.enabled!=='1'})});if(!dr.ok)throw new Error('Installation could not be updated ('+dr.status+')');toast('Installation updated');await loadData();if(state.page==='agentDetail')fillAgentDetail(state.routeParam);else render(state.page)}
       else if(act==='inst-remove'){if(!confirm('Remove this agent from your workspace? Execution history and audit records are preserved; the agent can be installed again from the marketplace.'))return;const dr=await fetch(API+'/api/installations/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('Removal failed ('+dr.status+')');toast('Agent removed from workspace — history preserved');await loadData();render('my-agents')}
       else if(act==='mkt-open-agent'){state.agentTab=actEl.dataset.tab||'overview';navigate('agentDetail',actEl.dataset.id)}
@@ -1671,6 +1934,7 @@
       else if(act==='provider-next'){state.providerPage=(state.providerPage||0)+1;render('providers')}
       else if(act==='my-filter'){state.myStatus=actEl.dataset.filter||'';state.myPage=0;if(actEl.dataset.filter==='archived')await loadArchivedAgents();render('my-agents')}
       else if(act==='eval-select'){state.evalSel=actEl.dataset.name;render('evaluations')}
+      else if(act==='eval-run'){actEl.disabled=true;actEl.textContent='Running suites…';try{const start=await post('/api/evaluations/run',{});toast(start&&start.already?'An evaluation run is already in progress':'Evaluation run started — the six suites take about a minute.');const poll=async()=>{const res=await getAny(['/api/evaluations']);if(!res){toast('Lost contact with the evaluation endpoint — use Refresh to check the result.',true);if(state.page==='evaluations')render('evaluations');return}const run=res.run||{};state.evalRun=run;if(run.running){setTimeout(poll,4000);return}if(run.error){toast('Evaluation run failed: '+run.error,true)}else{state.data.evaluations=arr(res);toast('Evaluation suites complete — reports refreshed.')}if(state.page==='evaluations')render('evaluations')};setTimeout(poll,4000)}catch(err){toast('Could not start evaluation run: '+err.message,true);if(state.page==='evaluations')render('evaluations')}}
       else if(act==='sched-delete'){const dr=await fetch(API+'/api/schedules/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('Schedule could not be deleted ('+dr.status+')');toast('Schedule deleted');await loadData();render('schedules')}
       else if(act==='sched-run-due'){const rr=await post('/api/schedules/run-due',{});toast('Due schedules run: '+(rr.ran??0));await loadData();render(state.page)}
       else if(act==='ext-delete'){const dr=await fetch(API+'/api/external-agents/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('External agent could not be removed ('+dr.status+')');toast('External agent removed');await loadData();render('registries')}
@@ -1678,10 +1942,10 @@
       else if(act==='my-prev'){state.myPage=Math.max(0,(state.myPage||0)-1);render('my-agents')}
       else if(act==='my-next'){state.myPage=(state.myPage||0)+1;render('my-agents')}
       else if(act==='my-filter'){state.myStatus=actEl.dataset.filter||'';state.myPage=0;if(actEl.dataset.filter==='archived')await loadArchivedAgents();render('my-agents')}
-      else if(act==='install-agent-direct'){const res=await post('/api/agents/'+encodeURIComponent(actEl.dataset.id)+'/install',{version_id:actEl.dataset.version||''});toast(res.already_installed?'Agent already installed':'Agent installed');await loadData();fillAgentDetail(state.routeParam)}
+      else if(act==='install-agent-direct'){const prevInst=(state.data.installations||[]).find(i=>i.agent_id===actEl.dataset.id);const res=await post('/api/agents/'+encodeURIComponent(actEl.dataset.id)+'/install',{version_id:actEl.dataset.version||''});toast(res.already_installed?(prevInst&&actEl.dataset.version&&prevInst.version_id!==actEl.dataset.version?'Agent updated to latest version':'Agent already installed'):'Agent installed');await loadData();fillAgentDetail(state.routeParam)}
       else if(act==='agent-tab'){state.agentTab=actEl.dataset.tab;renderAgentTab();document.querySelectorAll('[data-action="agent-tab"]').forEach(b=>b.classList.toggle('primary',b.dataset.tab===state.agentTab))}
       else if(act==='agent-revalidate'){const rr=await fetch(API+'/api/agents/'+encodeURIComponent(state.routeParam)+'/readiness',{credentials:'same-origin',headers:{Accept:'application/json'}});if(rr.ok&&state.agentDetail)state.agentDetail.readiness=await rr.json();toast('Readiness refreshed');renderAgentTab()}
-      else if(act==='agent-save-tools'){const caps=[...document.querySelectorAll('.agent-tool-check:checked')].map(x=>x.value);await patch('/api/agents/'+encodeURIComponent(state.routeParam),{capabilities:caps});toast('Tools saved (new draft version created)');await loadData();fillAgentDetail(state.routeParam)}
+      else if(act==='agent-save-tools'){const sel=state.agentToolSel;const caps=sel?[...sel]:[...document.querySelectorAll('.agent-tool-check:checked')].map(x=>x.value);await patch('/api/agents/'+encodeURIComponent(state.routeParam),{capabilities:caps});toast('Tools saved (new draft version created)');await loadData();fillAgentDetail(state.routeParam)}
       else if(act==='agent-save-instconfig'){const docs=[...document.querySelectorAll('.agent-doc-check:checked')].map(x=>x.value);const dr=await fetch(API+'/api/installations/'+encodeURIComponent(actEl.dataset.id),{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf()},body:JSON.stringify({config:{document_ids:docs}})});if(!dr.ok)throw new Error('Configuration could not be saved ('+dr.status+')');toast('Default documents saved');await loadData();fillAgentDetail(state.routeParam)}
       else if(act==='agent-archive-arm'){state.archiveArm=true;renderAgentDetail()}
       else if(act==='agent-archive'){await fetch(API+'/api/agents/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}}).then(r=>{if(!r.ok)throw new Error('Archive failed ('+r.status+')')});toast('Agent archived — history preserved');state.archiveArm=false;await loadData();navigate('my-agents')}
@@ -1694,20 +1958,30 @@
       else if(act==='coll-delete'){const dr=await fetch(API+'/api/knowledge-collections/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('Collection could not be deleted ('+dr.status+')');toast('Collection deleted');await loadData();render('documents')}
       else if(act==='tool-attach'){const toolId=actEl.dataset.id;showDetail('Attach tool to agent',`<p class="small-note">Tool: <b>${esc(toolId)}</b>. Attaching adds it to the agent's capabilities (new draft version).</p>${(state.myAgents||[]).map(a=>`<div class="setting-row"><span><b>${esc(a.name||a.agent_id)}</b><small>${esc((a.capabilities||[]).join(', '))}</small></span><button class="btn subtle" data-action="tool-attach-agent" data-id="${esc(a.agent_id)}" data-tool="${esc(toolId)}">Attach</button></div>`).join('')||'<p class="small-note">No agents yet.</p>'}`)}
       else if(act==='tool-attach-agent'){const ag=(state.myAgents||[]).find(a=>a.agent_id===actEl.dataset.id);const caps=[...new Set([...((ag&&ag.capabilities)||[]),actEl.dataset.tool])];await patch('/api/agents/'+encodeURIComponent(actEl.dataset.id),{capabilities:caps});toast('Tool attached (new draft version)');document.querySelector('.detail-overlay')?.remove();await loadData();render(state.page)}
-      else if(act==='rag-generate'){if(!state.ragQuery){toast('Run a retrieval first — ask a question above.',true);return}const q=state.ragQuery||'';const docs=[...new Set((state.ragResults||[]).map(r=>r.document_id))];const host=$('#rag-answer');if(host)host.innerHTML='<p class="small-note">Generating grounded answer…</p>';let run;let viaAgent=false;try{try{const insts=arr(await (await fetch(API+'/api/installations',{credentials:'same-origin'})).json());const agentsNow=arr(await (await fetch(API+'/api/agents',{credentials:'same-origin'})).json());const capsBy={};agentsNow.forEach(a=>{capsBy[a.agent_id]=a.capabilities||[]});const qa=insts.find(i=>i.enabled&&(capsBy[i.agent_id]||[]).includes('document-qa'));if(qa){const rr=await post('/api/installations/'+encodeURIComponent(qa.installation_id)+'/runs',{task:q,document_ids:docs});run=rr.run||{};viaAgent=true;if(run.status!=='completed'){const rr2=await post('/api/installations/'+encodeURIComponent(qa.installation_id)+'/runs',{task:'Answer using the attached documents: '+q,document_ids:docs});if((rr2.run||{}).status==='completed')run=rr2.run}}else{run=await post('/api/tasks',{task:q,document_ids:docs})}}catch(e){run={status:'failed',answer:'',error:e.message}}const ctxDocs=(run.document_context||[]).map(x=>typeof x==='string'?x:(x.document_id||x.name||'')).filter(Boolean);if(host)host.innerHTML=`<section class="panel"><div class="panel-head"><h3>Grounded answer</h3><span class="status ${run.status==='completed'?'':'fail'}">${esc(run.status||'')}</span></div><div class="panel-body"><p>${esc(String(run.answer||run.error||'').slice(0,1200))}</p>${ctxDocs.length?`<p class="small-note">Sources: ${esc(ctxDocs.join(', '))}</p>`:''}${viaAgent?'':'<p class="small-note">No document-QA agent is installed — generation used plain task planning, which may not decompose document questions offline. Create one in My Agents with the document-qa capability.</p>'}<div class="tag-row"><button class="btn subtle" data-action="nav-exec" data-id="${esc(run.task_id||'')}">Open execution trace</button></div></div></section>`;ragSetStage(3);ragPush('bot',String(run.answer||run.error||'Generation finished without an answer.').slice(0,900));}catch(err){if(host)host.innerHTML='<p class="small-note">'+esc(err.message)+'</p>'}}
+      else if(act==='rag-generate'){if(!state.ragQuery){toast('Run a retrieval first — ask a question above.',true);return}const q=state.ragQuery||'';const docs=[...new Set((state.ragResults||[]).map(r=>r.document_id))];const host=$('#rag-answer');if(host)host.innerHTML='<p class="small-note">Generating grounded answer…</p>';let run;let viaAgent=false;try{try{const insts=arr(await (await fetch(API+'/api/installations',{credentials:'same-origin'})).json());const agentsNow=arr(await (await fetch(API+'/api/agents',{credentials:'same-origin'})).json());const capsBy={};agentsNow.forEach(a=>{capsBy[a.agent_id]=a.capabilities||[]});const qa=insts.find(i=>i.enabled&&(capsBy[i.agent_id]||[]).includes('document-qa'));if(qa){const rr=await post('/api/installations/'+encodeURIComponent(qa.installation_id)+'/runs',{task:q,document_ids:docs});run=rr.run||{};viaAgent=true;if(run.status!=='completed'){const rr2=await post('/api/installations/'+encodeURIComponent(qa.installation_id)+'/runs',{task:'Answer using the attached documents: '+q,document_ids:docs});if((rr2.run||{}).status==='completed')run=rr2.run}}else{run=await post('/api/tasks',{task:q,document_ids:docs})}}catch(e){run={status:'failed',answer:'',error:e.message}}const ctxDocs=(run.document_context||[]).map(x=>typeof x==='string'?x:(x.document_id||x.name||'')).filter(Boolean);let answer=String(run.answer||run.error||'').trim();let sourceNames=[...new Set((ctxDocs.length?ctxDocs:(state.ragResults||[]).map(r=>r.name||r.document_id)).filter(Boolean))];const noPlan=/couldn.t build an execution plan|ranked by ontology retrieval|no plan/i.test(answer);if(noPlan&&state.ragResults&&state.ragResults.length){const evidence=state.ragResults.slice(0,3).map(r=>String(r.snippet||r.text||'').trim()).filter(Boolean);if(evidence.length){answer='Based only on retrieved evidence: '+evidence.join(' ');sourceNames=[...new Set((state.ragResults||[]).map(r=>r.name||r.document_id).filter(Boolean))];}else{answer='The retrieval found no usable text for a grounded answer.'}}const agentNote=viaAgent?'':'<p class="small-note">Generated from retrieved document text; no document-QA agent is installed. Not a separate provider claim.</p>';if(host)host.innerHTML=`<section class="panel"><div class="panel-head"><h3>Grounded answer</h3><span class="status ${run.status==='completed'?'':'fail'}">${esc(run.status||'')}</span></div><div class="panel-body"><p>${esc(answer.slice(0,1200))}</p>${sourceNames.length?`<p class="small-note">Sources: ${esc(sourceNames.join(', '))}</p>`:''}${agentNote}<div class="tag-row">${run.task_id?`<button class="btn subtle" data-action="nav-exec" data-id="${esc(run.task_id)}">Open execution trace</button>`:''}</div></div></section>`;ragSetStage(3);ragPush('bot',answer.slice(0,900));}catch(err){if(host)host.innerHTML='<p class="small-note">'+esc(err.message)+'</p>'}}
       else if(act==='collab-replay'){replayComm('collab',state.collabTaskId)}
       else if(act==='tool-prev'){state.toolPage=Math.max(0,(state.toolPage||0)-1);render('tool-catalog')}
       else if(act==='tool-next'){state.toolPage=(state.toolPage||0)+1;render('tool-catalog')}
-      else if(act==='studio-add-node'){const uid='n'+(++state.studio.seq);state.studio.nodes.push({uid,installation_id:(state.data.installations||[])[0]?.installation_id||'',depends_on:[],require_approval:false,retries:0,x:40+state.studio.nodes.length*215,y:40+(state.studio.nodes.length%3)*120});state.studio.selected=uid;renderStudio();renderStudioConfig()}
+      else if(act==='studio-add-node'){const type=actEl.dataset.type||'agent';const uid='n'+(++state.studio.seq);state.studio.nodes.push({uid,type,installation_id:type==='agent'?((state.data.installations||[])[0]?.installation_id||''):'',config:wfDefaultConfig(type),depends_on:[],require_approval:false,retries:0,x:40+state.studio.nodes.length*215,y:40+(state.studio.nodes.length%3)*120});state.studio.selected=uid;renderStudio();renderStudioConfig()}
       else if(act==='studio-port-out'){state.studio.pendingFrom=state.studio.pendingFrom===actEl.dataset.uid?null:actEl.dataset.uid;renderStudio()}
       else if(act==='studio-port-in'){const from=state.studio.pendingFrom;const to=actEl.dataset.uid;if(from&&from!==to){const node=state.studio.nodes.find(n=>n.uid===to);if(node&&!(node.depends_on||[]).includes(from)){if(studioReachable(from,to)){toast('That connection would create a cycle',true)}else{node.depends_on=[...(node.depends_on||[]),from];renderStudio();renderStudioConfig()}}}state.studio.pendingFrom=null;renderStudio()}
       else if(act==='studio-edge'){const node=state.studio.nodes.find(n=>n.uid===actEl.dataset.to);if(node){node.depends_on=(node.depends_on||[]).filter(d=>d!==actEl.dataset.from);renderStudio();renderStudioConfig();toast('Connection removed')}}
-      else if(act==='studio-node-save'){const node=state.studio.nodes.find(n=>n.uid===state.studio.selected);if(node){const inst=$('#studio-node-inst');if(inst)node.installation_id=inst.value;const ap=$('#studio-node-approval');if(ap)node.require_approval=ap.checked;const rt=$('#studio-node-retries');if(rt)node.retries=Math.max(0,Math.min(5,Number(rt.value||0)));renderStudio();renderStudioConfig();toast('Node updated')}}
+      else if(act==='studio-node-save'){const node=state.studio.nodes.find(n=>n.uid===state.studio.selected);if(!node){toast('Select a node first',true);return}const cfg=Object.assign({},(node.config&&typeof node.config==='object')?node.config:{});let cfgErr='';document.querySelectorAll('#studio-config [data-cfg]').forEach(el=>{if(cfgErr)return;const key=el.dataset.cfg,kind=el.dataset.kind||'string';if(kind==='json'){const raw=(el.value||'').trim();if(!raw){delete cfg[key];return}try{cfg[key]=JSON.parse(raw)}catch(e){cfgErr=key+' must be valid JSON — '+e.message}}else if(kind==='number'){let v=Number(el.value);if(!isFinite(v))v=1;cfg[key]=Math.max(1,Math.min(20,Math.round(v)))}else if(kind==='bool'){cfg[key]=!!el.checked}else{cfg[key]=el.value}});if(cfgErr){toast(cfgErr,true);return}if(node.type==='parallel'){const ops=[...document.querySelectorAll('#studio-config .par-op:checked')].map(cb=>({tool_id:cb.dataset.tool}));if(!ops.length){toast('Tick at least one tool to run in parallel',true);return}cfg.operations=ops}const inst=$('#studio-node-inst');if(inst)node.installation_id=inst.value;node.config=cfg;const ap=$('#studio-node-approval');if(ap)node.require_approval=ap.checked;const rt=$('#studio-node-retries');if(rt)node.retries=Math.max(0,Math.min(3,Number(rt.value||0)));renderStudio();renderStudioConfig();toast('Node updated')}
       else if(act==='studio-node-delete'){state.studio.nodes=state.studio.nodes.filter(n=>n.uid!==state.studio.selected);state.studio.nodes.forEach(n=>{n.depends_on=(n.depends_on||[]).filter(d=>d!==state.studio.selected)});state.studio.selected=null;renderStudio();renderStudioConfig()}
       else if(act==='studio-save'){await studioSave()}
+      else if(act==='apispec-search'){const src=($('#apispec-source')&&$('#apispec-source').value)||'apis-guru';const q=(($('#apispec-q')&&$('#apispec-q').value)||'').trim();if(!q){toast('Enter a search term',true);return}try{const r=await fetch(API+'/api/api-specs/search?source='+encodeURIComponent(src)+'&q='+encodeURIComponent(q)+'&limit=12',{credentials:'same-origin',headers:{Accept:'application/json'}});const d=await r.json();if(!r.ok)throw new Error(d.detail||('Search failed ('+r.status+')'));const host=$('#apispec-results');if(host)host.innerHTML=(d.results||[]).length?`<div class="table-wrap mt16"><table class="table"><thead><tr><th>API</th><th>Version</th><th></th></tr></thead><tbody>${d.results.map(x=>`<tr><td><b>${esc(x.title||x.ref)}</b><small>${esc(x.ref||'')}</small></td><td>${esc(x.version||'')}</td><td><button class="btn subtle" data-action="apispec-import" data-source="${esc(x.source||src)}" data-ref="${esc(x.ref||'')}">Import</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="small-note mt16">No matches in this catalog.</p>'}catch(e){toast(e.message,true)}}
+      else if(act==='apispec-import'){try{const d=await post('/api/api-specs/import',{source:actEl.dataset.source,ref:actEl.dataset.ref});toast('Specification imported — validate the connection to use it');await loadData();if(d.spec&&d.spec.spec_id)await openApiSpec(d.spec.spec_id);else render('providers')}catch(e){toast(e.message,true)}}
+      else if(act==='apispec-import-url'){const url=(($('#apispec-url')&&$('#apispec-url').value)||'').trim();if(!url){toast('Paste a spec URL first',true);return}try{const d=await post('/api/api-specs/import',{url});toast('Specification imported — validate the connection to use it');await loadData();if(d.spec&&d.spec.spec_id)await openApiSpec(d.spec.spec_id);else render('providers')}catch(e){toast(e.message,true)}}
+      else if(act==='apispec-open'){await openApiSpec(actEl.dataset.id)}
+      else if(act==='apispec-delete'){if(!confirm('Delete this API specification (and tools converted from it)?'))return;const dr=await fetch(API+'/api/api-specs/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('Delete failed ('+dr.status+')');state.apiSpecDetail=null;toast('Specification deleted');await loadData();render('providers')}
+      else if(act==='apispec-credential-save'){const id=state.apiSpecDetail&&state.apiSpecDetail.spec&&state.apiSpecDetail.spec.spec_id;const key=($('#apispec-key')&&$('#apispec-key').value)||'';if(!id){toast('Open a specification first',true);return}try{await post('/api/api-specs/'+encodeURIComponent(id)+'/credential',{key});toast('Credential saved (encrypted) — now validate the connection');await openApiSpec(id)}catch(e){toast(e.message,true)}}
+      else if(act==='apispec-validate'){const id=state.apiSpecDetail&&state.apiSpecDetail.spec&&state.apiSpecDetail.spec.spec_id;if(!id){toast('Open a specification first',true);return}const params=apiSpecParams();if(params===null)return;try{const d=await post('/api/api-specs/'+encodeURIComponent(id)+'/validate',{params});const st=d.spec&&d.spec.state;toast(st==='connected'?'Connection validated — operations can become tools':'Validation failed — see detail below',st!=='connected');await loadData();await openApiSpec(id)}catch(e){toast(e.message,true)}}
+      else if(act==='apispec-execute'){const id=state.apiSpecDetail&&state.apiSpecDetail.spec&&state.apiSpecDetail.spec.spec_id;if(!id){toast('Open a specification first',true);return}const params=apiSpecParams();if(params===null)return;try{const d=await post('/api/api-specs/'+encodeURIComponent(id)+'/execute',{operation_id:actEl.dataset.op,params});const host=$('#apispec-result');if(host)host.innerHTML=`<div class="trivyn-code mt16"><header><span>${esc(actEl.dataset.op||'')} — HTTP ${esc(d.status_code??'—')}</span><span>${d.ok?'ok':'failed'}</span></header><pre>${esc(JSON.stringify(d.error?{error:d.error}:d.data,null,2))}</pre></div>`}catch(e){toast(e.message,true)}}
+      else if(act==='apispec-convert'){const id=state.apiSpecDetail&&state.apiSpecDetail.spec&&state.apiSpecDetail.spec.spec_id;if(!id){toast('Open a specification first',true);return}try{const d=await post('/api/api-specs/'+encodeURIComponent(id)+'/operations/'+encodeURIComponent(actEl.dataset.op)+'/tool',{});toast('Tool created: '+((d.tool&&d.tool.tool_id)||''));await loadData();await openApiSpec(id)}catch(e){toast(e.message,true)}}
+      else if(act==='mcpreg-search'){const q=(($('#mcpreg-q')&&$('#mcpreg-q').value)||'').trim();try{const r=await fetch(API+'/api/mcp/registry/search?q='+encodeURIComponent(q)+'&limit=12',{credentials:'same-origin',headers:{Accept:'application/json'}});const d=await r.json();if(!r.ok)throw new Error(d.detail||('Registry search failed ('+r.status+')'));const host=$('#mcpreg-results');if(host)host.innerHTML=(d.results||[]).length?`<div class="table-wrap mt16"><table class="table"><thead><tr><th>MCP server</th><th>Version</th><th>Transport</th><th>Package</th></tr></thead><tbody>${d.results.map(x=>`<tr><td><b>${esc(x.title||x.name)}</b><small>${esc(x.name||'')} — ${esc(x.description||'')}</small></td><td>${esc(x.version||'')}</td><td>${(x.transports||[]).map(t=>`<span class="pill">${esc(t)}</span>`).join(' ')||'—'}</td><td><small>${esc(((x.packages||[])[0]||{}).identifier||'')}</small></td></tr>`).join('')}</tbody></table></div>`:'<p class="small-note mt16">No servers matched in the MCP Registry.</p>'}catch(e){toast(e.message,true)}}
       else if(act==='studio-clear'){state.studio.nodes=[];state.studio.selected=null;state.studio.pendingFrom=null;renderStudio();renderStudioConfig()}
-      else if(act==='studio-zoom-in'){state.studio.zoom=Math.min(1.6,(state.studio.zoom||1)*1.15);renderStudio()}
-      else if(act==='studio-zoom-out'){state.studio.zoom=Math.max(0.5,(state.studio.zoom||1)/1.15);renderStudio()}
+      else if(act==='studio-zoom-in'){if(window.ABRete&&window.ABRete.zoomBy&&window.ABRete.zoomBy(1.15))return;state.studio.zoom=Math.min(1.6,(state.studio.zoom||1)*1.15);renderStudio()}
+      else if(act==='studio-zoom-out'){if(window.ABRete&&window.ABRete.zoomBy&&window.ABRete.zoomBy(1/1.15))return;state.studio.zoom=Math.max(0.5,(state.studio.zoom||1)/1.15);renderStudio()}
       else if(act==='studio-load'){const wf=(state.data.workflows||[]).find(w=>w.workflow_id===actEl.dataset.id);if(wf)studioLoad(wf);document.querySelector('.studio-canvas')?.scrollIntoView({behavior:'smooth',block:'center'})}
       else if(act==='trace-event'){const e=(state._traceData||[])[Number(actEl.dataset.idx)];if(e)showDetail(e.event_type||'trace event',`<div class="kv-grid"><span><label>Actor</label><b>${esc(e.actor||'—')}</b></span><span><label>Time</label><b>${esc((e.timestamp||'').slice(0,19).replace('T',' '))}</b></span><span><label>Sequence</label><b>${esc(e.seq??'—')}</b></span></div><p>${esc(e.summary||'')}</p><p class="small-note">${esc(JSON.stringify(e.data||{}).slice(0,600))}</p>`)}
       else if(act==='onto-impact'){const host=$('#onto-impact-result');if(host)host.innerHTML='<p class="small-note">Analyzing impact…</p>';try{const r=await fetch(API+'/api/ontology/impact?subject='+encodeURIComponent(actEl.dataset.name),{credentials:'same-origin',headers:{Accept:'application/json'}});const d=r.ok?await r.json():{};const im=d.impact||{};if(host)host.innerHTML=`<div class="panel"><div class="panel-body"><p class="small-note">Severity <b>${esc(im.severity||'—')}</b> · ${(im.affected_tools||[]).length} tool(s), ${(im.affected_mappings||[]).length} mapping(s), ${(im.affected_capabilities||[]).length} capabilit(ies) affected.</p>${(im.notes||[]).map(n=>`<p class="small-note">${esc(n)}</p>`).join('')}</div></div>`}catch(err){if(host)host.innerHTML='<p class="small-note">'+esc(err.message)+'</p>'}}
@@ -1718,6 +1992,8 @@
       else if(act==='install-skill'){await post('/api/skills/'+encodeURIComponent(actEl.dataset.id)+'/install',{});toast('Skill installed');await loadData();render(state.page)}
       else if(act==='delete-document'){const dr=await fetch(API+'/api/documents/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('Document could not be deleted ('+dr.status+')');toast('Document deleted');await loadData();render('documents')}
       else if(act==='wf-validate'){const vr=await post('/api/workflows/'+encodeURIComponent(actEl.dataset.id)+'/validate',{});toast(vr.valid?'Workflow is valid':'Workflow issues: '+((vr.errors||[]).join('; ')||'invalid'),!vr.valid)}
+      else if(act==='wf-duplicate'){const w=(state.data.workflows||[]).find(x=>x.workflow_id===actEl.dataset.id);if(!w){toast('Workflow not found',true);return}await post('/api/workflows/graph',{name:(w.name||'Workflow')+' (copy)',graph:w.graph||{nodes:[]}});toast('Workflow duplicated');await loadData();render('workflows')}
+      else if(act==='wf-rerun'){const rr=await post('/api/workflow-runs/'+encodeURIComponent(actEl.dataset.id)+'/replay',{});const nid=(rr.run||{}).workflow_run_id;toast('Run again started');document.querySelector('.detail-overlay')?.remove();if(nid)navigate('workflowRunDetail',nid);else{await loadWfRuns(state.selectedWorkflow);render('workflows')}}
       else if(act==='wf-select'){state.selectedWorkflow=actEl.dataset.id;state._wfFor=null;await loadWfRuns(actEl.dataset.id);state._wfFor=actEl.dataset.id;render('workflows')}
       else if(act==='wf-run-open'){showWfRunForm(actEl.dataset.id,actEl.dataset.name||'')}
       else if(act==='wf-detail'){navigate('workflowRunDetail',actEl.dataset.id)}
@@ -1766,6 +2042,8 @@
     if(e.target.id==='rag-form'){e.preventDefault();const fd=new FormData(e.target);const q=String(fd.get('q')||'').trim();const topK=fd.get('top_k')||'5';const collId=fd.get('collection')||'';state.ragQuery=q;ragSetStage(1);ragPush('user',q);const host=$('#rag-results');if(host)host.innerHTML='<div class="panel empty"><b>Retrieving…</b>Searching the document index.</div>';const t0=performance.now();try{const r=await fetch(API+'/api/documents/search?q='+encodeURIComponent(q)+'&top_k='+encodeURIComponent(topK),{credentials:'same-origin',headers:{Accept:'application/json'}});const d=r.ok?await r.json():{};let results=arr(d);if(collId){const col=(state.data.collections||[]).find(c=>c.collection_id===collId);const keep=new Set(col?col.document_ids||[]:[]);results=results.filter(x=>keep.has(x.document_id))}state.ragResults=results;const ms=Math.round(performance.now()-t0);ragSetStage(2);ragPush('bot',results.length?`${results.length} chunk(s) retrieved in ${ms} ms — top score ${Number(results[0].score||0).toFixed(3)}`:'No chunks matched that query in the document index.');const maxScore=Math.max(0.0001,...results.map(x=>Number(x.score||0)));const concepts=arr(state.data.ontology).filter(c=>{const n=String(c.concept||'').toLowerCase();const toks=q.toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>2);return toks.some(t=>t===n||n.includes(t))}).slice(0,8);const meta=$('#rag-meta');if(meta)meta.textContent=`Retrieval in ${ms} ms · ${results.length} chunk(s) returned${collId?' (filtered to selected collection)':''} · top score ${results.length?Number(results[0].score||0).toFixed(3):'—'}`;if(host)host.innerHTML=`<div class="panel"><div class="panel-head"><h3>Retrieved chunks</h3><span class="pill">${results.length} result(s)</span></div><div class="panel-body">${results.length?results.map(x=>`<div class="bar-row"><span title="${esc(x.name||x.document_id||'')}">${esc(x.name||x.document_id||'')} #${esc(x.chunk_index??'')}</span><svg class="bar-svg" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="2" width="100" height="6" rx="3" class="bar-track"/><rect x="0" y="2" width="${Math.round((Number(x.score||0)/maxScore)*100)}" height="6" rx="3" class="bar-fill"/></svg><b>${esc(Number(x.score||0).toFixed(3))}</b></div><p class="small-note">${esc(String(x.snippet||x.text||'').slice(0,240))}</p>`).join(''):'<p class="small-note">No chunks matched this query in the accessible index.</p>'}<h3>Ontology matches</h3><div class="tag-row">${concepts.length?concepts.map(c=>`<span class="tag">${esc(c.concept)}</span>`).join(''):'<span class="small-note">No concept names matched the query terms.</span>'}</div>${results.length?'<div class="tag-row"><button class="btn primary" data-action="rag-generate">Generate grounded answer</button></div>':''}</div></div>`}catch(err){if(host)host.innerHTML='<div class="panel empty"><b>Retrieval failed</b><p>'+esc(err.message)+'</p></div>'}return}
     if(e.target.id==='collection-form'){e.preventDefault();const fd=new FormData(e.target);const docs=[...e.target.querySelectorAll('.coll-doc-check:checked')].map(x=>x.value);try{await post('/api/knowledge-collections',{name:fd.get('name'),description:fd.get('description')||'',document_ids:docs});toast('Collection created');await loadData();render('documents')}catch(err){toast(err.message,true)}return}
     if(e.target.id==='provider-key-form'){e.preventDefault();const fd=new FormData(e.target);try{await post('/api/auth/api-keys',{provider:fd.get('provider'),value:fd.get('value')});toast('API key saved for '+fd.get('provider'));await loadData();fillProviderDetail(state.routeParam)}catch(err){toast(err.message,true)}return}
+    if(e.target.id==='tool-play-form'){e.preventDefault();const form=e.target;const out=form.parentElement.querySelector('#tool-play-result');const btn=form.querySelector('button[type=submit]');const reset=()=>{if(btn){btn.disabled=false;btn.textContent='Run operation'}};if(btn){btn.disabled=true;btn.textContent='Running…'}if(out)out.innerHTML='<p class="small-note">Executing…</p>';const params={};let bad='';form.querySelectorAll('[data-pk]').forEach(el=>{const k=el.dataset.pk;const dt=el.dataset.dt;const v=String(el.value||'').trim();if(!v){if(el.dataset.req==='1'&&!bad)bad='Missing required parameter: '+k;return}if(dt==='object'||dt==='array'){try{params[k]=JSON.parse(v)}catch(err){if(!bad)bad='Parameter '+k+' must be valid JSON.'}}else if(dt==='number'||dt==='integer'){const n=Number(v);if(Number.isNaN(n)){if(!bad)bad='Parameter '+k+' must be a number.'}else params[k]=n}else if(dt==='boolean'){params[k]=(v==='true'||v==='1')}else params[k]=v});if(bad){if(out)out.innerHTML='<p class="small-note">'+esc(bad)+'</p>';reset();return}try{const r=await post('/api/tools/'+encodeURIComponent(state.routeParam)+'/invoke',params);const ok=r.status==='success';const src=r.source==='fixture'?'offline fixture':(r.source==='live'?'live call':String(r.source||'—'));if(out)out.innerHTML=`<div class="setting-row"><span><b>Result</b><small>${esc(src)}${r.cached?' · cached':''} · ${Math.round(r.latency_ms||0)} ms · mode ${esc(r.mode||'—')}</small></span><span class="status ${ok?'':'fail'}">${esc(r.status||'')}</span></div>${r.warning?`<p class="small-note">⚠ ${esc(r.warning)}</p>`:''}${ok?`<pre class="small-note">${esc(JSON.stringify(r.data,null,2))}</pre>`:`<p class="small-note">${esc(r.error||'The call failed.')}</p>`}${ok&&r.schema_valid===false?`<p class="small-note">Schema warnings: ${esc((r.schema_errors||[]).join('; '))}</p>`:''}`;if(ok)toast('Tool run completed: '+src)}catch(err){if(out)out.innerHTML='<p class="small-note">'+esc(err.message)+'</p>'}finally{reset()}return}
+    if(e.target.id==='tool-custom-form'){e.preventDefault();const fd=new FormData(e.target);let defaults={};const raw=String(fd.get('default_params')||'').trim();if(raw&&raw!=='{}'){try{defaults=JSON.parse(raw)}catch(err){toast('Default parameters must be valid JSON',true);return}}try{const res=await post('/api/tools/custom',{name:fd.get('name'),description:fd.get('description')||'',operation_tool_id:fd.get('operation_tool_id'),default_params:defaults});document.querySelector('.detail-overlay')?.remove();toast('Tool created: '+((res.tool&&res.tool.name)||fd.get('name')));await loadData();render('tool-catalog')}catch(err){toast(err.message,true)}return}
     if(e.target.id==='nvidia-gen-form'){e.preventDefault();const fd=new FormData(e.target);const dbs=String(fd.get('databases')||'').split(',').map(s=>s.trim()).filter(Boolean);if(!dbs.length){toast('Enter at least one source database',true);return}try{const result=await post('/api/ontology/generate',{databases:dbs});const errs=result.errors||[];const sub=(result.proposals||result.submitted||[]).length;document.querySelector('.detail-overlay')?.remove();toast(errs.length?('Generation reported '+errs.length+' error(s)'):('Proposals submitted: '+sub),errs.length>0);await loadData();render('ontology')}catch(err){toast(err.message,true)}return}
     if(e.target.id==='agent-wizard-form'){e.preventDefault();const fd=new FormData(e.target);const caps=[...e.target.querySelectorAll('.wiz-cap:checked')].map(x=>x.value);try{const res=await post('/api/agents',{name:fd.get('name'),category:fd.get('category')||'custom',summary:fd.get('summary'),instructions:fd.get('instructions'),visibility:fd.get('visibility')||'private',capabilities:caps});document.querySelector('.detail-overlay')?.remove();toast('Agent registered as draft');await loadData();navigate('agentDetail',res.agent.agent_id)}catch(err){const we=$('#wiz-error');if(we)we.textContent=err.message;else toast(err.message,true)}return}
     if(e.target.id==='create-agent-form'){e.preventDefault();const fd=new FormData(e.target);const caps=[...e.target.querySelectorAll('.cap-check:checked')].map(x=>x.value);try{await post('/api/agents',{name:fd.get('name'),category:fd.get('category')||'custom',summary:fd.get('summary'),instructions:fd.get('instructions')||'',visibility:fd.get('visibility')||'private',capabilities:caps});document.querySelector('.detail-overlay')?.remove();toast('Agent registered');await loadData();render('my-agents')}catch(err){toast(err.message,true)}return}
@@ -1776,7 +2054,18 @@
     if(e.target.id==='login-form'){e.preventDefault();const em=$('#login-email').value.trim();const pw=$('#login-password').value;const mode=e.target.dataset.mode||'login';try{await post(mode==='register'?'/api/auth/register':'/api/auth/login',{email:em,password:pw});await boot()}catch(err){const le=$('#login-error');if(le)le.textContent=err.message}return}
     if(e.target.id==='mkt-discover-form'){e.preventDefault();const host=$('#mkt-discover-results');const q=($('#mkt-discover-q')||{}).value?.trim()||'';const m=mktState();m.discoverQuery=q;if(host)host.innerHTML='<p class="small-note">Discovering agents for your task…</p>';try{const d=await post('/api/marketplace/discover',{q,limit:10});m.discover=d;if(host)host.innerHTML=mktDiscoverHTML(d);hydrate(host)}catch(err){if(host)host.innerHTML='<p class="small-note">'+esc(err.message)+'</p>'}return}
     if(e.target.id==='provider-match-form'){e.preventDefault();const host=$('#provider-match-results');const params=new URLSearchParams();const q=($('#provider-match-q')||{}).value?.trim();const cap=($('#provider-match-capability')||{}).value?.trim();if(cap)params.set('capability',cap);if(q)params.set('q',q);if(host)host.innerHTML='<p class="small-note">Matching providers…</p>';try{const r=await fetch(API+'/api/marketplace/match?'+params.toString(),{credentials:'same-origin',headers:{Accept:'application/json'}});const d=await r.json();const m=d.matches||[];if(host)host.innerHTML=m.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Provider</th><th>Trust</th><th>Score</th><th>Why</th><th>Evidence</th></tr></thead><tbody>${m.map(x=>`<tr><td><b>${esc(x.provider)}</b><br><small>${esc(x.capability||'')}</small></td><td>${esc(x.trust??'—')}</td><td>${esc(x.score??'—')}</td><td>${esc((x.reasons||[]).join('; '))}</td><td>${esc((x.evidence||[]).slice(0,2).join('; '))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small-note">No providers matched. Try a broader capability or query.</p>'}catch(err){if(host)host.innerHTML='<p class="small-note">'+esc(err.message)+'</p>'}return}
-    if(e.target.id==='task-form'){e.preventDefault();state.dashFollowLive=true;const task=new FormData(e.target).get('task');try{const result=await post('/api/tasks',{input:task,task});toast('Task submitted: '+(result.status||''));await loadData();if(state.page==='dashboard')initDashboard();else render('executions')}catch(err){toast(`Task could not be submitted: ${err.message}`,true)}}
+    if(e.target.id==='collab-start-form'){e.preventDefault();const task=String(new FormData(e.target).get('task')||'').trim();if(!task)return;try{const result=await post('/api/tasks',{input:task,task});toast('Collaboration started: '+(result.status||''));state.collabTaskId=result.task_id;await loadData();render('collaboration')}catch(err){toast(`Collaboration could not start: ${err.message}`,true)}return}
+    if(e.target.id==='task-form'){e.preventDefault();state.dashFollowLive=true;const task=String(new FormData(e.target).get('task')||'').trim();const low=task.toLowerCase();
+      const verbHit=/\b(find|search|look|show|need|want|install)\b/.test(low);
+      const apiIntent=verbHit&&/\bapis?\b/.test(low)&&(!/\bagents?\b/.test(low)||low.indexOf('api')<low.indexOf('agent'));
+      const agentDiscovery=verbHit&&/\bagents?\b/.test(low)&&(!/\bapis?\b/.test(low)||low.indexOf('agent')<low.indexOf('api'));
+      const toolIntent=verbHit&&/\btools?\b/.test(low)&&!apiIntent&&!agentDiscovery;
+      if(/\b(create|build|make|set up)\b[^.]*\b(workflows?|pipelines?)\b/.test(low)){toast('Opening Workflow Studio — build the DAG for this objective, then save, validate and run.');navigate('workflows');return}
+      if(/\b(create|build|make)\b[^.]*\bagents?\b/.test(low)&&!agentDiscovery){navigate('my-agents');toast('Opening My Agents — describe your agent in the creation wizard.');setTimeout(()=>{const rb=document.querySelector('[data-action="open-create-agent"]');if(rb)rb.click()},700);return}
+      if(apiIntent){navigate('providers');setTimeout(()=>{const q=$('#provider-match-q');const f=$('#provider-match-form');if(q)q.value=task;if(f)f.requestSubmit()},600);return}
+      if(agentDiscovery){navigate('marketplace');setTimeout(()=>{const mm=mktState();mm.discoverQuery=task;const q=$('#mkt-discover-q');const f=$('#mkt-discover-form');if(q)q.value=task;if(f)f.requestSubmit()},600);return}
+      if(toolIntent){state.toolQuery=task;navigate('tool-catalog');toast('Opening Tool Catalog search — refine it there if needed.');return}
+      try{const result=await post('/api/tasks',{input:task,task});toast('Task submitted: '+(result.status||''));await loadData();if(state.page==='dashboard')initDashboard();else render('executions')}catch(err){toast(`Task could not be submitted: ${err.message}`,true)}}
   });
   document.addEventListener('change',async e=>{const id=e.target.id;if(id==='exec-status-filter'){state.execStatus=e.target.value;render('executions')}else if(id==='collab-task-select'){loadCollabComm(e.target.value)}else if(id==='tool-exec-filter'){state.toolExec=e.target.value;state.toolPage=0;render('tool-catalog')}else if(id==='tool-health-filter'){state.toolHealthF=e.target.value;state.toolPage=0;render('tool-catalog')}else if(id==='dash-task-select'){loadDashComm(e.target.value)}else if(id==='feed-source'){applyFeedFilters()}else if(id==='my-status-filter'){state.myStatus=e.target.value;state.myPage=0;if(id==='my-status-filter'&&e.target.value==='archived')await loadArchivedAgents();render('my-agents')}else if(id==='my-category-filter'){state.myCategory=e.target.value;state.myPage=0;render('my-agents')}else if(id==='my-sort'){state.mySort=e.target.value;state.myPage=0;render('my-agents')}});
   document.addEventListener('input',e=>{
@@ -1796,8 +2085,9 @@
     if(e.target.id==='audit-filter'){state.auditQuery=e.target.value;render('audit');const el=$('#audit-filter');if(el){el.focus();try{el.setSelectionRange(el.value.length,el.value.length)}catch(err){}}}
     if(e.target.id==='onto-filter'){const q=e.target.value.toLowerCase();const list=arr(state.data.ontology).filter(c=>JSON.stringify(c).toLowerCase().includes(q));const el=$('#onto-list');if(el)el.innerHTML=conceptRows(list.slice(0,40))}
   });
+  document.addEventListener('change',e=>{if(e.target.classList&&e.target.classList.contains('agent-tool-check')&&state.agentToolSel){e.target.checked?state.agentToolSel.add(e.target.value):state.agentToolSel.delete(e.target.value)}});
   document.addEventListener('change',e=>{if(!e.target.id||!e.target.id.startsWith('mkt-'))return;const m=mktState();if(e.target.id==='mkt-category')m.category=e.target.value;else if(e.target.id==='mkt-capability')m.capability=e.target.value;else if(e.target.id==='mkt-provider')m.provider=e.target.value;else if(e.target.id==='mkt-sort')m.sort=e.target.value;else return;m.page=1;mktFetch(false)});
-  document.addEventListener('click',e=>{if(e.target.matches('[data-toggle],[data-setting]'))e.target.classList.toggle('on');if(e.target.id==='mobile-menu')$('#sidebar').classList.toggle('open')});
+  document.addEventListener('click',e=>{const gh=e.target.closest('[data-nav-group]');if(gh){const name=gh.dataset.navGroup;const items=document.querySelector(`[data-nav-items="${name}"]`);if(items){const now=!items.classList.contains('collapsed');setNavGroup(name,now);persistNavGroup(name,now)}return}if(e.target.matches('[data-toggle],[data-setting]'))e.target.classList.toggle('on');if(e.target.id==='mobile-menu')$('#sidebar').classList.toggle('open')});
   $('#global-search').addEventListener('keydown',e=>{if(e.key==='Enter'){render('marketplace');const f=$('#mkt-q')||$('#agent-filter');if(f){f.value=e.target.value;f.dispatchEvent(new Event('input'))}}});
   function renderLogin(){
     document.body.classList.add('auth-locked');
@@ -1808,6 +2098,7 @@
     try{const es=new EventSource('/api/gateway/events');es.onmessage=ev=>{try{const d=JSON.parse(ev.data);const feed=document.querySelector('#live-feed');if(feed){const div=document.createElement('div');div.className='activity';feedAppend({source:'gateway',title:d.type||d.event||'Gateway event',sub:d.agent_id||d.agent||d.message||'',time:'',taskId:'',agent:d.agent_id||d.agent||''});const tile=document.querySelector('[data-role="provider"]');if(tile){tile.classList.add('tile-flash');setTimeout(()=>tile.classList.remove('tile-flash'),900)}}}catch(e){}};es.onerror=()=>{es.close()}}catch(e){}
   }
   async function boot(){
+    initNavGroups();
     try{const r=await fetch('/api/auth/me',{credentials:'same-origin',headers:{Accept:'application/json'}});const me=await r.json();if(me&&me.authenticated&&me.user&&me.user.email){state.me=me;document.body.classList.remove('auth-locked');const av=$('#profile-avatar');if(av)av.textContent=(me.user.display_name||me.user.email||'U').trim().charAt(0).toUpperCase();const nm=$('#profile-name');if(nm)nm.textContent=me.user.display_name||me.user.email;const sub=$('#profile-sub');if(sub)sub.textContent=me.workspace?.name||'Workspace';await loadData();const r0=routeFromPath(location.pathname);render(r0.page,r0.param);startLive();startExecStream();commLoopArm();return}}catch(e){}
     renderLogin();
   }

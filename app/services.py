@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -41,6 +42,8 @@ from app.mcp.registry import MCPServerRegistry
 from app.platform import PlatformStore, analytics_payload
 from app.providers.registry import ProviderRegistry
 from src.agent_bazaar_auditor.llm_judge import LLMJudgement
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -313,6 +316,24 @@ def build_services(settings: Settings | None = None) -> AppServices:
     )
     llm = LLMClient(resolved, cache)
     providers = ProviderRegistry(resolved, cache, graph)
+    try:
+        from app.providers.openapi_tool import register_openapi_operation_providers
+        from app.providers.workspace_tool import register_workspace_tool
+
+        register_openapi_operation_providers(providers, platform)
+        for row in platform.workspace_tools_all():
+            try:
+                register_workspace_tool(providers, row)
+            except Exception:
+                log.exception(
+                    "Failed to register workspace tool %s; continuing",
+                    row.get("id") if isinstance(row, dict) else type(row).__name__,
+                )
+                continue
+    except Exception:
+        log.exception(
+            "OpenAPI/workspace tool registration failed; continuing startup without them"
+        )
     scheduled_runs = ScheduledRunManager(resolved.runtime_dir / 'scheduled_runs.db')
     scheduler = BackgroundScheduler(resolved.scheduler_interval_seconds)
     scheduled_run_state = {"services": None}
@@ -557,6 +578,51 @@ def build_services(settings: Settings | None = None) -> AppServices:
             return {"drift": services.auditor.monitor_tool(tool_id)}
         return {"alerts": services.auditor.snapshot()}
 
+    def _run_specialist_sync(task: str, allowed_tool_ids: list[str], document_ids: list[str] | None = None) -> dict[str, Any]:
+        async def _run() -> dict[str, Any]:
+            result = await services.client.run(
+                task,
+                document_ids=document_ids or [],
+                allowed_tool_ids=allowed_tool_ids,
+            )
+            return result.model_dump(mode="json")
+
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="agent-specialist") as pool:
+            return pool.submit(asyncio.run, _run()).result(timeout=300)
+
+    def _op_research_agent(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        if not task:
+            raise ValueError("task is required")
+        return _run_specialist_sync(
+            task,
+            ["arxiv-search", "semanticscholar-search", "openalex-search", "crossref-works", "wikipedia-summary", "wikidata-search"],
+        )
+
+    def _op_data_agent(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        if not task:
+            raise ValueError("task is required")
+        return _run_specialist_sync(task, ["university-sql", "data-transform"])
+
+    def _op_api_agent(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        if not task:
+            raise ValueError("task is required")
+        return _run_specialist_sync(
+            task,
+            ["github-search", "stackexchange-search", "rss-feed", "email-validate", "data-transform"],
+        )
+
+    def _op_document_agent(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        document_ids = [str(item) for item in (payload.get("document_ids") or [])]
+        if not task:
+            raise ValueError("task is required")
+        if not document_ids:
+            raise ValueError("document_ids are required")
+        return _run_specialist_sync(task, ["document-qa"], document_ids)
+
     agent_registry = AgentRegistry()
     agent_registry.register(AgentSpec("planner", "plan", "Decompose a task into sub-goals", _op_planner))
     agent_registry.register(AgentSpec("retriever", "retrieve", "Retrieve candidate tools", _op_retriever))
@@ -566,6 +632,38 @@ def build_services(settings: Settings | None = None) -> AppServices:
     agent_registry.register(AgentSpec("repair", "repair", "Repair failed tool chains", _op_repair))
     agent_registry.register(AgentSpec("trust", "trust", "Update trust scores", _op_trust))
     agent_registry.register(AgentSpec("drift", "drift", "Detect schema drift", _op_drift))
+    agent_registry.register(
+        AgentSpec(
+            "research-agent",
+            "Research",
+            "Search academic and reference sources and synthesize evidence",
+            _op_research_agent,
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "data-analyst-agent",
+            "DataAnalysis",
+            "Query and transform structured data",
+            _op_data_agent,
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "api-integration-agent",
+            "APIIntegration",
+            "Discover and execute approved API-backed tools",
+            _op_api_agent,
+        )
+    )
+    agent_registry.register(
+        AgentSpec(
+            "document-intelligence-agent",
+            "DocumentIntelligence",
+            "Retrieve and cite selected workspace documents",
+            _op_document_agent,
+        )
+    )
     services.agents = agent_registry
     services.broker = Broker(agent_registry)
     marketplace = CapabilityMarketplace(services.broker)

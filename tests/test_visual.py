@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -22,6 +22,9 @@ ACTUALS = ROOT / "tests" / "visual" / "actual"
 
 PAGES = [
     ("dashboard-wide", "/dashboard", 1280, 800),
+    ("dashboard-laptop-1366", "/dashboard", 1366, 768),
+    ("dashboard-laptop-1440", "/dashboard", 1440, 900),
+    ("dashboard-laptop-1536", "/dashboard", 1536, 960),
     ("marketplace-wide", "/marketplace", 1280, 800),
     ("monitor-wide", "/monitor", 1280, 800),
     ("library-wide", "/library", 1280, 800),
@@ -63,11 +66,14 @@ def live_server() -> str:
     if os.environ.get("RUN_VISUAL") != "1":
         pytest.skip("set RUN_VISUAL=1 to run Playwright visual regression snapshots")
     port = _free_port()
-    runtime = tempfile.mkdtemp(prefix="ab-visual-")
+    runtime = ACTUALS / ".runtime"
+    if runtime.exists():
+        shutil.rmtree(runtime)
+    runtime.mkdir(parents=True)
     env = os.environ.copy()
     env.update(
         {
-            "AB_RUNTIME_DIR": runtime,
+            "AB_RUNTIME_DIR": str(runtime),
             "AB_OFFLINE_MODE": "true",
             "AB_SCHEDULER_ENABLED": "false",
             "AB_LLM_PROVIDER": "none",
@@ -99,6 +105,8 @@ def live_server() -> str:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
             process.kill()
+            process.wait(timeout=10)
+        shutil.rmtree(runtime, ignore_errors=True)
 
 
 def _compare(actual: Path, baseline: Path) -> float:
@@ -151,6 +159,7 @@ def test_visual_regression(live_server: str) -> None:
                     "localStorage.setItem('ab_onboarded','1');"
                 )
                 page.goto(f"{live_server}{path}", wait_until="load", timeout=45000)
+                page.locator("#page-content h1").wait_for(state="visible", timeout=30000)
                 page.emulate_media(reduced_motion="reduce")
                 # NOTE: no inline style injection here — the app's own
                 # `@media (prefers-reduced-motion: reduce)` CSS disables

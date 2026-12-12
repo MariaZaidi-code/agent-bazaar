@@ -44,6 +44,7 @@ OFFLINE_PARAMS = {
 PLANNER_CASES = [
     ("Latest news about artificial intelligence", "SearchNews", {"news_query": "artificial intelligence"}),
     ("What is the price of bitcoin in USD?", "GetCryptoPrice", {"asset": "bitcoin", "currency": "USD"}),
+    ("What is the USD to PKR exchange rate?", "ConvertCurrency", {"amount": 1.0, "from_currency": "USD", "to_currency": "PKR"}),
     ("Find TV shows like Breaking Bad", "SearchTVShows", {"show_query": "Breaking Bad"}),
     ("Recommend books about machine learning", "SearchBooks", {"book_query": "machine learning"}),
     (
@@ -132,6 +133,24 @@ async def test_planner_links_sunrise_to_geocoding(services: AppServices) -> None
     assert goals[1].depends_on == [goals[0].id]
     assert goals[1].slots["date"] == (date.today() + timedelta(days=1)).isoformat()
     assert "coordinates" not in goals[1].slots
+
+
+async def test_planner_decomposes_weather_and_currency_exchange_together(services: AppServices) -> None:
+    goals, _ = await services.planner.decompose(
+        "Find the weather in Lahore and the USD to PKR exchange rate, then summarize both results."
+    )
+
+    assert [goal.capability for goal in goals] == [
+        "GeocodeLocation",
+        "GetWeatherForecast",
+        "ConvertCurrency",
+    ]
+    currency = next(goal for goal in goals if goal.capability == "ConvertCurrency")
+    assert currency.slots == {
+        "amount": 1.0,
+        "from_currency": "USD",
+        "to_currency": "PKR",
+    }
 
 
 async def test_extended_client_tasks_complete_offline(services: AppServices) -> None:

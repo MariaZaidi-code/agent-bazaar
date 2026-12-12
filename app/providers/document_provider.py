@@ -167,10 +167,10 @@ class DocumentStore:
                 raise ValueError(f"could not parse DOCX: {exc}") from exc
         for encoding in ("utf-8", "utf-16", "latin-1"):
             try:
-                return data.decode(encoding).strip()
+                return data.decode(encoding).lstrip("\ufeff \t\r\n")
             except UnicodeDecodeError:
                 continue
-        return data.decode("utf-8", errors="ignore").strip()
+        return data.decode("utf-8", errors="ignore").lstrip("\ufeff \t\r\n")
 
     @staticmethod
     def _chunk_text(text: str, max_chars: int = 500) -> list[str]:
@@ -530,6 +530,7 @@ class DocumentQAProvider(BaseProvider):
             answer = f"The document does not directly answer that question. The closest passage is: {best}"
         else:
             answer = best
+        answer = answer.lstrip("\ufeff \t\r\n")
         citations = [
             {
                 "document_id": hit["document_id"],

@@ -104,7 +104,8 @@ class BaseProvider(ABC):
             )
         cache_key = make_key(f"provider:{self.provider_id}", params)
         cached = self.cache.get(cache_key)
-        if cached is not None:
+        forced_offline = self.settings.offline_mode or self.offline_forced
+        if cached is not None and not (cached[1] == "fixture" and not forced_offline):
             data, source = cached
             valid, errors = self.validate_schema(data)
             return ProviderResponse(
@@ -116,7 +117,8 @@ class BaseProvider(ABC):
                 schema_valid=valid,
                 schema_errors=errors,
             )
-        forced_offline = self.settings.offline_mode or self.offline_forced
+        # A fixture cached during an earlier offline run must never poison a
+        # later live run: when live mode is on, fall through to execute().
         if forced_offline:
             try:
                 data = await self.offline(params)

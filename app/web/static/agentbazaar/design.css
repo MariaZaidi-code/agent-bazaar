@@ -1,23 +1,22 @@
 /* ==========================================================================
-   AgentBazaar design system v2 — reference-driven premium UI
-   Light shell (approved direction) + dark canvas pages for the four
-   pres.docx reference-backed pages (Marketplace, Workflow Studio,
-   Ontology, Execution Center). Dark graph canvases inside light pages
-   for Dashboard/Collaboration (Neo4j Bloom / Spark Mesh direction).
+   AgentBazaar design system v2 — laptop-first premium workspace
+   Shared light surfaces and the forest / emerald / teal / blue palette
+   apply consistently across the shell, graph canvases and page modules.
    ========================================================================== */
 
 /* ---------- 1. Tokens ---------- */
 :root{
-  --ink:#131a33; --ink-soft:#333d63; --muted:#6b7596; --faint:#98a1bd;
-  --line:#e7eaf7; --line-strong:#d6dcf2;
-  --paper:#ffffff; --paper-2:#fafbff; --canvas:#f4f5fb; --canvas-2:#eef1fa;
-  --navy:#0d1430; --navy-2:#141d42; --navy-3:#1b2550;
-  --blue:#4f63ef; --blue-deep:#3d4fd8; --violet:#7c5cf0; --cyan:#31b4dc;
-  --green:#16a67c; --amber:#e29a2f; --red:#dd5f70;
-  --indigo-grad:linear-gradient(135deg,#5a6cf3 0%,#7c5cf0 100%);
-  --shadow:0 10px 30px rgba(20,32,84,.07);
-  --shadow-lg:0 24px 60px rgba(15,25,64,.16);
-  --shadow-sm:0 2px 8px rgba(20,32,84,.06);
+  --ink:#202923; --ink-soft:#3e4b43; --muted:#68756c; --faint:#909a92;
+  --line:#e4e9e3; --line-strong:#d6ded6;
+  --paper:#ffffff; --paper-2:#fbfcfa; --canvas:#f6f7f4; --canvas-2:#eff2ed;
+  --navy:#29332e; --navy-2:#315c48; --navy-3:#3a4b40;
+  --forest:#315c48; --emerald:#438b72; --teal:#287d86; --blue:#527d9b;
+  --coral:#d78b55; --amber:#d6a34d; --blue-deep:#315c48; --violet:#287d86; --cyan:#527d9b;
+  --green:#438b72; --red:#b85d59;
+  --indigo-grad:linear-gradient(135deg,#315c48 0%,#438b72 100%);
+  --shadow:0 6px 20px rgba(41,51,46,.055);
+  --shadow-lg:0 12px 30px rgba(41,51,46,.09);
+  --shadow-sm:0 2px 7px rgba(41,51,46,.05);
   --r-lg:16px; --r-md:12px; --r-sm:9px;
   --font:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
   --mono:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;
@@ -220,7 +219,7 @@ body.dark-page .login-panel{background:var(--paper)}
   .detail-layout{grid-template-columns:1fr}.page-heading{flex-direction:column}}
 @media(max-width:640px){.grid.two,.grid.four{grid-template-columns:1fr}}
 
-/* ---------- 12. Dark graph canvas (light pages) ---------- */
+/* ---------- 12. Communication graph canvas ---------- */
 .graph-dark{background:radial-gradient(1200px 500px at 30% -10%,#1a2358 0%,#0d1430 45%,#0a0f26 100%);
   border:1px solid #232d63;border-radius:var(--r-lg);position:relative;overflow:hidden;box-shadow:inset 0 0 60px rgba(0,0,0,.35)}
 .graph-dark::before{content:'';position:absolute;inset:0;
@@ -242,3 +241,16 @@ body.dark-page .live-label{background:rgba(124,140,255,.16);border-color:rgba(12
 .graph-dark .comm-packet{fill:#7bd8ff;filter:drop-shadow(0 0 5px rgba(123,216,255,.9))}
 .graph-dark .comm-node{cursor:pointer}
 .graph-dark .comm-node:hover circle{stroke:#7bd8ff}
+/* Runtime collaboration signals */
+.comm-edge{stroke:#536b5d;fill:none;stroke-linecap:round;opacity:.62;transition:stroke .18s ease,opacity .18s ease}
+.comm-edge:hover{stroke:#405648;opacity:1}
+.comm-node circle{fill:#edf1ed;stroke:#536b5d;stroke-width:1.8;transition:stroke .18s ease,filter .18s ease,fill .18s ease}
+.comm-node text{fill:#202522}
+.comm-node .comm-sub{fill:#68736c}
+.comm-node:hover circle{stroke:#405648;filter:drop-shadow(0 0 6px rgba(83,107,93,.24))}
+.comm-node.comm-flash circle{fill:#536b5d;stroke:#347a58;filter:drop-shadow(0 0 10px rgba(52,122,88,.48))}
+.comm-node.comm-flash text{fill:#202522}
+.comm-packet{fill:#347a58;filter:drop-shadow(0 0 5px rgba(52,122,88,.72))}
+@media (prefers-reduced-motion: reduce){
+  .comm-node circle,.comm-edge,.comm-packet{filter:none;transition:none}
+}

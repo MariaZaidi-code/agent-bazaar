@@ -102,9 +102,22 @@ TRANSLATE_WORDS = re.compile(r"\b(translate|translation|translated)\b", re.I)
 TIME_WORDS = re.compile(r"\b(what time|current time|local time|time is it|time in|timezone|clock)\b", re.I)
 SUN_WORDS = re.compile(r"\b(sunrise|sunset|solar noon|day length|daylight|golden hour)\b", re.I)
 RECIPE_WORDS = re.compile(r"\b(recipes?|cook|cooking|bake|baking|dish)\b", re.I)
+QUOTE_WORDS = re.compile(r"\b(quote|advice|inspirational|motivational)\b", re.I)
 SPORTS_WORDS = re.compile(
     r"\b(nba|nfl|mlb|nhl|epl|ipl|psl|premier league|cricket|scores?|scoreboard|"
     r"match result|game result|who won)\b",
+    re.I,
+)
+DEVELOPER_WORDS = re.compile(
+    r"\b(github|repository|repositories|repo|stackoverflow|stack overflow|developer|coding|code example)\b",
+    re.I,
+)
+KNOWLEDGE_WORDS = re.compile(
+    r"\b(wikipedia|wikidata|dbpedia|define|definition|meaning|encyclopedia|encyclopaedic|reference)\b",
+    re.I,
+)
+PRODUCTIVITY_WORDS = re.compile(
+    r"\b(uuid|guid|password strength|qr code|qrcode|shorten(?:ed)? (?:url|link)|email valid|validate email|transform data|data transform)\b",
     re.I,
 )
 
@@ -400,6 +413,17 @@ class TaskPlanner:
                         branch="recipes",
                     )
                 )
+        if QUOTE_WORDS.search(task):
+            subgoals.append(
+                SubGoal(
+                    id=f"g{len(subgoals) + 1}",
+                    capability="GetQuote",
+                    description="An inspirational or advice quote.",
+                    intent="quote",
+                    slots={},
+                    branch="quote",
+                )
+            )
         if SPORTS_WORDS.search(task):
             league = self._sports_league(task)
             if league:
@@ -492,6 +516,106 @@ class TaskPlanner:
                     branch="document",
                 )
             )
+            # A document request must not also manufacture a quote, search result,
+            # or weather answer. Remove unrelated branches once document intent wins.
+            subgoals = [item for item in subgoals if item.capability == "AnswerFromDocument"]
+        if DEVELOPER_WORDS.search(task):
+            if re.search(r"\b(github|repository|repositories|repo|code)\b", task, re.I):
+                match = re.search(
+                    r"(?:github|repositories?|repos?|code(?: projects?)?)\s+(?:about|on|for|like)\s+(.+)",
+                    task,
+                    re.I,
+                )
+                query = self._subject(match.group(1)) if match else re.sub(
+                    r"(?i)\b(?:github|repository|repositories|repo|code|search|find|for|about|on)\b",
+                    " ",
+                    task,
+                ).strip()
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="SearchRepositories",
+                    description=f"Search code repositories for {query or 'the requested topic'}.",
+                    intent="repository search", slots={"query": query or "the requested topic"},
+                    branch="developer",
+                ))
+            if re.search(r"\b(stack overflow|stackoverflow|developer question|code question|questions?)\b", task, re.I):
+                match = re.search(r"(?:about|on|for)\s+(.+)$", task, re.I)
+                query = self._subject(match.group(1)) if match else re.sub(
+                    r"(?i)\b(?:stack overflow|stackoverflow|search|find|developer|code|question|questions)\b",
+                    " ",
+                    task,
+                ).strip()
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="SearchQuestions",
+                    description=f"Search developer questions about {query or 'the requested topic'}.",
+                    intent="developer Q&A", slots={"query": query or "the requested topic"},
+                    branch="developer",
+                ))
+        if KNOWLEDGE_WORDS.search(task):
+            definition = re.search(r"(?:define|definition|meaning)\s+(?:of\s+)?([A-Za-z][A-Za-z0-9 .'-]+)", task, re.I)
+            if definition:
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="GetWordDefinition",
+                    description=f"Look up the definition of {self._subject(definition.group(1))}.",
+                    intent="word definition",
+                    slots={"word": self._subject(definition.group(1))},
+                    branch="knowledge",
+                ))
+            if re.search(r"\b(wikipedia|encyclopedia|encyclopaedic)\b", task, re.I):
+                topic = re.sub(r"(?i)\b(?:wikipedia|encyclopedia|encyclopaedic|about|summary|search|find)\b", " ", task).strip()
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="GetDBpediaSummary",
+                    description=f"Retrieve an encyclopedia summary for {topic or 'the requested topic'}.",
+                    intent="reference lookup", slots={"title": topic or "the requested topic"},
+                    branch="knowledge",
+                ))
+        if PRODUCTIVITY_WORDS.search(task):
+            if re.search(r"\buuid\b|\bguid\b", task, re.I):
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="GenerateUUID",
+                    description="Generate UUID identifiers.",
+                    intent="identifier generation", slots={"count": 1},
+                    branch="productivity",
+                ))
+            if re.search(r"\bpassword(?: strength)?\b", task, re.I):
+                password = re.search(r"(?:password|strength)\s+['\"]([^'\"]+)['\"]", task, re.I)
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="CheckPasswordStrength",
+                    description="Check the supplied password's strength without storing it.",
+                    intent="password check",
+                    slots={"password": self._subject(password.group(1)) if password else ""},
+                    branch="productivity",
+                ))
+            if re.search(r"\b(qr code|qrcode)\b", task, re.I):
+                value = re.sub(r"(?i)\b(?:create|generate|make|a|qr code|qrcode|for)\b", " ", task).strip()
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="GenerateQRCode",
+                    description=f"Generate a QR code for {value or 'the requested value'}.",
+                    intent="QR code generation", slots={"text": value or "the requested value"},
+                    branch="productivity",
+                ))
+            if re.search(r"\b(transform data|data transform)\b", task, re.I):
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="TransformData",
+                    description=f"Transform the requested data: {task}",
+                    intent="data transformation", slots={"operation": "transform", "data": task},
+                    branch="productivity",
+                ))
+            if re.search(r"\b(validate email|email valid)\b", task, re.I):
+                email = re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", task)
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="ValidateEmail",
+                    description="Validate the supplied email address.",
+                    intent="email validation", slots={"email": email.group(0) if email else ""},
+                    branch="productivity",
+                ))
+            if re.search(r"\b(shorten(?:ed)? (?:url|link))\b", task, re.I):
+                url = re.search(r"https?://\S+", task)
+                subgoals.append(SubGoal(
+                    id=f"g{len(subgoals) + 1}", capability="ShortenUrl",
+                    description="Shorten the supplied URL.",
+                    intent="URL shortening", slots={"url": url.group(0) if url else ""},
+                    branch="productivity",
+                ))
         return subgoals
 
     def _location(self, task: str) -> str | None:
@@ -525,12 +649,22 @@ class TaskPlanner:
             re.I,
         )
         match = pattern.search(task)
-        if not match:
-            return None
-        amount = float(match.group(1).replace(",", ""))
-        source = CURRENCY_WORDS.get(match.group(2).lower(), match.group(2).upper())
-        target = CURRENCY_WORDS.get(match.group(3).lower(), match.group(3).upper())
-        return amount, source, target
+        if match:
+            amount = float(match.group(1).replace(",", ""))
+            source = CURRENCY_WORDS.get(match.group(2).lower(), match.group(2).upper())
+            target = CURRENCY_WORDS.get(match.group(3).lower(), match.group(3).upper())
+            return amount, source, target
+
+        pair_pattern = re.compile(
+            rf"\b({code_pattern})\s*(?:to|into|in|versus|vs\.?)\s*({code_pattern})\b",
+            re.I,
+        )
+        pair_match = pair_pattern.search(task)
+        if pair_match and re.search(r"\b(exchange(?:d)?|conversion|convert|rate|rates|currency)\b", task, re.I):
+            source = CURRENCY_WORDS.get(pair_match.group(1).lower(), pair_match.group(1).upper())
+            target = CURRENCY_WORDS.get(pair_match.group(2).lower(), pair_match.group(2).upper())
+            return 1.0, source, target
+        return None
 
     @staticmethod
     def _subject(value: str) -> str:

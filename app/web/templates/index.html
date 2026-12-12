@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101735">
+  <meta name="theme-color" content="#29332E">
   <title>AgentBazaar | Discover. Collaborate. Execute.</title>
   <link rel="stylesheet" href="/static/agentbazaar/styles.css">
   <link rel="stylesheet" href="/static/agentbazaar/design.css">
@@ -17,34 +17,59 @@
         <span><b>AgentBazaar</b><small>Discover. Collaborate. Execute.</small></span>
       </a>
       <div class="workspace-switch"><span class="workspace-dot"></span><span><b>Personal workspace</b><small>Free workspace</small></span><i>⌄</i></div>
-      <nav class="nav">
-        <p class="nav-label">WORKSPACE</p>
-        <button class="nav-item active" data-page="dashboard"><span>⌂</span>Dashboard</button>
-        <button class="nav-item" data-page="marketplace"><span>◈</span>Agent marketplace</button>
-        <button class="nav-item" data-page="my-agents"><span>▦</span>My agents</button>
-        <button class="nav-item" data-page="providers"><span>⌘</span>Provider marketplace</button>
-        <button class="nav-item" data-page="provider-catalog"><span>▦</span>Provider Catalog</button>
-        <button class="nav-item" data-page="tool-catalog"><span>⚒</span>Tool Catalog</button>
-        <button class="nav-item" data-page="skills"><span>✦</span>Skills</button>
-        <button class="nav-item" data-page="documents"><span>▤</span>Documents</button>
-        <button class="nav-item" data-page="rag"><span>⌕</span>RAG Workspace</button>
-        <p class="nav-label space-top">OPERATIONS</p>
-        <button class="nav-item" data-page="ontology"><span>◎</span>Ontology explorer</button>
-        <button class="nav-item" data-page="executions"><span>⇄</span>Execution center</button>
-        <button class="nav-item" data-page="collaboration"><span>◎</span>Collaboration Center</button>
-        <button class="nav-item" data-page="workflows"><span>⇢</span>Workflows</button>
-        <button class="nav-item" data-page="workflow-runs"><span>≣</span>Workflow Runs</button>
-        <button class="nav-item" data-page="trust"><span>⬡</span>Trust & verification</button>
-        <button class="nav-item" data-page="analytics"><span>▥</span>Analytics</button>
-        <button class="nav-item" data-page="evaluations"><span>✎</span>Evaluations</button>
-        <button class="nav-item" data-page="monitoring"><span>◉</span>Monitoring</button>
-        <p class="nav-label space-top">MANAGE</p>
-        <button class="nav-item" data-page="audit"><span>≡</span>Audit Log</button>
-        <button class="nav-item" data-page="registries"><span>◎</span>External Registries</button>
-        <button class="nav-item" data-page="schedules"><span>◷</span>Schedules</button>
-        <button class="nav-item" data-page="api-keys"><span>§</span>API Keys</button>
-        <button class="nav-item" data-page="settings"><span>⚙</span>Settings</button>
-        <button class="nav-item" data-page="admin"><span>⌘</span>Admin</button>
+      <nav class="nav" aria-label="Workspace navigation">
+        <div class="nav-group">
+          <button class="nav-label nav-group-head" data-nav-group="workspace" aria-expanded="true" title="WORKSPACE"><span>WORKSPACE</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items" data-nav-items="workspace">
+          <button class="nav-item active" data-page="dashboard"><span>⌂</span>Dashboard</button>
+          <button class="nav-item" data-page="my-agents"><span>▦</span>My Agents</button>
+          <button class="nav-item" data-page="marketplace"><span>◈</span>Agent Marketplace</button>
+          <button class="nav-item" data-page="workflows"><span>⇢</span>Workflow Studio</button>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button class="nav-label nav-group-head" data-nav-group="integrations" aria-expanded="false" title="INTEGRATIONS"><span>INTEGRATIONS</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items collapsed" data-nav-items="integrations">
+          <button class="nav-item" data-page="providers"><span>⌘</span>API Marketplace</button>
+          <button class="nav-item" data-page="provider-catalog"><span>▦</span>Provider Catalog</button>
+          <button class="nav-item" data-page="tool-catalog"><span>⚒</span>Tool Catalog</button>
+          <button class="nav-item" data-page="registries"><span>◎</span>External Registries</button>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button class="nav-label nav-group-head" data-nav-group="knowledge" aria-expanded="false" title="KNOWLEDGE"><span>KNOWLEDGE</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items collapsed" data-nav-items="knowledge">
+          <button class="nav-item" data-page="documents"><span>▤</span>Documents &amp; Knowledge</button>
+          <button class="nav-item" data-page="rag"><span>⌕</span>RAG Workspace</button>
+          <button class="nav-item" data-page="ontology"><span>◎</span>Ontology Explorer</button>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button class="nav-label nav-group-head" data-nav-group="operations" aria-expanded="false" title="OPERATIONS"><span>OPERATIONS</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items collapsed" data-nav-items="operations">
+          <button class="nav-item" data-page="executions"><span>⇄</span>Execution Center</button>
+          <button class="nav-item" data-page="collaboration"><span>◎</span>Live Agent Collaboration</button>
+          <button class="nav-item" data-page="schedules"><span>◷</span>Schedules</button>
+          <button class="nav-item" data-page="monitoring"><span>◉</span>Monitoring</button>
+          <button class="nav-item" data-page="analytics"><span>▥</span>Analytics</button>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button class="nav-label nav-group-head" data-nav-group="governance" aria-expanded="false" title="GOVERNANCE"><span>GOVERNANCE</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items collapsed" data-nav-items="governance">
+          <button class="nav-item" data-page="trust"><span>⬡</span>Trust Center</button>
+          <button class="nav-item" data-page="evaluations"><span>✎</span>Evaluations</button>
+          <button class="nav-item" data-page="audit"><span>≡</span>Audit Logs</button>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button class="nav-label nav-group-head" data-nav-group="admin" aria-expanded="false" title="ADMINISTRATION"><span>ADMINISTRATION</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items collapsed" data-nav-items="admin">
+          <button class="nav-item" data-page="settings"><span>⚙</span>Settings &amp; Admin</button>
+          <button class="nav-item" data-page="admin"><span>⌘</span>Administration</button>
+          <button class="nav-item" data-page="api-keys"><span>§</span>API Keys</button>
+          </div>
+        </div>
       </nav>
       <div class="sidebar-bottom">
         <div class="help-card"><div class="help-orbit">✧</div><b>Build with intelligent agents</b><p>Discover capabilities, connect providers and orchestrate trusted execution.</p><button class="text-button" data-page="marketplace">Explore marketplace <span>→</span></button></div>
@@ -67,6 +92,11 @@
     </main>
   </div>
   <div class="toast-region" id="toast-region"></div>
-  <script src="/static/agentbazaar/app.js"></script>
+  <script src="/static/agentbazaar/vendor/rete.min.js"></script>
+  <script src="/static/agentbazaar/vendor/rete-area-plugin.min.js"></script>
+  <script src="/static/agentbazaar/vendor/rete-connection-plugin.min.js"></script>
+  <script src="/static/agentbazaar/vendor/rete-render-utils.min.js"></script>
+  <script src="/static/agentbazaar/vendor/rete-studio.js"></script>
+  <script src="/static/agentbazaar/app.js?v={{ asset_version }}"></script>
 </body>
 </html>

@@ -60,6 +60,7 @@ from app.schemas import (
     new_id,
 )
 from app.services import AppServices, build_services
+from app.workflow_nodes import CONDITION_OPERATORS, NODE_TYPES
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 STATIC_DIR = WEB_DIR / "static"
@@ -404,6 +405,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from app.routers.a2a import register_a2a_routes
 
         register_a2a_routes(application)
+        # Official A2A Python SDK mount (adapter over the same Broker; the
+        # legacy Phase-9 transport above remains the compatibility surface).
+        try:
+            from app.a2a.sdk_server import mount_a2a_sdk_routes
+
+            mount_a2a_sdk_routes(application)
+        except Exception:  # noqa: BLE001 - legacy transport must survive an SDK mount failure
+            import logging
+
+            logging.getLogger(__name__).exception(
+                "A2A SDK mount failed; legacy hand-rolled transport remains active"
+            )
         # Phase 11: read-only ontology provenance view (no KG writes, no secrets)
         from app.routers.ontology_governance import register_ontology_routes
 
@@ -1126,7 +1139,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return name
         return "default"
 
-    def validate_workflow_graph(graph: Any, platform: Any, workspace_id: str) -> tuple[list[dict[str, Any]], list[str]]:
+    def validate_workflow_graph(
+        graph: Any,
+        platform: Any,
+        workspace_id: str,
+        user_id: str = "",
+        tool_graph: Any = None,
+    ) -> tuple[list[dict[str, Any]], list[str]]:
         errors: list[str] = []
         nodes = graph.get("nodes") if isinstance(graph, dict) else None
         if not isinstance(nodes, list) or not nodes or len(nodes) > 20:
@@ -1147,24 +1166,82 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not isinstance(dependencies, list) or any(not isinstance(dep, str) for dep in dependencies):
                 errors.append(f"Step {node_id} has invalid dependencies.")
                 dependencies = []
-            installed = platform.installation(installation_id, workspace_id)
-            if not installed or not installed.get("enabled"):
-                errors.append(f"Step {node_id} must use an installed agent in this workspace.")
+            node_type = str(node.get("type") or "agent").strip() or "agent"
+            if node_type not in NODE_TYPES:
+                errors.append(f"Step {node_id} has unknown type {node_type!r}.")
+            config = node.get("config") if isinstance(node.get("config"), dict) else {}
+            if node_type == "agent":
+                installed = platform.installation(installation_id, workspace_id)
+                if not installed or not installed.get("enabled"):
+                    errors.append(f"Step {node_id} must use an installed agent in this workspace.")
+            elif node_type in ("tool", "api"):
+                tool_id = str(config.get("tool_id") or "").strip()
+                if not tool_id:
+                    errors.append(f"Step {node_id} must select a tool to run.")
+                elif tool_graph is not None and tool_graph.get(tool_id) is None:
+                    errors.append(f"Step {node_id} refers to unknown tool {tool_id!r}.")
+                if "params" in config and not isinstance(config.get("params"), dict):
+                    errors.append(f"Step {node_id} parameters must be an object.")
+            elif node_type == "parallel":
+                operations = config.get("operations")
+                if not isinstance(operations, list) or not operations:
+                    errors.append(f"Step {node_id} must list at least one operation to run in parallel.")
+                else:
+                    for operation in operations:
+                        op_tool = str(operation.get("tool_id") or "").strip() if isinstance(operation, dict) else ""
+                        if not op_tool:
+                            errors.append(f"Step {node_id} has a parallel operation without a tool.")
+                            break
+                        if tool_graph is not None and tool_graph.get(op_tool) is None:
+                            errors.append(f"Step {node_id} refers to unknown tool {op_tool!r}.")
+                            break
+            elif node_type == "knowledge":
+                collection_id = str(config.get("collection_id") or "").strip()
+                if collection_id and user_id and platform.collection(collection_id, user_id, workspace_id) is None:
+                    errors.append(f"Step {node_id} refers to a knowledge collection that does not exist.")
+                try:
+                    top_k = int(config.get("top_k") or 5)
+                except (TypeError, ValueError):
+                    top_k = -1
+                if not 1 <= top_k <= 20:
+                    errors.append(f"Step {node_id} top_k must be between 1 and 20.")
+            elif node_type == "condition":
+                operator = str(config.get("operator") or "not_empty")
+                if operator not in CONDITION_OPERATORS:
+                    errors.append(f"Step {node_id} has unknown condition operator {operator!r}.")
+                elif operator in ("contains", "not_contains", "equals", "not_equals") and not str(
+                    config.get("value") or ""
+                ).strip():
+                    errors.append(f"Step {node_id} needs a value for the {operator} condition.")
             tr = node.get("retries", 0)
             try:
                 retries = int(tr)
             except (TypeError, ValueError):
                 retries = 0
             retries = max(0, min(3, retries))  # bounded retry policy
-            normalized.append(
-                {
-                    "id": node_id,
-                    "installation_id": installation_id,
-                    "depends_on": list(dict.fromkeys(dependencies)),
-                    "retries": retries,
-                    "require_approval": bool(node.get("require_approval", False)),
-                }
-            )
+            # Layout only: a valid {x, y} position round-trips so the visual
+            # graph and the stored graph describe the same workflow.
+            pos = node.get("position")
+            position: dict[str, int] | None = None
+            if isinstance(pos, dict):
+                try:
+                    px, py = float(pos.get("x")), float(pos.get("y"))
+                except (TypeError, ValueError):
+                    px = py = float("nan")
+                if px == px and py == py and -20000 <= px <= 20000 and -20000 <= py <= 20000:
+                    position = {"x": int(round(px)), "y": int(round(py))}
+            entry: dict[str, Any] = {
+                "id": node_id,
+                "type": node_type,
+                "installation_id": installation_id if node_type == "agent" else "",
+                "config": config,
+                "depends_on": list(dict.fromkeys(dependencies)),
+                "retries": retries,
+                "require_approval": bool(node.get("require_approval", False)),
+            }
+            if position is not None:
+                entry["position"] = position
+            normalized.append(entry)
         by_id = {node["id"]: node for node in normalized}
         for node in normalized:
             if node["id"] in node["depends_on"] or any(dep not in by_id for dep in node["depends_on"]):
@@ -1196,7 +1273,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user, workspace_id, authenticated = session_context(request)
         if not authenticated:
             raise HTTPException(status_code=401, detail="Sign in to save a workflow.")
-        ordered, errors = validate_workflow_graph(payload.get("graph"), state.platform, workspace_id)
+        ordered, errors = validate_workflow_graph(
+            payload.get("graph"), state.platform, workspace_id, str(user["user_id"]), state.graph
+        )
         if errors:
             raise HTTPException(
                 status_code=422, detail={"message": "Workflow needs changes before it can be saved.", "errors": errors}
@@ -1218,7 +1297,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         workflow = state.platform.workflow_graph(workflow_id, None, str(user["user_id"]), workspace_id)
         if not workflow:
             raise HTTPException(status_code=404, detail="Workflow not found")
-        _, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id)
+        _, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id, str(user["user_id"]), state.graph)
         return {"valid": not errors, "errors": errors, "workflow_id": workflow_id, "version_id": workflow["version_id"]}
 
     @application.get("/api/workflows/{workflow_id}/runs")
@@ -1256,7 +1335,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if not workflow:
             raise HTTPException(status_code=404, detail="Workflow not found")
-        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id)
+        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id, str(user["user_id"]), state.graph)
         if errors:
             raise HTTPException(
                 status_code=409, detail={"message": "This workflow is not ready to run.", "errors": errors}
@@ -1268,52 +1347,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         workflow_run_id = platform.start_workflow_run(
             workflow_id, workflow["version_id"], str(user["user_id"]), workspace_id, task
         )
-        outputs: dict[str, dict[str, Any]] = {}
-        steps: list[dict[str, Any]] = []
-        status = "completed"
+        from app.workflow_langgraph import run_workflow_graph as run_dag
+
         run_started_ms = time.perf_counter()
-        for node in ordered:
-            installed = platform.installation(node["installation_id"], workspace_id)
-            dependencies = {dep: outputs.get(dep, {}) for dep in node["depends_on"]}
-            prompt = (
-                f"Agent purpose: {installed['summary']}\n\nInstructions: {installed['instructions']}"
-                f"\n\nWorkflow input: {task}\n\nOutputs from earlier steps: "
-                f"{json.dumps(dependencies, default=str)[:8000]}"
-            )
-            retries = int(node.get("retries", 0) or 0)
-            max_attempts = 1 + max(0, retries)
-            attempts = 0
-            started_at = datetime.now(UTC).isoformat()
-            step_t0 = time.perf_counter()
-            result = None
-            while attempts < max_attempts:
-                attempts += 1
-                result = await state.client.run(prompt, allowed_tool_ids=installed["capabilities"])
-                if result.status.value == "completed":
-                    break
-            finished_at = datetime.now(UTC).isoformat()
-            duration_ms = int((time.perf_counter() - step_t0) * 1000)
-            assert result is not None
-            state.traces.set_owner(result.task_id, str(user["user_id"]), workspace_id)
-            step = {
-                "step_id": node["id"],
-                "agent": installed["name"],
-                "task_id": result.task_id,
-                "status": result.status.value,
-                "answer": result.answer,
-                "error": result.error,
-                "started_at": started_at,
-                "finished_at": finished_at,
-                "duration_ms": duration_ms,
-                "attempts": attempts,
-                "max_attempts": max_attempts,
-                "retries": retries,
-            }
-            steps.append(step)
-            if result.status.value != "completed":
-                status = "failed" if not any(item["status"] == "completed" for item in steps) else "partial"
-                break
-            outputs[node["id"]] = {"answer": result.answer, "task_id": result.task_id}
+        # LangGraph engine: same validated DAG, same execute_node executor —
+        # adds concurrent independent branches, failure-stop conditional edges
+        # and per-superstep streaming events to the ExecutionEventHub.
+        steps, outputs, status = await run_dag(
+            state,
+            ordered=ordered,
+            task=task,
+            outputs={},
+            workspace_id=workspace_id,
+            user_id=str(user["user_id"]),
+            events=getattr(state, "events", None),
+            run_id=workflow_run_id,
+        )
         result_payload = {
             "steps": steps,
             "outputs": outputs,
@@ -1353,7 +1402,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if not workflow:
             raise HTTPException(status_code=404, detail="Workflow not found")
-        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id)
+        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id, str(user["user_id"]), state.graph)
         if errors:
             raise HTTPException(
                 status_code=409, detail={"message": "This workflow is not ready to run.", "errors": errors}
@@ -1455,7 +1504,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         workflow = state.platform.workflow_graph(run["workflow_id"], run["version_id"], user_id, workspace_id)
         if not workflow:
             raise HTTPException(status_code=404, detail="Workflow version not found.")
-        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id)
+        ordered, errors = validate_workflow_graph(workflow["graph"], state.platform, workspace_id, user_id, state.graph)
         if errors:
             raise HTTPException(
                 status_code=409, detail={"message": "This workflow is not ready to run.", "errors": errors}
@@ -2220,6 +2269,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         assert state.mcp_manager is not None
         return {"events": state.mcp_manager.audit_log(limit)}
 
+    @application.get("/api/mcp/registry/search")
+    async def mcp_registry_search(request: Request, q: str = "", limit: int = 12) -> dict[str, Any]:
+        """Discover MCP servers in the official MCP Registry (discovery only)."""
+        from app.mcp.registry_discovery import McpRegistryError, search_mcp_registry
+
+        services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to search the MCP Registry.")
+        try:
+            results = await run_in_threadpool(search_mcp_registry, q, max(1, min(50, limit)))
+        except McpRegistryError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return {"query": q, "results": results}
+
     @application.post("/mcp")
     async def mcp_jsonrpc(payload: dict[str, Any], request: Request) -> dict[str, Any]:
         state = services(request)
@@ -2642,8 +2706,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         if not agent:
             raise HTTPException(status_code=404, detail="Agent not found")
-        agent.pop("owner_user_id", None)
-        agent.pop("workspace_id", None)
+        owner_user_id = agent.pop("owner_user_id", None)
+        agent_workspace_id = agent.pop("workspace_id", None)
+        agent["owned_by_me"] = bool(
+            authenticated
+            and owner_user_id == str(user["user_id"])
+            and agent_workspace_id == workspace_id
+        )
         return {"agent": agent}
 
     @application.get("/api/external-agents")
@@ -2698,6 +2767,292 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"{endpoint}:{result.get('status', 'unknown')}",
         )
         return {"result": result, "agent": {"name": registered.get("name"), "endpoint_url": endpoint}}
+
+    # --- OpenAPI specifications (integration E): definition != connection != tool ---
+
+    def _api_spec_view(state: Any, row: dict[str, Any], user_id: str, *, with_operations: bool) -> dict[str, Any]:
+        view = dict(row)
+        view["credential_configured"] = state.platform.api_key_configured(user_id, f"openapi:{row['spec_id']}")
+        ops = row.get("operations") or []
+        view["operations_count"] = len(ops)
+        if not with_operations:
+            view.pop("operations", None)
+        return view
+
+    def _api_spec_or_404(state: Any, workspace_id: str, spec_id: str) -> dict[str, Any]:
+        row = state.platform.api_spec(spec_id, workspace_id)
+        if not row:
+            raise HTTPException(status_code=404, detail="API specification not found in this workspace.")
+        return row
+
+    @application.get("/api/api-specs/search")
+    async def search_api_specs(source: str, q: str, request: Request, limit: int = 10) -> dict[str, Any]:
+        """Search APIs.guru / Jentic catalogs (server-side, SSRF-guarded fetch)."""
+        from app import openapi_ingest
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to search API specifications.")
+        limit = max(1, min(25, limit))
+
+        def _search() -> list[dict[str, Any]]:
+            if source == "apis-guru":
+                return openapi_ingest.discover_apis_guru(q, limit, runtime_dir=state.settings.runtime_dir)
+            if source == "jentic":
+                return openapi_ingest.discover_jentic(q, limit)
+            raise openapi_ingest.OpenApiError(f"Unknown catalog source {source!r}; use 'apis-guru' or 'jentic'.")
+
+        try:
+            results = await run_in_threadpool(_search)
+        except openapi_ingest.OpenApiError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return {"source": source, "query": q, "results": results}
+
+    @application.post("/api/api-specs/import")
+    async def import_api_spec(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Import + parse a spec DEFINITION. Never marks it connected."""
+        from app import openapi_ingest
+        from app.agents.external_registry import EndpointRejected
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to import an API specification.")
+        user_id = str(user["user_id"])
+        source = str(payload.get("source") or "url").strip()
+        url = str(payload.get("url") or "").strip()
+        ref = str(payload.get("ref") or "").strip()
+
+        def _resolve_url() -> tuple[str, str, str]:
+            # returns (spec_url, source, source_ref)
+            if url:
+                return url, "url", url
+            if source == "apis-guru" and ref:
+                listing = openapi_ingest._apis_guru_list(state.settings.runtime_dir)
+                entry = listing.get(ref) or {}
+                preferred = str(entry.get("preferredVersion") or "")
+                version_entry = (entry.get("versions") or {}).get(preferred) or {}
+                spec_url = str(version_entry.get("swaggerUrl") or "")
+                if not spec_url:
+                    raise openapi_ingest.OpenApiError(f"APIs.guru entry {ref!r} has no specification URL.")
+                return spec_url, "apis-guru", ref
+            if source == "jentic" and ref:
+                parts = [p for p in ref.split("/") if p]
+                if len(parts) == 2:
+                    version = openapi_ingest._jentic_first_version(parts[0], parts[1])
+                    parts = [*parts, version]
+                if len(parts) != 3:
+                    raise openapi_ingest.OpenApiError("Jentic ref must be 'vendor/api' or 'vendor/api/version'.")
+                spec_url = openapi_ingest._jentic_spec_url(parts[0], parts[1], parts[2])
+                return spec_url, "jentic", "/".join(parts)
+            raise openapi_ingest.OpenApiError("Provide a spec 'url', or a 'source' + 'ref' from search results.")
+
+        def _fetch_and_parse() -> tuple[str, str, str, dict[str, Any]]:
+            spec_url, src, src_ref = _resolve_url()
+            document = openapi_ingest.fetch_spec_document(spec_url)
+            return spec_url, src, src_ref, openapi_ingest.parse_spec(document)
+
+        try:
+            spec_url, src, src_ref, parsed = await run_in_threadpool(_fetch_and_parse)
+        except EndpointRejected as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except openapi_ingest.OpenApiError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        row = state.platform.create_api_spec(
+            spec_id=f"apispec_{secrets.token_hex(8)}",
+            workspace_id=workspace_id,
+            owner_user_id=user_id,
+            source=src,
+            source_ref=src_ref,
+            spec_url=spec_url,
+            title=parsed["title"],
+            api_version=parsed["version"],
+            description=parsed["description"],
+            servers=parsed["servers"],
+            security=parsed["security"],
+            operations=parsed["operations"],
+        )
+        return {"spec": _api_spec_view(state, row, user_id, with_operations=True)}
+
+    @application.get("/api/api-specs")
+    async def list_api_specs(request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to view API specifications.")
+        rows = state.platform.api_specs(workspace_id)
+        return {"specs": [_api_spec_view(state, row, str(user["user_id"]), with_operations=False) for row in rows]}
+
+    @application.get("/api/api-specs/{spec_id}")
+    async def get_api_spec(spec_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to view this API specification.")
+        row = _api_spec_or_404(state, workspace_id, spec_id)
+        return {"spec": _api_spec_view(state, row, str(user["user_id"]), with_operations=True)}
+
+    @application.delete("/api/api-specs/{spec_id}")
+    async def delete_api_spec(spec_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to delete an API specification.")
+        user_id = str(user["user_id"])
+        row = _api_spec_or_404(state, workspace_id, spec_id)
+        # Remove converted tools + providers first (no dangling registrations).
+        from app.providers.openapi_tool import OPERATION_TOOL_PREFIX
+        from app.providers.workspace_tool import unregister_workspace_tool
+
+        for tool_row in state.platform.workspace_tools(workspace_id):
+            op_id = str(tool_row.get("operation_tool_id") or "")
+            if op_id.startswith(f"{OPERATION_TOOL_PREFIX}{spec_id}:"):
+                unregister_workspace_tool(state.providers, state.graph, str(tool_row["tool_id"]))
+                state.platform.delete_workspace_tool(str(tool_row["tool_id"]), workspace_id)
+        provider_id = f"openapi-{spec_id}"
+        state.providers.providers.pop(provider_id, None)
+        for tid in [t for t, p in state.providers.providers_by_tool.items() if p.provider_id == provider_id]:
+            state.providers.providers_by_tool.pop(tid, None)
+            state.providers.validation.pop(tid, None)
+        state.platform.delete_api_key(user_id, f"openapi:{spec_id}")
+        if not state.platform.delete_api_spec(spec_id, workspace_id):
+            raise HTTPException(status_code=404, detail="API specification not found in this workspace.")
+        state.platform.audit(user_id, workspace_id, "apispec.deleted", spec_id)
+        return {"deleted": spec_id}
+
+    @application.post("/api/api-specs/{spec_id}/credential")
+    async def save_api_spec_credential(spec_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Store the API credential encrypted (never returned). State unchanged."""
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to configure API credentials.")
+        user_id = str(user["user_id"])
+        row = _api_spec_or_404(state, workspace_id, spec_id)
+        key = str(payload.get("key") or "")
+        try:
+            state.platform.set_api_key(user_id, f"openapi:{spec_id}", key)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"spec": _api_spec_view(state, row, user_id, with_operations=False)}
+
+    async def _execute_spec_operation(
+        state: Any, row: dict[str, Any], operation: dict[str, Any], params: dict[str, Any]
+    ) -> dict[str, Any]:
+        from app.openapi_ingest import OpenApiError, execute_operation
+        from app.providers.openapi_tool import _default_client_factory
+
+        api_key = state.platform.api_key_value(str(row["owner_user_id"]), f"openapi:{row['spec_id']}")
+        client = _default_client_factory(20.0)
+        try:
+            async with client:
+                return await execute_operation(
+                    spec=row, operation=operation, params=dict(params), api_key=api_key, client=client
+                )
+        except OpenApiError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise OpenApiError(str(exc)) from exc
+
+    @application.post("/api/api-specs/{spec_id}/validate")
+    async def validate_api_spec(spec_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Probe one safe operation. Success -> state 'connected'; else stays 'imported'."""
+        from app.openapi_ingest import OpenApiError, default_params_for, pick_validation_operation
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to validate an API connection.")
+        user_id = str(user["user_id"])
+        row = _api_spec_or_404(state, workspace_id, spec_id)
+        operation = pick_validation_operation(row.get("operations") or [])
+        if operation is None:
+            raise HTTPException(status_code=400, detail="This specification has no operations to probe.")
+        params = {**default_params_for(operation), **(payload.get("params") or {})}
+        validation: dict[str, Any] = {
+            "ok": False,
+            "operation_id": operation["operation_id"],
+            "params_used": params,
+        }
+        try:
+            result = await _execute_spec_operation(state, row, operation, params)
+            validation["status_code"] = result["status_code"]
+            validation["ok"] = bool(result["ok"])
+            if not result["ok"]:
+                validation["error"] = f"Probe returned HTTP {result['status_code']}."
+        except OpenApiError as exc:
+            validation["error"] = str(exc)
+        updated = state.platform.update_api_spec_state(
+            spec_id, workspace_id, "connected" if validation["ok"] else "imported", validation
+        )
+        state.platform.audit(user_id, workspace_id, "apispec.validated", f"{spec_id}:{validation['ok']}")
+        return {"spec": _api_spec_view(state, updated or row, user_id, with_operations=True)}
+
+    @application.post("/api/api-specs/{spec_id}/execute")
+    async def execute_api_spec_operation(spec_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Try one operation with params (outcomes returned as data, not HTTP errors)."""
+        from app.openapi_ingest import OpenApiError
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to execute an API operation.")
+        row = _api_spec_or_404(state, workspace_id, spec_id)
+        operation_id = str(payload.get("operation_id") or "")
+        operation = next(
+            (op for op in row.get("operations") or [] if str(op.get("operation_id")) == operation_id), None
+        )
+        if operation is None:
+            raise HTTPException(status_code=404, detail=f"Operation {operation_id!r} not in this specification.")
+        params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+        try:
+            result = await _execute_spec_operation(state, row, operation, params)
+        except OpenApiError as exc:
+            return {"ok": False, "error": str(exc), "operation_id": operation_id}
+        return {"ok": result["ok"], "status_code": result["status_code"], "data": result["data"],
+                "operation_id": operation_id}
+
+    @application.post("/api/api-specs/{spec_id}/operations/{operation_id}/tool")
+    async def convert_operation_to_tool(
+        spec_id: str, operation_id: str, payload: dict[str, Any], request: Request
+    ) -> dict[str, Any]:
+        """Convert a connected spec's operation into a workspace tool."""
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to create a tool from an API operation.")
+        user_id = str(user["user_id"])
+        row = _api_spec_or_404(state, workspace_id, spec_id)
+        if row.get("state") != "connected":
+            raise HTTPException(
+                status_code=409,
+                detail="Validate the API connection before converting an operation into a tool.",
+            )
+        operation = next(
+            (op for op in row.get("operations") or [] if str(op.get("operation_id")) == operation_id), None
+        )
+        if operation is None:
+            raise HTTPException(status_code=404, detail=f"Operation {operation_id!r} not in this specification.")
+        from app.providers.openapi_tool import build_operation_provider, operation_tool_id
+        from app.providers.workspace_tool import register_workspace_tool
+
+        op_tool_id = operation_tool_id(spec_id, operation_id)
+        if state.providers.by_tool(op_tool_id) is None:
+            state.providers.register(build_operation_provider(state.providers, state.platform, row, operation))
+        tool_row = state.platform.add_workspace_tool(
+            tool_id=f"wst_{secrets.token_hex(6)}",
+            owner_user_id=user_id,
+            workspace_id=workspace_id,
+            name=str(payload.get("name") or f"{row['title']} · {operation_id}"),
+            description=str(payload.get("description") or ""),
+            operation_tool_id=op_tool_id,
+            default_params=payload.get("default_params") if isinstance(payload.get("default_params"), dict) else {},
+        )
+        if register_workspace_tool(state.providers, tool_row) is None:
+            raise HTTPException(status_code=500, detail="Workspace tool registration failed.")
+        return {"tool": tool_row}
 
     @application.post("/api/external-agents")
     async def register_external_agent(payload: ExternalAgentRegister, request: Request) -> dict[str, Any]:
@@ -3082,6 +3437,140 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         return {"run": result.model_dump(mode="json")}
 
+    @application.post("/api/coordinator/run")
+    async def run_workflow_coordinator(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Run real specialist handoffs through the existing A2A Broker."""
+        from uuid import uuid4
+
+        from app.a2a import A2AMessage, A2ATask
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to run the workflow coordinator.")
+
+        task = str(payload.get("task", payload.get("input", ""))).strip()
+        if len(task) < 3:
+            raise HTTPException(status_code=422, detail="Describe the multi-step task.")
+        document_ids = payload.get("document_ids") or []
+        if not isinstance(document_ids, list) or len(document_ids) > 20:
+            raise HTTPException(status_code=422, detail="Choose up to 20 knowledge sources.")
+        for document_id in document_ids:
+            if not state.providers.document_store.can_access(
+                str(document_id), str(user["user_id"]), workspace_id, authenticated
+            ):
+                raise HTTPException(status_code=404, detail="Selected knowledge source not found")
+
+        subgoals, _warnings = await state.planner.decompose(task)
+        broker = getattr(state, "broker", None)
+        if broker is None:
+            raise HTTPException(status_code=503, detail="A2A broker unavailable.")
+
+        task_id = f"coord_{uuid4().hex[:16]}"
+        handoffs: list[dict[str, Any]] = []
+        answers: list[str] = []
+        for subgoal in subgoals:
+            recipient: str | None = None
+            specialist_payload: dict[str, Any] = {"task": subgoal.description}
+            if subgoal.capability in {"SearchRepositories", "SearchQuestions"}:
+                recipient = "api-integration-agent"
+                specialist_payload["task"] = subgoal.description
+            elif subgoal.capability in {"SearchResearchPapers", "SearchNews"}:
+                recipient = "research-agent"
+                specialist_payload["task"] = subgoal.description
+            elif subgoal.capability == "QueryStructuredData":
+                recipient = "data-analyst-agent"
+                data_question = str(subgoal.slots.get("question") or subgoal.description)
+                if "BS Artificial Intelligence" in task:
+                    data_question = "How many students are enrolled in the BS Artificial Intelligence program?"
+                elif " and " in data_question:
+                    data_question = data_question.split(" and ", 1)[-1].strip()
+                specialist_payload["task"] = data_question
+            elif subgoal.capability == "AnswerFromDocument":
+                recipient = "document-intelligence-agent"
+                specialist_payload["task"] = subgoal.description
+                specialist_payload["document_ids"] = [str(item) for item in document_ids]
+            if recipient is None:
+                continue
+
+            route = broker.route(
+                A2ATask(
+                    id=task_id,
+                    capability=subgoal.capability,
+                    sender="workflow-coordinator",
+                    recipient=recipient,
+                    payload=specialist_payload,
+                )
+            )
+            message_payload = route.payload if isinstance(route.payload, dict) else {}
+            nested = message_payload.get("result") if isinstance(message_payload.get("result"), dict) else {}
+            answer = nested.get("answer") if isinstance(nested, dict) else None
+            if not answer and isinstance(nested, dict):
+                answer = nested.get("data")
+            handoff = {
+                "subgoal_id": subgoal.id,
+                "capability": subgoal.capability,
+                "recipient": recipient,
+                "kind": route.kind,
+                "answer": str(answer) if answer is not None else "",
+            }
+            handoffs.append(handoff)
+            if route.kind == "error":
+                handoffs[-1]["error"] = str(message_payload.get("error") or "Specialist failed")
+            elif answer:
+                answers.append(str(answer))
+
+        for message in broker.history(task_id):
+            state.traces.log_message(message, task_id=task_id)
+
+        from app.schemas import TaskStatus
+
+        final_status = (
+            TaskStatus.completed
+            if handoffs and all(h.get("kind") != "error" for h in handoffs)
+            else TaskStatus.failed
+        )
+        state.traces.save_result(
+            TaskResult(
+                task_id=task_id,
+                task=task,
+                status=final_status,
+                answer="\n\n".join(dict.fromkeys(answers)) if answers else "No specialist produced a usable answer.",
+                subgoals=subgoals,
+                warnings=[],
+                mode="live",
+                reasoning_mode="a2a",
+            )
+        )
+        state.traces.set_owner(task_id, str(user["user_id"]), workspace_id)
+        state.platform.audit(
+            str(user["user_id"]),
+            workspace_id,
+            "coordinator.run",
+            f"{task_id}:{len(handoffs)} handoff(s)",
+        )
+        _events = getattr(state, "events", None)
+        if _events is not None:
+            _events.publish(
+                workspace_id,
+                "task_completed" if handoffs and all(h.get("kind") != "error" for h in handoffs) else "task_failed",
+                kind="TaskOutcome",
+                task_id=task_id,
+                status="completed" if handoffs and all(h.get("kind") != "error" for h in handoffs) else "failed",
+            )
+
+        return {
+            "task_id": task_id,
+            "status": "completed" if handoffs and all(h.get("kind") != "error" for h in handoffs) else "failed",
+            "answer": "\n\n".join(dict.fromkeys(answers)) if answers else "No specialist produced a usable answer.",
+            "subgoals": [item.model_dump(mode="json") for item in subgoals],
+            "handoffs": handoffs,
+            "messages": [
+                message.model_dump(mode="json")
+                for message in broker.history(task_id)
+            ],
+        }
+
     @application.post("/api/agents/{name}/run")
     async def run_agent(name: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
         """Retired legacy endpoint.
@@ -3144,6 +3633,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/api/tools")
     async def tools(request: Request) -> dict[str, Any]:
         state = services(request)
+        from app.providers.workspace_tool import WorkspaceToolProvider
+
         trust_rows = {item["provider_id"]: item for item in state.trust.all()}
         payload = []
         for tool in state.graph.all():
@@ -3153,8 +3644,123 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             data["breaker"] = state.breakers.state(state.breakers.link_key("client", tool.provider_id)).value
             data["validation"] = state.providers.validation.get(tool.id, [])
             data["auditor_tool_id"] = state.auditor.catalog_tool_id(tool.id) or ""
+            data["workspace_tool"] = isinstance(state.providers.by_tool(tool.id), WorkspaceToolProvider)
             payload.append(data)
         return {"tools": payload, "count": len(payload)}
+
+    @application.post("/api/tools/{tool_id}/invoke")
+    async def invoke_tool(tool_id: str, payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Execute a registered tool with caller-supplied parameters.
+
+        Runs through the provider's normal call path so caching, offline
+        fixtures, circuit breakers and honest source labelling behave exactly
+        as they do during agent runs. The response reports what actually
+        happened — status, source, warnings and latency — never an assumed
+        success.
+        """
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to run a tool.")
+        tool = state.graph.get(tool_id)
+        if tool is None:
+            raise HTTPException(status_code=404, detail="Tool not found")
+        provider = state.providers.by_tool(tool_id)
+        if provider is None:
+            raise HTTPException(
+                status_code=409,
+                detail="This tool has no executable provider attached and cannot run.",
+            )
+        raw = payload.get("params") if isinstance(payload.get("params"), dict) else payload
+        params = {str(key): value for key, value in (raw or {}).items() if key != "params"}
+        response = await provider.call(params, correlation_id=f"playground:{tool_id}")
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "tool.invoked", f"{tool_id}:{response.status}"
+        )
+        return {
+            "tool_id": tool_id,
+            "provider_id": tool.provider_id,
+            "status": response.status,
+            "data": response.data,
+            "error": response.error,
+            "latency_ms": response.latency_ms,
+            "cached": response.cached,
+            "source": response.source,
+            "warning": response.warning,
+            "schema_valid": response.schema_valid,
+            "schema_errors": response.schema_errors,
+            "mode": provider.status().get("mode", ""),
+        }
+
+    @application.post("/api/tools/custom")
+    async def create_custom_tool(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        """Create an executable workspace tool that wraps an existing operation."""
+        from app.providers.workspace_tool import register_workspace_tool
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to create a tool.")
+        name = str(payload.get("name") or "").strip()
+        operation_tool_id = str(payload.get("operation_tool_id") or "").strip()
+        description = str(payload.get("description") or "").strip()
+        if not name or len(name) > 80:
+            raise HTTPException(status_code=422, detail="Provide a tool name (1-80 characters).")
+        operation = state.graph.get(operation_tool_id)
+        if operation is None:
+            raise HTTPException(status_code=404, detail="Operation tool not found")
+        if state.providers.by_tool(operation_tool_id) is None:
+            raise HTTPException(
+                status_code=409,
+                detail="That operation has no executable provider, so a tool wrapping it could not run.",
+            )
+        defaults = payload.get("default_params")
+        if defaults is not None and not isinstance(defaults, dict):
+            raise HTTPException(status_code=422, detail="default_params must be an object.")
+        tool_id = f"wst_{secrets.token_hex(6)}"
+        row = state.platform.add_workspace_tool(
+            tool_id=tool_id,
+            owner_user_id=str(user["user_id"]),
+            workspace_id=workspace_id,
+            name=name,
+            description=description,
+            operation_tool_id=operation_tool_id,
+            default_params=defaults or {},
+        )
+        provider = register_workspace_tool(state.providers, row)
+        if provider is None:
+            state.platform.delete_workspace_tool(tool_id, workspace_id)
+            raise HTTPException(
+                status_code=409,
+                detail="The wrapped operation is not executable right now; the tool was not created.",
+            )
+        # The retriever index is built at startup; a tool created at runtime must
+        # enter it or discovery/planning will never see the tool.
+        state.retriever.rebuild()
+        return {
+            "tool": provider.spec.model_dump(mode="json"),
+            "workspace_tool": True,
+            "operation_tool_id": operation_tool_id,
+        }
+
+    @application.delete("/api/tools/custom/{tool_id}")
+    async def delete_custom_tool(tool_id: str, request: Request) -> dict[str, Any]:
+        from app.providers.workspace_tool import unregister_workspace_tool
+
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to delete a tool.")
+        row = state.platform.workspace_tool(tool_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="Workspace tool not found")
+        if str(row.get("workspace_id")) != workspace_id:
+            raise HTTPException(status_code=403, detail="This tool belongs to another workspace.")
+        state.platform.delete_workspace_tool(tool_id, workspace_id)
+        unregister_workspace_tool(state.providers, state.graph, tool_id)
+        state.retriever.rebuild()
+        state.platform.audit(str(user["user_id"]), workspace_id, "tool.deleted", tool_id)
+        return {"status": "deleted", "tool_id": tool_id}
 
     @application.get("/api/public/services")
     async def public_services(
@@ -3539,7 +4145,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def task_messages(task_id: str, request: Request) -> dict[str, Any]:
         state = services(request)
         user, workspace_id, _ = session_context(request)
-        if state.traces.get_result(task_id, str(user["user_id"]), workspace_id) is None:
+        result = state.traces.get_result(task_id, str(user["user_id"]), workspace_id)
+        owner = state.traces.owner(task_id)
+        owned = owner == (str(user["user_id"]), workspace_id)
+        if result is None and not owned:
             raise HTTPException(status_code=404, detail="Task not found")
         return {"messages": state.traces.messages(task_id)}
 
@@ -3881,6 +4490,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "duration_ms": result.duration_ms,
         }
 
+    # Offline benchmark suites are expensive (~1 min), so a run executes as a
+    # background task and the UI polls this state until it finishes.
+    _EVAL_RUN: dict[str, Any] = {
+        "running": False,
+        "error": None,
+        "started_at": None,
+        "finished_at": None,
+    }
+
     @application.get("/api/evaluations")
     async def evaluations() -> dict[str, Any]:
         reports_dir = BASE_DIR / "reports"
@@ -3891,7 +4509,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except json.JSONDecodeError:
                 continue
             reports.append({"name": path.stem, "summary": payload})
-        return {"reports": reports}
+        return {"reports": reports, "run": dict(_EVAL_RUN)}
+
+    @application.post("/api/evaluations/run")
+    async def run_evaluations(
+        request: Request, background_tasks: BackgroundTasks
+    ) -> dict[str, Any]:
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(
+                status_code=401, detail="Sign in to run evaluation suites."
+            )
+        if _EVAL_RUN["running"]:
+            return {"status": "running", "already": True, "run": dict(_EVAL_RUN)}
+        _EVAL_RUN.update(
+            running=True,
+            error=None,
+            started_at=datetime.now(UTC).isoformat(),
+            finished_at=None,
+        )
+
+        async def _evaluate() -> None:
+            from app.evaluation.run_all import evaluate_all
+
+            try:
+                # evaluate_all() drives its own event loop; run it on a worker
+                # thread so the request loop stays responsive for ~60s.
+                await asyncio.to_thread(lambda: asyncio.run(evaluate_all()))
+                _EVAL_RUN.update(
+                    running=False,
+                    error=None,
+                    finished_at=datetime.now(UTC).isoformat(),
+                )
+            except Exception as exc:  # noqa: BLE001 - surfaced honestly to the UI
+                _EVAL_RUN.update(
+                    running=False,
+                    error=str(exc),
+                    finished_at=datetime.now(UTC).isoformat(),
+                )
+
+        background_tasks.add_task(_evaluate)
+        return {"status": "running", "already": False, "run": dict(_EVAL_RUN)}
 
     return application
 

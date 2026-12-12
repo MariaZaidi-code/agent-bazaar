@@ -210,18 +210,16 @@ def test_installation_config_default_documents(api) -> None:
     )
     assert bogus.status_code == 404
 
-    # Runs without explicit document_ids fall back to the configured defaults.
-    # With a document attached the planner tries to ground the answer in it
-    # (AnswerFromDocument sub-goal); offline that capability has no eligible
-    # tool, so the run fails — but the failure proves the configured document
-    # was attached. An explicit empty document list runs the plain path.
+    # A configured document selection is attached to the run, but it must not
+    # redirect an unrelated weather request away from the agent's forecast tools.
     grounded = api.post(
         f"/api/installations/{installation_id}/runs",
         json={"task": "What is the weather in Paris?"},
     )
     assert grounded.status_code == 200, grounded.text
     grounded_run = grounded.json()["run"]
-    assert "AnswerFromDocument" in str(grounded_run.get("answer") or grounded_run.get("error") or "")
+    assert grounded_run["status"] == "completed"
+    assert "weather" in str(grounded_run.get("answer") or "").lower()
 
     plain = api.post(
         f"/api/installations/{installation_id}/runs",

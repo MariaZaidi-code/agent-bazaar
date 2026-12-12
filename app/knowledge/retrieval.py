@@ -138,6 +138,11 @@ class GraphRAGRetriever:
         capability: str | None = None,
         expand: bool = True,
     ) -> list[tuple[ToolSpec, float, list[str]]]:
+        # Tools registered at runtime (workspace tools, converted OpenAPI
+        # operations) join the graph immediately but not this TF-IDF index;
+        # rebuild lazily when the graph has drifted from the index snapshot.
+        if len(self.index.documents) != len(self.graph.all()):
+            self.rebuild()
         limit = top_k or self.top_k
         allowed = {tool.id for tool in self.graph.all() if capability is None or tool.capability == capability}
         if not allowed:

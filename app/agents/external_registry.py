@@ -32,6 +32,7 @@ Apache License 2.0 notice for the adapted portions of this file::
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import socket
@@ -560,6 +561,29 @@ def send_a2a_message(
         target = assert_safe_endpoint_url(rpc_url or endpoint)
     except EndpointRejected as exc:
         return {"status": "rejected", "error": str(exc), "latency_ms": 0}
+
+    if client is None:
+        # Production transport: official A2A Python SDK client
+        # (app.a2a.sdk_client), run on a fresh event loop in this thread —
+        # production callers dispatch us via run_in_threadpool, so no loop is
+        # running here. An explicitly injected sync client (tests) keeps the
+        # hand-rolled path below byte-identical. If a loop IS running, fall
+        # through to the sync path rather than failing.
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            from app.a2a.sdk_client import send_message_sdk
+
+            return asyncio.run(
+                send_message_sdk(
+                    endpoint,
+                    message,
+                    rpc_url=rpc_url,
+                    capability=capability,
+                    sender=sender,
+                    timeout=timeout,
+                )
+            )
 
     payload_message = {
         "kind": "message",

@@ -15,6 +15,9 @@ class ToolKnowledgeGraph:
     def add(self, tool: ToolSpec) -> None:
         self._tools[tool.id] = tool
 
+    def remove(self, tool_id: str) -> bool:
+        return self._tools.pop(tool_id, None) is not None
+
     def add_many(self, tools: list[ToolSpec]) -> None:
         for tool in tools:
             self.add(tool)

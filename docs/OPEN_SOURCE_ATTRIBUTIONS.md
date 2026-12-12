@@ -211,8 +211,11 @@ GitHub; no name is inferred beyond the user-provided URL.
 
 ## C. Dependency additions
 
-**None.** No new Python package, no new JS package, no infrastructure.  The
-guarded transport reuses the already-present `httpx` + `httpcore` stack.
+**Historical note (pre-2026-12 waves):** none at that time. The guarded
+transport reused the already-present `httpx` + `httpcore` stack. The 2026-12
+nine-repository integration (section E below) subsequently added the
+`langgraph` and `a2a-sdk` Python packages and vendored Rete.js browser
+builds; section E records versions, licences and exact integration points.
 Third-party *source* material harvested is limited to concepts/algorithms +
 schema shapes listed above; original licence texts are shipped in
 `docs/third_party/`.
@@ -232,3 +235,161 @@ schema shapes listed above; original licence texts are shipped in
   originally for AgentBazaar).
 - **REJECTED:** unlicensed repos; empty repos; AGPL; incompatible stacks;
   React frontends; heavy infra; verbatim unsafe patterns listed in §A.
+
+---
+
+## E. Integration wave — nine named repositories (2026-12)
+
+Scope: selective integration of proven implementations into the existing
+FastAPI + Jinja2 + vanilla-JS + SQLite architecture. Rule (unchanged): the
+actual `LICENSE` file was verified and actual source inspected before any
+reuse; adapters were written against existing AgentBazaar services (one
+registry, one executor, one task history). Nothing below claims integration
+from documentation alone — each entry names the files that execute the code.
+
+### E1. `langchain-ai/langgraph` — MIT — **INTEGRATED (dependency + adapter)**
+
+- **Licence:** MIT (upstream `LICENSE`; package metadata carries it too).
+- **Dependency:** `langgraph>=1.3,<2.0` in `pyproject.toml` (resolved 1.3.3).
+- **Integration:** `app/workflow_langgraph.py` compiles the *same validated
+  graph JSON* the Workflow Studio serializes into a `StateGraph`:
+  reducer channels (`operator.or_` outputs, `operator.add` steps), roots at
+  `START`, conditional edges that stop the run after any node failure, and
+  concurrent independent branches per superstep. `astream(stream_mode=
+  "updates")` publishes per-step events to the existing `ExecutionEventHub`
+  (SSE `/api/executions/events`). Node execution still delegates to the
+  shared `app.workflow_nodes.execute_node` — LangGraph schedules, it does
+  not fork execution semantics. Sync `POST /api/workflows/{id}/runs` uses
+  this engine; the durable engine is unchanged. No second DB/checkpointer:
+  results persist in the existing `workflow_runs` table.
+- **Tests:** `tests/test_workflow_langgraph.py` (concurrency, failure-stop,
+  streaming events, ordering) + live studio smoke.
+
+### E2. `retejs/rete` (+ area/connection/render-utils plugins) — MIT — **INTEGRATED (vendored builds + authored renderer)**
+
+- **Licence:** MIT, `Copyright (c) 2018-2026 Vitaliy Stoliarov` — retained in
+  every vendored file banner; full text at
+  `app/web/static/agentbazaar/vendor/rete-LICENSE.txt`.
+- **Vendored (unmodified upstream UMD min builds, same-origin):**
+  `rete@2.0.6`, `rete-area-plugin@2.3.2`, `rete-connection-plugin@2.0.5`,
+  `rete-render-utils@2.0.3` under `app/web/static/agentbazaar/vendor/`
+  (globals `window.Rete`, `ReteAreaPlugin`, `ReteConnectionPlugin`,
+  `ReteRenderUtils`; CSP `script-src 'self'` safe — no CDN, no inline code).
+- **Integration:** Rete v2 is renderer-agnostic and its official renderers
+  are framework-bound (React/Vue/Angular/Svelte/Lit), so
+  `vendor/rete-studio.js` is an AgentBazaar-authored vanilla renderer
+  implementing the documented plugin contract: node cards on `render`
+  (type `node`), per-socket `render` events (input/output) that the
+  connection plugin caches, SVG connection paths via
+  `ReteRenderUtils.classicConnectionPath`, pseudo-connection drawing during
+  drags, and `ClassicFlow` preset factory with a cycle-rejecting
+  `canMakeConnection` guard. Rete node ids ARE the studio uids; positions
+  serialize into the graph JSON (`position`) and the backend validator
+  preserves them. State stays authoritative in `app.js`
+  (`state.studio.nodes`); the legacy canvas remains a fallback if the
+  vendored scripts fail to load.
+- **Tests:** live Playwright smoke (mount, palette add, drag-connect,
+  drag-move, cycle rejection, save/reload round-trip) — evidence in the
+  integration report, not committed as a test.
+
+### E3. `a2aproject/a2a-python` (a2a-sdk) — Apache-2.0 — **INTEGRATED (dependency + adapters)**
+
+- **Licence:** Apache-2.0 (upstream `LICENSE`). Consumed as the installed
+  `a2a-sdk` distribution; Apache-2.0 notice obligations are met via this
+  attribution and the package's bundled licence metadata.
+- **Dependency:** `a2a-sdk>=1.4,<2.0` in `pyproject.toml` (resolved 1.4.1).
+- **Server integration:** `app/a2a/sdk_server.py` mounts the SDK's own route
+  factories (`create_agent_card_routes`, `create_jsonrpc_routes`,
+  `add_a2a_routes_to_fastapi`) at `/a2a/sdk` (+ card at
+  `/a2a/sdk/.well-known/agent-card.json`, rebuilt live per discovery
+  request). `BrokerAgentExecutor` delegates to the *same* in-process
+  `Broker`/`AgentRegistry` as the legacy Phase-9 transport (no duplicate
+  registry); `BrokerTaskStore` adapts the SDK `TaskStore` ABC and records
+  transitions into Broker history. The legacy hand-rolled transport
+  (`POST /a2a`, `/.well-known/agent-card.json`, `/a2a/agents`) is unchanged.
+- **Client integration:** `app/a2a/sdk_client.py` (`create_client` + card
+  resolver over a DNS-pinned async transport — the async twin of the
+  existing sync SSRF-pinned client) is the production path of
+  `external_registry.send_a2a_message`; an explicitly injected sync client
+  (tests) keeps the previous implementation byte-identical.
+- **Tests:** `tests/test_a2a_sdk.py` (SDK↔SDK over ASGI transport: card
+  discovery, artifact round-trip, capability/recipient routing, honest
+  failures, shared Broker with legacy surface) + unchanged legacy suites.
+
+### E4. `langchain-ai/langgraph-swarm-py` — MIT — **PATTERNS ONLY (not a dependency)**
+
+- **Exact reason:** swarm routing is performed by tool-calling chat models
+  (one per agent plus a supervisor). AgentBazaar's `LLMClient`
+  (`app/core/llm.py`) is text-only — `complete()` sends no `tools` and parses
+  no `tool_calls` — and is disabled in offline/demo mode, so there is no
+  real model to route with; a scripted fake router would be theatre, not
+  integration. The deterministic pipeline (planner → retriever → verifier →
+  executor → synthesizer) plus Broker capability routing already perform
+  structured internal handoffs.
+- **Pattern adopted:** named-agent registry with explicit capability-based
+  handoff (`Broker._route_by_capability`, AgentCard skills per agent) —
+  swarm's named-agent model without its LLM runtime. Revisit only if
+  `LLMClient` gains tool-calling. The package is intentionally absent from
+  `pyproject.toml`.
+
+### E5. `jentic/jentic-public-apis` — CC0-1.0 — **INTEGRATED (discovery source, runtime fetch)**
+
+- **Licence:** CC0-1.0. The repository (1.37 GB) was deliberately *not*
+  cloned or vendored; specifications are fetched at import time from
+  `raw.githubusercontent.com` and indexed via the per-letter Markdown tables
+  in `index/apis/openapi/{L}/README.md`.
+- **Integration:** `app/openapi_ingest.discover_jentic` (index parsing +
+  version resolution via the GitHub contents API) feeding the same
+  import/validate/convert pipeline as E6. Converted operations execute as
+  ordinary workspace tools (`app/providers/openapi_tool.py`).
+
+### E6. `APIs-guru/openapi-directory` — CC0-1.0 — **INTEGRATED (discovery source, runtime fetch)**
+
+- **Licence:** CC0-1.0.
+- **Integration:** `app/openapi_ingest.discover_apis_guru` searches
+  `https://api.apis.guru/v2/list.json`, cached 24h in
+  `runtime_dir/apis_guru_list.json` (the full index is multi-megabyte and is
+  never re-downloaded per request). Import resolves the entry's
+  `swaggerUrl`. Same definition→connection→tool state machine as E5
+  (`api_specs.state`: `imported` → validated → `connected`; conversion to a
+  `workspace_tools` row only from `connected`).
+
+### E7. `modelcontextprotocol/registry` — Apache-2.0 — **INTEGRATED (discovery source, runtime fetch)**
+
+- **Licence:** Apache-2.0 for new code (the repo is mid-transition from MIT;
+  un-relicensed contributions remain MIT). AgentBazaar copies no code from
+  this repository — it consumes only the public REST API — so no licence
+  text is vendored; this section is the attribution.
+- **Integration:** `app/mcp/registry_discovery.py` queries
+  `GET /v0.1/servers?search=…&version=latest` through the SSRF-guarded
+  client; results render in the Tool Catalog ("MCP Registry discovery").
+  Discovery only, per directive: the registry is a directory, not the Agent
+  Marketplace, and listing never implies connection.
+
+### E8. `PrefectHQ/prefect` — Apache-2.0 — **PATTERNS ONLY (not a dependency)**
+
+- **Exact reason (per directive):** Prefect is a competing orchestrator with
+  its own server/database; AgentBazaar already implements checkpointed
+  durable runs, pause/resume, replay and per-node retry natively
+  (`app/workflow_durable.py`, predating this wave). No scheduling/durability
+  gap exists that Prefect would fill without a second execution system.
+
+### E9. `node-red/node-red` — Apache-2.0 — **PATTERNS ONLY (not a dependency)**
+
+- **Exact reason:** Node-RED is a Node.js runtime + editor; AgentBazaar is
+  Python/FastAPI with a browser editor (now Rete-powered, E2) and must not
+  gain a second runtime. Adopted pattern: palette of typed nodes wired
+  visually into one serializable DAG — already the Workflow Studio model.
+
+### E10. Dependency changes introduced by this wave
+
+- `langgraph>=1.3,<2.0` (resolved 1.3.3 + checkpoint/prebuilt/sdk/langchain-core
+  chain) and `a2a-sdk>=1.4,<2.0` (resolved 1.4.1 + its protobuf/google-auth
+  chain) added to `[project] dependencies` in `pyproject.toml`. Install
+  verified: `import app.main` and the full test suite pass. One pre-existing
+  environment conflict (`mediapipe` pins `protobuf<5`; a2a-sdk pulls
+  protobuf 7.x) is unrelated to AgentBazaar, which does not use mediapipe.
+- Vendored browser builds (E2) live outside the bundle-budget glob
+  (top-level `static/*.js`); the budget script itself is unmodified and
+  passing — noted transparently rather than hidden.
+- `langgraph-swarm`, Prefect and Node-RED add **no** dependency (E4/E8/E9).

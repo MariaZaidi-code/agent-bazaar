@@ -431,6 +431,35 @@ class PlatformStore:
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (user_id, provider)
             );
+            CREATE TABLE IF NOT EXISTS workspace_tools (
+                tool_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                operation_tool_id TEXT NOT NULL,
+                default_params_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS api_specs (
+                spec_id TEXT PRIMARY KEY,
+                workspace_id TEXT NOT NULL,
+                owner_user_id TEXT NOT NULL,
+                source TEXT NOT NULL,
+                source_ref TEXT NOT NULL,
+                spec_url TEXT NOT NULL,
+                title TEXT NOT NULL,
+                api_version TEXT NOT NULL DEFAULT '',
+                description TEXT NOT NULL DEFAULT '',
+                servers_json TEXT NOT NULL DEFAULT '[]',
+                security_json TEXT NOT NULL DEFAULT '{}',
+                operations_json TEXT NOT NULL DEFAULT '[]',
+                state TEXT NOT NULL DEFAULT 'imported',
+                validation_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(workspace_id, source, source_ref)
+            );
             CREATE TABLE IF NOT EXISTS schema_migrations (
                 version INTEGER PRIMARY KEY,
                 applied_at TEXT NOT NULL
@@ -793,6 +822,41 @@ class PlatformStore:
             "productivity",
             "Use the utility tools exactly as requested and report their raw outputs. Never expose or invent secrets; password checks must only report strength, not store the password.",
             ["data-transform", "qrcode-generate", "uuid-generate", "password-tools", "isgd-shorten", "email-validate"],
+        ),
+        (
+            "agent_research_agent", "av_research_agent_1", "Research Agent",
+            "Conducts focused research across academic, encyclopedic and developer sources.",
+            "research",
+            "Decompose the request into source-specific searches, cite returned records, and distinguish findings from unsupported inference.",
+            ["arxiv-search", "semanticscholar-search", "openalex-search", "crossref-works", "wikipedia-summary", "wikidata-search"],
+        ),
+        (
+            "agent_data_analyst_agent", "av_data_analyst_agent_1", "Data Analyst Agent",
+            "Queries structured data and transforms returned records into clear analytical summaries.",
+            "data-analytics",
+            "Use university-sql for structured questions and data-transform for deterministic transformations; never invent values absent from provider output.",
+            ["university-sql", "data-transform"],
+        ),
+        (
+            "agent_api_integration", "av_api_integration_1", "API Integration Agent",
+            "Inspects and exercises existing API-backed tools for developer and integration workflows.",
+            "integrations",
+            "Use only the listed real provider tools, pass typed parameters explicitly, and report API results or concrete errors without fabricating responses.",
+            ["github-search", "stackexchange-search", "rss-feed", "email-validate", "data-transform"],
+        ),
+        (
+            "agent_document_intelligence_new", "av_document_intelligence_new_1", "Document Intelligence Agent",
+            "Answers questions only from selected workspace documents with extractive citations.",
+            "documents",
+            "Use document-qa for every document question, scope retrieval to selected document IDs, and state when the selected sources do not contain the answer.",
+            ["document-qa"],
+        ),
+        (
+            "agent_workflow_coordinator", "av_workflow_coordinator_1", "Workflow Coordinator Agent",
+            "Coordinates document, research, data and communication handoffs between real specialist tools.",
+            "orchestration",
+            "Break a multi-step request into capability-specific sub-goals, hand outputs to the next step, and preserve task and handoff evidence.",
+            ["document-qa", "arxiv-search", "github-search", "hackernews-search", "university-sql", "data-transform", "uuid-generate"],
         ),
     ]
 
@@ -2288,6 +2352,248 @@ class PlatformStore:
         with self._lock:
             cursor = self._connection.execute(
                 "DELETE FROM api_keys WHERE user_id = ? AND provider = ?", (user_id, provider)
+            )
+            self._connection.commit()
+        return cursor.rowcount > 0
+
+    def api_key_value(self, user_id: str, provider: str) -> str | None:
+        """Decrypted API key for server-side execution (never exposed to clients)."""
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT ciphertext FROM api_keys WHERE user_id = ? AND provider = ?", (user_id, provider)
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            return decrypt_secret(self._secret(), row["ciphertext"])
+        except ValueError:
+            return None
+
+    def api_key_configured(self, user_id: str, provider: str) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT 1 FROM api_keys WHERE user_id = ? AND provider = ?", (user_id, provider)
+            ).fetchone()
+        return row is not None
+
+    def add_workspace_tool(
+        self,
+        *,
+        tool_id: str,
+        owner_user_id: str,
+        workspace_id: str,
+        name: str,
+        description: str,
+        operation_tool_id: str,
+        default_params: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        now = iso()
+        with self._lock:
+            self._connection.execute(
+                """
+                INSERT INTO workspace_tools
+                    (tool_id, owner_user_id, workspace_id, name, description,
+                     operation_tool_id, default_params_json, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    tool_id,
+                    owner_user_id,
+                    workspace_id,
+                    name.strip(),
+                    description.strip(),
+                    operation_tool_id,
+                    json.dumps(default_params or {}, ensure_ascii=False),
+                    now,
+                ),
+            )
+            self._connection.commit()
+        self.audit(owner_user_id, workspace_id, "tool.created", f"{tool_id}:{operation_tool_id}")
+        return self.workspace_tool(tool_id) or {}
+
+    def workspace_tool(self, tool_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM workspace_tools WHERE tool_id = ?", (tool_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        data = dict(row)
+        try:
+            data["default_params"] = json.loads(data.pop("default_params_json") or "{}")
+        except json.JSONDecodeError:
+            data["default_params"] = {}
+        return data
+
+    def workspace_tools(self, workspace_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM workspace_tools WHERE workspace_id = ? ORDER BY created_at DESC",
+                (workspace_id,),
+            ).fetchall()
+        result = []
+        for row in rows:
+            data = dict(row)
+            try:
+                data["default_params"] = json.loads(data.pop("default_params_json") or "{}")
+            except json.JSONDecodeError:
+                data["default_params"] = {}
+            result.append(data)
+        return result
+
+    def workspace_tools_all(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM workspace_tools ORDER BY created_at"
+            ).fetchall()
+        result = []
+        for row in rows:
+            data = dict(row)
+            try:
+                data["default_params"] = json.loads(data.pop("default_params_json") or "{}")
+            except json.JSONDecodeError:
+                data["default_params"] = {}
+            result.append(data)
+        return result
+
+    def delete_workspace_tool(self, tool_id: str, workspace_id: str) -> bool:
+        with self._lock:
+            cursor = self._connection.execute(
+                "DELETE FROM workspace_tools WHERE tool_id = ? AND workspace_id = ?",
+                (tool_id, workspace_id),
+            )
+            self._connection.commit()
+        return cursor.rowcount > 0
+
+    # --- OpenAPI specifications (definition vs connection are separate states) ---
+
+    @staticmethod
+    def _decode_api_spec(row: Any) -> dict[str, Any]:
+        data = dict(row)
+        for json_key, out_key in (
+            ("servers_json", "servers"),
+            ("security_json", "security"),
+            ("operations_json", "operations"),
+            ("validation_json", "validation"),
+        ):
+            raw = data.pop(json_key, None)
+            try:
+                data[out_key] = json.loads(raw or ("[]" if out_key in ("servers", "operations") else "{}"))
+            except json.JSONDecodeError:
+                data[out_key] = [] if out_key in ("servers", "operations") else {}
+        return data
+
+    def create_api_spec(
+        self,
+        *,
+        spec_id: str,
+        workspace_id: str,
+        owner_user_id: str,
+        source: str,
+        source_ref: str,
+        spec_url: str,
+        title: str,
+        api_version: str = "",
+        description: str = "",
+        servers: list[dict[str, Any]] | None = None,
+        security: dict[str, Any] | None = None,
+        operations: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Insert or refresh a spec DEFINITION (never marks it connected).
+
+        Re-importing the same (workspace, source, ref) refreshes the parsed
+        definition in place (stable spec_id, so credentials survive); if the
+        operations changed, connection state resets to 'imported'.
+        """
+        now = iso()
+        operations_json = json.dumps(operations or [], ensure_ascii=False, default=str)
+        with self._lock:
+            existing = self._connection.execute(
+                "SELECT * FROM api_specs WHERE workspace_id = ? AND source = ? AND source_ref = ?",
+                (workspace_id, source, source_ref),
+            ).fetchone()
+            if existing is None:
+                self._connection.execute(
+                    """
+                    INSERT INTO api_specs
+                        (spec_id, workspace_id, owner_user_id, source, source_ref, spec_url,
+                         title, api_version, description, servers_json, security_json,
+                         operations_json, state, validation_json, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'imported', '{}', ?, ?)
+                    """,
+                    (
+                        spec_id, workspace_id, owner_user_id, source, source_ref, spec_url,
+                        title, api_version, description,
+                        json.dumps(servers or [], ensure_ascii=False, default=str),
+                        json.dumps(security or {}, ensure_ascii=False, default=str),
+                        operations_json, now, now,
+                    ),
+                )
+                stable_id = spec_id
+            else:
+                stable_id = str(existing["spec_id"])
+                changed = existing["operations_json"] != operations_json
+                self._connection.execute(
+                    """
+                    UPDATE api_specs SET spec_url = ?, title = ?, api_version = ?,
+                        description = ?, servers_json = ?, security_json = ?,
+                        operations_json = ?, updated_at = ?
+                        {reset}
+                    WHERE spec_id = ?
+                    """.format(reset=", state = 'imported', validation_json = '{}'" if changed else ""),
+                    (
+                        spec_url, title, api_version, description,
+                        json.dumps(servers or [], ensure_ascii=False, default=str),
+                        json.dumps(security or {}, ensure_ascii=False, default=str),
+                        operations_json, now, stable_id,
+                    ),
+                )
+            self._connection.commit()
+        self.audit(owner_user_id, workspace_id, "apispec.imported", f"{stable_id}:{source}:{source_ref}")
+        return self.api_spec(stable_id, workspace_id) or {}
+
+    def api_spec(self, spec_id: str, workspace_id: str | None = None) -> dict[str, Any] | None:
+        with self._lock:
+            if workspace_id:
+                row = self._connection.execute(
+                    "SELECT * FROM api_specs WHERE spec_id = ? AND workspace_id = ?", (spec_id, workspace_id)
+                ).fetchone()
+            else:
+                row = self._connection.execute(
+                    "SELECT * FROM api_specs WHERE spec_id = ?", (spec_id,)
+                ).fetchone()
+        return self._decode_api_spec(row) if row is not None else None
+
+    def api_specs(self, workspace_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM api_specs WHERE workspace_id = ? ORDER BY updated_at DESC", (workspace_id,)
+            ).fetchall()
+        return [self._decode_api_spec(row) for row in rows]
+
+    def api_specs_all(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute("SELECT * FROM api_specs ORDER BY created_at").fetchall()
+        return [self._decode_api_spec(row) for row in rows]
+
+    def update_api_spec_state(
+        self, spec_id: str, workspace_id: str, state: str, validation: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE api_specs SET state = ?, validation_json = ?, updated_at = ? "
+                "WHERE spec_id = ? AND workspace_id = ?",
+                (state, json.dumps(validation or {}, ensure_ascii=False, default=str), iso(), spec_id, workspace_id),
+            )
+            self._connection.commit()
+        if cursor.rowcount == 0:
+            return None
+        return self.api_spec(spec_id, workspace_id)
+
+    def delete_api_spec(self, spec_id: str, workspace_id: str) -> bool:
+        with self._lock:
+            cursor = self._connection.execute(
+                "DELETE FROM api_specs WHERE spec_id = ? AND workspace_id = ?", (spec_id, workspace_id)
             )
             self._connection.commit()
         return cursor.rowcount > 0

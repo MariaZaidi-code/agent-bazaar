@@ -26,8 +26,6 @@ independently for AgentBazaar (no external engine; no KG writes).
 
 from __future__ import annotations
 
-import json
-import time
 from datetime import UTC, datetime
 from typing import Any
 
@@ -87,59 +85,33 @@ def _checkpoint(
 async def _execute_step(
     state: Any, node: dict[str, Any], task: str, outputs: dict[str, Any], workspace_id: str, user_id: str
 ) -> dict[str, Any]:
-    """Run one node (with its bounded retry policy) → step record.  No state mutation here."""
-    installed = state.platform.installation(node["installation_id"], workspace_id)
-    if installed is None:  # was validated earlier; report honestly rather than crash
+    """Run one node via the shared typed-node executor (``app.workflow_nodes``).
+
+    Durability (checkpointing, pause/resume, approval, bounded retry policy)
+    stays here; per-node execution is delegated so synchronous and durable
+    runs behave identically for every node type.
+    """
+    from app.workflow_nodes import execute_node
+
+    try:
+        return await execute_node(state, node, task, outputs, workspace_id=workspace_id, user_id=user_id)
+    except Exception as exc:  # never crash the run loop — record the failure honestly
         return {
-            "step_id": node["id"],
-            "agent": node["id"],
+            "step_id": str(node.get("id", "")),
+            "type": str(node.get("type") or "agent"),
+            "agent": str(node.get("id", "")),
+            "task_id": "",
             "status": "failed",
-            "error": "Installed agent no longer available.",
+            "answer": "",
+            "error": f"{type(exc).__name__}: {exc}",
+            "input": {"depends_on": list(node.get("depends_on") or [])},
+            "output": {"error": f"{type(exc).__name__}: {exc}"},
             "attempts": 0,
-            "duration_ms": 0,
+            "max_attempts": 1,
             "started_at": _iso(),
             "finished_at": _iso(),
+            "duration_ms": 0,
         }
-    dependencies = {dep: outputs.get(dep, {}) for dep in node.get("depends_on", [])}
-    prompt = (
-        f"Agent purpose: {installed['summary']}\n\nInstructions: {installed['instructions']}"
-        f"\n\nWorkflow input: {task}\n\nOutputs from earlier steps: "
-        f"{json.dumps(dependencies, default=str)[:8000]}"
-    )
-    retries = max(0, min(3, int(node.get("retries", 0) or 0)))
-    max_attempts = 1 + retries
-    attempts = 0
-    started_at = _iso()
-    t0 = time.perf_counter()
-    result = None
-    while attempts < max_attempts:
-        attempts += 1
-        result = await state.client.run(prompt, allowed_tool_ids=installed["capabilities"])
-        if result.status.value == "completed":
-            break
-    finished_at = _iso()
-    duration_ms = int((time.perf_counter() - t0) * 1000)
-    status = result.status.value if result is not None else "failed"
-    error = result.error if result is not None else "Step did not run."
-    answer = result.answer if result is not None else ""
-    task_id = result.task_id if result is not None else ""
-    if result is not None:
-        state.traces.set_owner(result.task_id, user_id, workspace_id)
-    step = {
-        "step_id": node["id"],
-        "agent": installed["name"],
-        "task_id": task_id,
-        "status": status,
-        "answer": answer,
-        "error": error,
-        "started_at": started_at,
-        "finished_at": finished_at,
-        "duration_ms": duration_ms,
-        "attempts": attempts,
-        "max_attempts": max_attempts,
-        "retries": retries,
-    }
-    return step
 
 
 async def run_durable_workflow(
@@ -201,7 +173,9 @@ async def run_durable_workflow(
         step = await _execute_step(state, node, task, outputs, workspace_id, user_id)
         steps.append(step)
 
-        if step["status"] != "completed":
+        if step["status"] not in ("completed", "skipped"):
+            # A failed step produced no usable value — never recorded in
+            # outputs, so recovery cannot mistake it for a result.
             status = "failed" if not any(item["status"] == "completed" for item in steps) else "partial"
             platform.update_workflow_run(
                 workflow_run_id,
@@ -218,7 +192,26 @@ async def run_durable_workflow(
             platform.audit(user_id, workspace_id, "workflow.run", workflow_run_id)
             return
 
-        outputs[node["id"]] = {"answer": step.get("answer", ""), "task_id": step.get("task_id", "")}
+        outputs[node["id"]] = step.get("output") or {
+            "answer": step.get("answer", ""),
+            "task_id": step.get("task_id", ""),
+        }
+
+        if step["status"] == "skipped":
+            # A closed condition branch: record the skip and keep going —
+            # nodes outside that branch still execute.
+            i += 1
+            platform.update_workflow_run(
+                workflow_run_id,
+                workspace_id,
+                checkpoint=_checkpoint(
+                    next_index=i, outputs=outputs, steps=steps, approvals=approvals,
+                    approval_log=approval_log, ordered=ordered, task=task,
+                ),
+                result=_result_payload(steps, outputs),
+            )
+            continue
+
         i += 1
         # checkpoint completed progress before the next step
         platform.update_workflow_run(
