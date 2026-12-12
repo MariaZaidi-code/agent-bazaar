@@ -1,0 +1,541 @@
+{
+  "suite": "ablations",
+  "generated_at": "2026-12-12T11:50:30.426320+00:00",
+  "mode": "offline",
+  "configurations": 7,
+  "selected_chain_tasks": [
+    "c01",
+    "c04",
+    "c05",
+    "c06",
+    "c07",
+    "c08",
+    "c09",
+    "c13"
+  ],
+  "failure_task": "What is the temperature in Lahore tomorrow?",
+  "metrics": {
+    "chain_success_rate": 0.75,
+    "recovery_rate": 0.8571,
+    "substitution_rate": 0.8571,
+    "avg_latency_ms": 188.6309
+  },
+  "rows": [
+    {
+      "configuration": "full",
+      "flags": {},
+      "tasks": 8,
+      "success_rate": 0.75,
+      "recovered_from_failure": true,
+      "substitution_used": true,
+      "failure_status": "completed",
+      "avg_latency_ms": 192.7788,
+      "rows": [
+        {
+          "task_id": "c01",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 391.0,
+          "success": true
+        },
+        {
+          "task_id": "c04",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 129.94,
+          "success": true
+        },
+        {
+          "task_id": "c05",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 129.34,
+          "success": true
+        },
+        {
+          "task_id": "c06",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 139.01,
+          "success": true
+        },
+        {
+          "task_id": "c07",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 92.4,
+          "success": true
+        },
+        {
+          "task_id": "c08",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 87.32,
+          "success": false
+        },
+        {
+          "task_id": "c09",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 241.0,
+          "success": true
+        },
+        {
+          "task_id": "c13",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 332.22,
+          "success": false
+        }
+      ]
+    },
+    {
+      "configuration": "no_ontology",
+      "flags": {
+        "use_ontology": false
+      },
+      "tasks": 8,
+      "success_rate": 0.75,
+      "recovered_from_failure": true,
+      "substitution_used": true,
+      "failure_status": "completed",
+      "avg_latency_ms": 214.7138,
+      "rows": [
+        {
+          "task_id": "c01",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 513.7,
+          "success": true
+        },
+        {
+          "task_id": "c04",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 130.12,
+          "success": true
+        },
+        {
+          "task_id": "c05",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 131.62,
+          "success": true
+        },
+        {
+          "task_id": "c06",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 142.19,
+          "success": true
+        },
+        {
+          "task_id": "c07",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 83.44,
+          "success": true
+        },
+        {
+          "task_id": "c08",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 93.31,
+          "success": false
+        },
+        {
+          "task_id": "c09",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 257.36,
+          "success": true
+        },
+        {
+          "task_id": "c13",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 365.97,
+          "success": false
+        }
+      ]
+    },
+    {
+      "configuration": "no_auditor",
+      "flags": {
+        "use_auditor": false
+      },
+      "tasks": 8,
+      "success_rate": 0.75,
+      "recovered_from_failure": true,
+      "substitution_used": true,
+      "failure_status": "completed",
+      "avg_latency_ms": 126.4412,
+      "rows": [
+        {
+          "task_id": "c01",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 240.13,
+          "success": true
+        },
+        {
+          "task_id": "c04",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 72.66,
+          "success": true
+        },
+        {
+          "task_id": "c05",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 68.16,
+          "success": true
+        },
+        {
+          "task_id": "c06",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 74.56,
+          "success": true
+        },
+        {
+          "task_id": "c07",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 70.74,
+          "success": true
+        },
+        {
+          "task_id": "c08",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 81.45,
+          "success": false
+        },
+        {
+          "task_id": "c09",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 153.93,
+          "success": true
+        },
+        {
+          "task_id": "c13",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 249.9,
+          "success": false
+        }
+      ]
+    },
+    {
+      "configuration": "no_trust",
+      "flags": {
+        "use_trust": false
+      },
+      "tasks": 8,
+      "success_rate": 0.75,
+      "recovered_from_failure": true,
+      "substitution_used": true,
+      "failure_status": "completed",
+      "avg_latency_ms": 212.0013,
+      "rows": [
+        {
+          "task_id": "c01",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 396.26,
+          "success": true
+        },
+        {
+          "task_id": "c04",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 122.93,
+          "success": true
+        },
+        {
+          "task_id": "c05",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 149.75,
+          "success": true
+        },
+        {
+          "task_id": "c06",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 149.52,
+          "success": true
+        },
+        {
+          "task_id": "c07",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 58.94,
+          "success": true
+        },
+        {
+          "task_id": "c08",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 86.73,
+          "success": false
+        },
+        {
+          "task_id": "c09",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 282.36,
+          "success": true
+        },
+        {
+          "task_id": "c13",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 449.52,
+          "success": false
+        }
+      ]
+    },
+    {
+      "configuration": "no_feedback",
+      "flags": {
+        "use_feedback": false
+      },
+      "tasks": 8,
+      "success_rate": 0.75,
+      "recovered_from_failure": true,
+      "substitution_used": true,
+      "failure_status": "completed",
+      "avg_latency_ms": 191.2537,
+      "rows": [
+        {
+          "task_id": "c01",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 382.17,
+          "success": true
+        },
+        {
+          "task_id": "c04",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 116.39,
+          "success": true
+        },
+        {
+          "task_id": "c05",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 130.63,
+          "success": true
+        },
+        {
+          "task_id": "c06",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 144.48,
+          "success": true
+        },
+        {
+          "task_id": "c07",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 73.02,
+          "success": true
+        },
+        {
+          "task_id": "c08",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 72.83,
+          "success": false
+        },
+        {
+          "task_id": "c09",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 305.71,
+          "success": true
+        },
+        {
+          "task_id": "c13",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 304.8,
+          "success": false
+        }
+      ]
+    },
+    {
+      "configuration": "no_substitution",
+      "flags": {
+        "use_substitution": false
+      },
+      "tasks": 8,
+      "success_rate": 0.75,
+      "recovered_from_failure": false,
+      "substitution_used": false,
+      "failure_status": "partial",
+      "avg_latency_ms": 180.3675,
+      "rows": [
+        {
+          "task_id": "c01",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 368.58,
+          "success": true
+        },
+        {
+          "task_id": "c04",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 133.39,
+          "success": true
+        },
+        {
+          "task_id": "c05",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 130.1,
+          "success": true
+        },
+        {
+          "task_id": "c06",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 124.35,
+          "success": true
+        },
+        {
+          "task_id": "c07",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 57.32,
+          "success": true
+        },
+        {
+          "task_id": "c08",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 75.14,
+          "success": false
+        },
+        {
+          "task_id": "c09",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 245.88,
+          "success": true
+        },
+        {
+          "task_id": "c13",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 308.18,
+          "success": false
+        }
+      ]
+    },
+    {
+      "configuration": "no_circuit_breaker",
+      "flags": {
+        "use_circuit_breaker": false
+      },
+      "tasks": 8,
+      "success_rate": 0.75,
+      "recovered_from_failure": true,
+      "substitution_used": true,
+      "failure_status": "completed",
+      "avg_latency_ms": 202.86,
+      "rows": [
+        {
+          "task_id": "c01",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 409.21,
+          "success": true
+        },
+        {
+          "task_id": "c04",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 130.54,
+          "success": true
+        },
+        {
+          "task_id": "c05",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 120.97,
+          "success": true
+        },
+        {
+          "task_id": "c06",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 147.54,
+          "success": true
+        },
+        {
+          "task_id": "c07",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 85.94,
+          "success": true
+        },
+        {
+          "task_id": "c08",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 95.78,
+          "success": false
+        },
+        {
+          "task_id": "c09",
+          "status": "completed",
+          "missing": [],
+          "duration_ms": 290.55,
+          "success": true
+        },
+        {
+          "task_id": "c13",
+          "status": "completed",
+          "missing": [
+            "document-qa"
+          ],
+          "duration_ms": 342.35,
+          "success": false
+        }
+      ]
+    }
+  ]
+}

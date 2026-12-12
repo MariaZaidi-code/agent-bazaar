@@ -1,0 +1,17 @@
+{
+ "specs": 8,
+ "tools_written": 8,
+ "mappings": 606,
+ "unmapped_fields": 359,
+ "failures": [],
+ "graph": {
+  "tools": 8,
+  "concepts": 179,
+  "mappings": 557,
+  "claims": 0
+ },
+ "graph_path": "C:\\Users\\HP\\Documents\\agent-bazaar\\data\\out\\graph.ttl",
+ "vector_counts": {
+  "ontology_terms": 179
+ }
+}

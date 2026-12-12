@@ -1,0 +1,56 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+config/settings.yaml
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Knowledge layer artifacts: keep the committed seed corpus and published
+# artifacts, ignore downloaded corpora, caches and runtime state.
+data/cache/
+data/specs/*
+!data/specs/seed/
+!data/specs/README.md
+!data/specs/probe_set.json
+data/vectors/
+data/memory/
+data/staging/
+data/demo/
+
+# Client, provider and interface runtime state
+data/runtime/
+app/data/uploads/
+*.db
+*.sqlite
+*.sqlite3
+reports/*
+!reports/.gitkeep
+!reports/*.json
+
+# Auditor runtime artifacts: keep the checked-in datasets, ignore generated
+# probes, baselines, ledgers and reports.
+.cache/
+outputs/*
+!outputs/.gitkeep
+live_probe_*.json
+
+*.log
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+node_modules/

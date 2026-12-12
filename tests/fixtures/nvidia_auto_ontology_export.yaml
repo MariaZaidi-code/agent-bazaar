@@ -1,0 +1,286 @@
+data_layer:
+  databases:
+  - id: 46a0de87-a54a-4f69-9818-502f3a4c579c
+    dialect: ''
+    schemas:
+    - id: 7f6166d8-d1d8-4378-b2a0-88d23d622345
+      name: main
+      database_name: ao_sample
+      tables:
+      - id: 56702e2d-f74b-40b9-90c7-b4b9d230e84b
+        name: air_quality
+        description: ''
+        pk:
+        - aqi_id
+        type: base table
+        columns:
+        - id: ca7ed7d0-9b86-4b2e-81ac-d65c9c46f7bb
+          name: aqi_id
+          description: A unique integer identifier for each air quality measurement
+            record.
+          type: INTEGER
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: 60abd8f0-bf0e-4e89-a7bf-3e2b855629ac
+          name: city_id
+          description: ''
+          type: INTEGER
+          sample_values: []
+          is_nullable: false
+          is_unique: false
+        - id: 1f911394-660c-4ef7-9baf-e200704cb8a6
+          name: measured_at
+          description: The timestamp recorded as text indicating when the measurement
+            was taken.
+          type: TEXT
+          sample_values: []
+          is_nullable: false
+          is_unique: false
+        - id: 1789316b-8f8f-4044-8bf8-f1c2b62e0324
+          name: pm25_ugm3
+          description: The measured concentration of PM2.5 particles expressed in
+            micrograms per cubic meter.
+          type: REAL
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: 82be1c3a-3951-4ba8-b924-9e3b0164653a
+          name: no2_ppb
+          description: The measured concentration of nitrogen dioxide expressed in
+            parts per billion.
+          type: REAL
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: ce320fc9-bee5-4c99-8ae0-5d4297b9ea19
+          name: aqi_index
+          description: The calculated Air Quality Index value as an integer for the
+            measurement.
+          type: INTEGER
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+      - id: 25ab27ff-721b-4500-9bcd-8ecbb1f0f139
+        name: cities
+        description: ''
+        pk:
+        - city_id
+        type: base table
+        columns:
+        - id: aacf28b6-1e34-4b38-a241-27207025e4e2
+          name: city_id
+          description: city_id uniquely identifies each city record.
+          type: INTEGER
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: 0f3867db-f42f-4537-8580-a0b1b0f4c47d
+          name: name
+          description: name contains the name of the city.
+          type: TEXT
+          sample_values: []
+          is_nullable: false
+          is_unique: false
+        - id: 0b8383f2-8a01-4a75-9b4b-84e7bd9feb03
+          name: country
+          description: country indicates the country in which the city is located.
+          type: TEXT
+          sample_values: []
+          is_nullable: false
+          is_unique: false
+        - id: a781408f-4f20-45ab-bc30-a86521a16f9e
+          name: latitude
+          description: "latitude stores the city\u2019s latitude coordinate in decimal\
+            \ degrees."
+          type: REAL
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: 30e7920d-bb95-400a-a90e-c4ed371f158f
+          name: longitude
+          description: "longitude stores the city\u2019s longitude coordinate in decimal\
+            \ degrees."
+          type: REAL
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+      - id: 3eddfa30-a715-4c3a-9293-8aff673eddc9
+        name: weather_readings
+        description: ''
+        pk:
+        - reading_id
+        type: base table
+        columns:
+        - id: 7190e4f8-c835-493b-b166-65137a873914
+          name: reading_id
+          description: Unique integer identifier for each weather observation record.
+          type: INTEGER
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: bcf4db7a-9fc5-407f-b66f-8613ce27680f
+          name: city_id
+          description: ''
+          type: INTEGER
+          sample_values: []
+          is_nullable: false
+          is_unique: false
+        - id: 45ab41ed-bc19-40e9-bcbc-b1e8683d5f8c
+          name: observed_at
+          description: Text timestamp indicating when the weather observation was
+            recorded.
+          type: TEXT
+          sample_values: []
+          is_nullable: false
+          is_unique: false
+        - id: f4faa1c1-dab0-4722-9282-28fa47512066
+          name: temperature_c
+          description: Measured temperature in degrees Celsius at the observation
+            time.
+          type: REAL
+          sample_values: []
+          is_nullable: false
+          is_unique: false
+        - id: 11e2639d-2307-4136-8003-b57bc949ad0d
+          name: humidity_pct
+          description: Relative humidity expressed as a percentage at the observation
+            time.
+          type: REAL
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: 0ae80c4c-eb88-4241-b7b7-b485a2f7e393
+          name: wind_speed_kph
+          description: Wind speed in kilometers per hour recorded for the observation.
+          type: REAL
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+        - id: 0749abfa-757c-445f-8534-890af65f5b32
+          name: precipitation_mm
+          description: Amount of precipitation in millimeters measured during the
+            observation.
+          type: REAL
+          sample_values: []
+          is_nullable: true
+          is_unique: false
+  foreign_keys:
+  - source_column_id: 60abd8f0-bf0e-4e89-a7bf-3e2b855629ac
+    target_column_id: aacf28b6-1e34-4b38-a241-27207025e4e2
+  - source_column_id: bcf4db7a-9fc5-407f-b66f-8613ce27680f
+    target_column_id: aacf28b6-1e34-4b38-a241-27207025e4e2
+  joins: []
+semantic_layer:
+  terms:
+  - id: 862fdea1-c05d-40cd-94b3-e784a538fb9b
+    name: Air Quality Measurement
+    description: A single air quality measurement record containing pollutant concentrations
+      and the calculated Air Quality Index.
+    generation_status: generated
+    generation_note: null
+    represents:
+    - 56702e2d-f74b-40b9-90c7-b4b9d230e84b
+    columns_attributes:
+    - id: 1e397a6b-d2c8-454c-a6ae-7bb477244a6a
+      name: Air Quality Index
+      description: Provides the calculated Air Quality Index integer reflecting overall
+        air quality at the measurement moment.
+      column_id: ce320fc9-bee5-4c99-8ae0-5d4297b9ea19
+    - id: 26806154-2cd3-4db5-96e8-e0daa58ea667
+      name: no2Ppb
+      description: Represents the measured nitrogen dioxide level in parts per billion
+        for that air quality observation.
+      column_id: 82be1c3a-3951-4ba8-b924-9e3b0164653a
+    - id: 74046e4b-2663-4add-81b1-da13046c4038
+      name: Record ID
+      description: Uniquely identifies each air quality measurement record with an
+        integer ID.
+      column_id: ca7ed7d0-9b86-4b2e-81ac-d65c9c46f7bb
+    - id: e229534a-59e0-4c46-b923-03281fa41888
+      name: pm25Ugm3
+      description: Captures the concentration of fine particulate matter (PM2.5) in
+        micrograms per cubic meter for the measurement.
+      column_id: 1789316b-8f8f-4044-8bf8-f1c2b62e0324
+    - id: f481c5a8-9488-438e-9d03-53aff4d1039a
+      name: Measurement Timestamp
+      description: Records the date and time when the air quality reading was taken,
+        stored as a text timestamp.
+      column_id: 1f911394-660c-4ef7-9baf-e200704cb8a6
+  - id: 15520b4f-025f-49ed-a617-682a1fcff8c0
+    name: City
+    description: A city with its name, country, and geographic coordinates.
+    generation_status: generated
+    generation_note: null
+    represents:
+    - 25ab27ff-721b-4500-9bcd-8ecbb1f0f139
+    columns_attributes:
+    - id: 612bea70-ec99-438d-a188-ce78ed2e6172
+      name: Country
+      description: The nation where the city is situated.
+      column_id: 0b8383f2-8a01-4a75-9b4b-84e7bd9feb03
+    - id: 7fbbabc5-854e-4824-8984-4bb5247f80fc
+      name: Name
+      description: The official name of the city.
+      column_id: 0f3867db-f42f-4537-8580-a0b1b0f4c47d
+    - id: 97da1946-6274-4e5d-9d64-7813a59a3301
+      name: City ID
+      description: A unique numeric identifier for each city, used to link city data
+        with air quality and weather reading records.
+      column_id: aacf28b6-1e34-4b38-a241-27207025e4e2
+    - id: a03a4cfb-e4ee-443e-bcc8-eee34c9412bc
+      name: Longitude
+      description: "The city\u2019s east\u2011west position expressed as decimal degrees\
+        \ longitude."
+      column_id: 30e7920d-bb95-400a-a90e-c4ed371f158f
+    - id: d1c2d29f-ad21-4102-8faa-f9aecfa18ea6
+      name: Latitude
+      description: "The city\u2019s north\u2011south position expressed as decimal\
+        \ degrees latitude."
+      column_id: a781408f-4f20-45ab-bc30-a86521a16f9e
+  - id: 359e01cd-d79c-4ff2-973a-69559f89c2ae
+    name: Weather Reading
+    description: A record of atmospheric conditions measured at a specific time.
+    generation_status: generated
+    generation_note: null
+    represents:
+    - 3eddfa30-a715-4c3a-9293-8aff673eddc9
+    columns_attributes:
+    - id: 3c67d40e-7f70-44eb-9ec3-4c358ee14b57
+      name: Reading ID
+      description: ''
+      column_id: 7190e4f8-c835-493b-b166-65137a873914
+    - id: 7ec9d3a9-d4c7-48c5-9d55-8f6354241f5a
+      name: Observed At
+      description: ''
+      column_id: 45ab41ed-bc19-40e9-bcbc-b1e8683d5f8c
+    - id: 852d3cc5-dddb-4f1f-9fc0-54d3b85bd890
+      name: windSpeedKph
+      description: ''
+      column_id: 0ae80c4c-eb88-4241-b7b7-b485a2f7e393
+    - id: 9390a254-ebb5-4ea2-b7bb-5558c76fdfa7
+      name: temperatureC
+      description: ''
+      column_id: f4faa1c1-dab0-4722-9282-28fa47512066
+    - id: d8ce06cf-bdf4-4893-b9f5-fdced59e252a
+      name: precipitationMm
+      description: ''
+      column_id: 0749abfa-757c-445f-8534-890af65f5b32
+    - id: fac849c0-8eb2-40dd-a4bf-4a3fb6305f6e
+      name: humidityPct
+      description: ''
+      column_id: 11e2639d-2307-4136-8003-b57bc949ad0d
+  semantic_fks:
+  - column_attribute_id: 97da1946-6274-4e5d-9d64-7813a59a3301
+    column_id: 60abd8f0-bf0e-4e89-a7bf-3e2b855629ac
+    use_in_join_paths: true
+  - column_attribute_id: 97da1946-6274-4e5d-9d64-7813a59a3301
+    column_id: bcf4db7a-9fc5-407f-b66f-8613ce27680f
+    use_in_join_paths: true
+  sql_attributes:
+    manual: []
+    table: []
+    sql: []
+    bridge_table: []
+  custom_analyses: []
+zones: []

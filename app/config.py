@@ -1,0 +1,167 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="AB_",
+        env_file=BASE_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Agent Bazaar"
+    data_dir: Path = BASE_DIR / "app" / "data"
+    runtime_dir: Path = BASE_DIR / "data" / "runtime"
+    offline_mode: bool = False
+    mcp_servers: list[str] = Field(default_factory=list)
+    request_timeout_seconds: float = 15.0
+    cache_ttl_seconds: int = 86_400
+    seed_document: bool = True
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 120
+    rate_limit_window_seconds: float = 60.0
+    secret_key: str = "agent-bazaar-dev-secret"
+    otel_enabled: bool = False
+    sentry_dsn: str = ""
+    scheduler_interval_seconds: float = 300.0
+
+    knowledge_backend: str = "auto"
+    knowledge_graph_file: Path = BASE_DIR / "data" / "out" / "graph.ttl"
+    knowledge_ontology_file: Path = BASE_DIR / "data" / "out" / "ontology.ttl"
+
+    llm_provider: str = "none"
+    llm_api_key: str | None = None
+    llm_base_url: str = "https://openrouter.ai/api/v1"
+    llm_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+    llm_timeout_seconds: float = 45.0
+    reasoning_mode: str = "hybrid"
+    require_approval: bool = False
+    ranking_top_k: int = 8
+    graph_expansion: int = 3
+    relevance_weight: float = 1.0
+    trust_weight: float = 1.0
+    contradicted_penalty: float = 0.6
+    exclude_contradicted: bool = False
+
+    pricing_policy: str = "prefer_free"
+    tier_order: list[str] = Field(default_factory=lambda: ["free", "freemium", "paid", "unknown"])
+    doc_quality_weight: float = 0.4
+    mapping_coverage_weight: float = 0.3
+    chain_fit_weight: float = 0.3
+    latency_weight: float = 0.0
+    freshness_weight: float = 0.0
+    latency_normalizer_ms: float = 1000.0
+    freshness_half_life_days: float = 30.0
+    min_rating_count: int = 3
+    rating_floor: float = 0.5
+    require_known_licence: bool = False
+
+    trust_signal_weights: dict[str, float] = Field(
+        default_factory=lambda: {
+            "probe": 1.0,
+            "call": 1.0,
+            "schema": 0.5,
+            "rating": 0.75,
+            "contradiction": 2.0,
+        }
+    )
+    trust_demotion_threshold: float = 0.40
+    trust_min_evidence: int = 3
+
+    breaker_failure_threshold: int = 2
+    breaker_cooldown_seconds: int = 30
+
+    auditor_live: bool = False
+    auditor_persist: bool = True
+
+    use_ontology: bool = True
+    use_auditor: bool = True
+    use_trust: bool = True
+    use_feedback: bool = True
+    use_substitution: bool = True
+    use_circuit_breaker: bool = True
+
+    rate_limit_per_minute: int = 180
+    session_cookie_secure: bool = True
+    csrf_enabled: bool = True
+    share_base_url: str = ""
+
+    scheduler_enabled: bool = True
+    schedule_poll_seconds: int = 60
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_starttls: bool = True
+
+    @field_validator("data_dir", "runtime_dir", mode="after")
+    @classmethod
+    def resolve_path(cls, value: Path) -> Path:
+        return value if value.is_absolute() else (BASE_DIR / value).resolve()
+
+    @property
+    def uploads_dir(self) -> Path:
+        return self.runtime_dir / "uploads"
+
+    @property
+    def auditor_dir(self) -> Path:
+        return self.runtime_dir / "auditor"
+
+    @property
+    def cache_db(self) -> Path:
+        return self.runtime_dir / "cache.db"
+
+    @property
+    def traces_db(self) -> Path:
+        return self.runtime_dir / "traces.db"
+
+    @property
+    def trust_db(self) -> Path:
+        return self.runtime_dir / "trust.db"
+
+    @property
+    def documents_db(self) -> Path:
+        return self.runtime_dir / "documents.db"
+
+    @property
+    def platform_db(self) -> Path:
+        return self.runtime_dir / "platform.db"
+
+    @property
+    def auth_db(self) -> Path:
+        return self.runtime_dir / "auth.db"
+
+    @property
+    def sample_sql_db(self) -> Path:
+        return self.runtime_dir / "sample_university.db"
+
+    @property
+    def fixtures_dir(self) -> Path:
+        return self.data_dir / "fixtures"
+
+    @property
+    def tools_file(self) -> Path:
+        return self.data_dir / "tools.json"
+
+    @property
+    def ontology_file(self) -> Path:
+        return self.data_dir / "ontology.json"
+
+    @property
+    def mcp_servers_file(self) -> Path:
+        return BASE_DIR / "config" / "mcp_servers.yaml"
+    def ensure_dirs(self) -> None:
+        for path in (self.runtime_dir, self.uploads_dir):
+            path.mkdir(parents=True, exist_ok=True)
+
+    def ablate(self, **changes: bool) -> Settings:
+        return self.model_copy(update=changes)

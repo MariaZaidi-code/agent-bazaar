@@ -1,0 +1,15 @@
+{% set section_pages = {
+  "dashboard": [("Overview", "/dashboard", "dashboard"), ("Tasks", "/tasks", "tasks"), ("Help", "/help", "help")],
+  "marketplace": [("Overview", "/marketplace", "marketplace"), ("Agents", "/agent-marketplace", "agent-marketplace"), ("Skills", "/skills", "skills")],
+  "build": [("My agents", "/my-agents", "agents"), ("Workflows", "/workflows", "workflows"), ("Execution center", "/runs", "runs")],
+  "knowledge": [("Ontology", "/ontology", "ontology"), ("Governance", "/ontology-governance", "ontology-governance"), ("Trust Center", "/trust", "library"), ("Documents", "/documents", "documents"), ("Documentation", "/docs", "docs")],
+  "operate": [("Monitor", "/monitor", "monitor"), ("Analytics", "/analytics", "analytics")],
+  "administration": [("Settings", "/settings", "settings"), ("Admin", "/admin", "admin")]
+} %}
+<nav class="filter-chips section-tabs" aria-label="Section pages">
+  {% for label, href, key in section_pages[tab_section] %}
+  {% if key != "admin" or (user is defined and user.is_admin) %}
+  <a class="filter-chip{% if page == key %} is-active{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endif %}
+  {% endfor %}
+</nav>

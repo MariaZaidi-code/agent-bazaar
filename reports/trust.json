@@ -1,0 +1,127 @@
+{
+  "suite": "trust",
+  "generated_at": "2026-12-12T11:49:42.270405+00:00",
+  "mode": "offline",
+  "scenarios": 6,
+  "metrics": {
+    "pass_rate": 0.8333,
+    "demotion_accuracy": 1.0,
+    "replay_consistency": 0.8333
+  },
+  "failures": [
+    {
+      "scenario": "t01",
+      "name": "consistent success",
+      "operations": 5,
+      "score": 0.8437,
+      "demoted": false,
+      "contradictions": 0,
+      "expected_demoted": false,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": false
+      },
+      "passed": false
+    }
+  ],
+  "rows": [
+    {
+      "scenario": "t01",
+      "name": "consistent success",
+      "operations": 5,
+      "score": 0.8437,
+      "demoted": false,
+      "contradictions": 0,
+      "expected_demoted": false,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": false
+      },
+      "passed": false
+    },
+    {
+      "scenario": "t02",
+      "name": "persistent outage",
+      "operations": 4,
+      "score": 0.1667,
+      "demoted": true,
+      "contradictions": 0,
+      "expected_demoted": true,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "t03",
+      "name": "contradicted claims",
+      "operations": 2,
+      "score": 0.1667,
+      "demoted": true,
+      "contradictions": 2,
+      "expected_demoted": true,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "t04",
+      "name": "mixed evidence",
+      "operations": 7,
+      "score": 0.6667,
+      "demoted": false,
+      "contradictions": 0,
+      "expected_demoted": false,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "t05",
+      "name": "recovery after failures",
+      "operations": 12,
+      "score": 0.6429,
+      "demoted": false,
+      "contradictions": 0,
+      "expected_demoted": false,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": true
+      },
+      "passed": true
+    },
+    {
+      "scenario": "t06",
+      "name": "weak but not demoted",
+      "operations": 2,
+      "score": 0.25,
+      "demoted": false,
+      "contradictions": 0,
+      "expected_demoted": false,
+      "checks": {
+        "demotion": true,
+        "min_score": true,
+        "max_score": true,
+        "replay_matches": true
+      },
+      "passed": true
+    }
+  ]
+}
