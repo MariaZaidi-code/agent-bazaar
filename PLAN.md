@@ -360,6 +360,12 @@ The complete page-by-page, integration, agent, workflow, A2A, security, test and
 delivery gap analysis is maintained in
 [docs/COMPREHENSIVE_PRODUCT_GAP_REPORT.md](/C:/Users/Go/agent-bazaar/docs/COMPREHENSIVE_PRODUCT_GAP_REPORT.md).
 
+## Delivery status
+
+- `maria` implementation commit: `9fee805`
+- `main` merge commit: `97699a0`
+- Both branches pushed to `origin`.
+
 ## Final implementation status
 
 - Combined weather/currency run: Working. Exact task persisted as completed with
