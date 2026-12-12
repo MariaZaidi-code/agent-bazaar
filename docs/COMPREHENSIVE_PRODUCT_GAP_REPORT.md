@@ -272,13 +272,12 @@ The remaining major gaps are:
 
 ## 13. Git and delivery status
 
-- Local commit: `a9f81fb`
+- Implementation commit: `9fee805`
+- Main merge commit: `97699a0`
 - Current branch: `maria`
 - Worktree after commit: clean
-- `maria` push attempt: blocked by Git askpass/credential forwarding failure
-- `main` merge/push: not performed
-- No unapproved commit or push may be inferred; GitHub status must be confirmed after
-  credentials are available.
+- `maria` push: completed through the authenticated GitHub CLI token
+- `main` merge/push: completed
 
 ## 14. Prioritized remaining work
 
