@@ -25,6 +25,10 @@ class ProviderResponse:
 
 
 class BaseProvider(ABC):
+    # Bump in a subclass when its output semantics change so a cache entry
+    # written by the old implementation can never be served as the new one.
+    cache_version = 1
+
     def __init__(self, spec: ToolSpec, settings: Settings, cache: Cache) -> None:
         self.spec = spec
         self.settings = settings
@@ -102,7 +106,7 @@ class BaseProvider(ABC):
                 source="mock",
                 schema_valid=False,
             )
-        cache_key = make_key(f"provider:{self.provider_id}", params)
+        cache_key = make_key(f"provider:{self.provider_id}:v{self.cache_version}", params)
         cached = self.cache.get(cache_key)
         forced_offline = self.settings.offline_mode or self.offline_forced
         if cached is not None and not (cached[1] == "fixture" and not forced_offline):

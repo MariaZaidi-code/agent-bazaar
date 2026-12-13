@@ -188,6 +188,8 @@ class DbpediaProvider(HTTPProvider):
             if isinstance(entry, dict) and entry.get("lang") == "en":
                 abstract = entry.get("value", "")
                 break
+        if not abstract:
+            raise ValueError(f"DBpedia returned no abstract for '{title}'")
         return {
             "summary": {
                 "title": title,
@@ -198,6 +200,11 @@ class DbpediaProvider(HTTPProvider):
 
     async def offline(self, params: dict[str, Any]) -> dict[str, Any]:
         title = str(params.get("title", "Ada Lovelace")).strip() or "Ada Lovelace"
+        if title.lower() != "ada lovelace":
+            raise ValueError(
+                f"No deterministic DBpedia fixture exists for '{title}'; "
+                "a live DBpedia call is required."
+            )
         return {
             "summary": {
                 "title": title,
@@ -510,7 +517,12 @@ class DictionaryProvider(HTTPProvider):
         return {"entries": entries[:5]}
 
     async def offline(self, params: dict[str, Any]) -> dict[str, Any]:
-        word = str(params.get("word", "bazaar")).strip() or "bazaar"
+        word = str(params.get("word", "bazaar")).strip().lower() or "bazaar"
+        if word != "bazaar":
+            raise ValueError(
+                f"No deterministic dictionary fixture exists for '{word}'; "
+                "a live dictionary call is required."
+            )
         return {
             "entries": [
                 {

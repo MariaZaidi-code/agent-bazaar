@@ -774,8 +774,29 @@ class ClientAgent:
                 satisfied += 1
         return round(satisfied / len(required), 6)
 
-    def _executable(self, tool: ToolSpec, policy: RankingPolicy) -> bool:
-        """Free and keyless tools may run; a tool without a profile keeps the old behaviour."""
+    def _executable(
+        self,
+        tool: ToolSpec,
+        policy: RankingPolicy,
+        *,
+        allow_mirror: bool = False,
+    ) -> bool:
+        """Free and keyless tools may run; mirrors only as breaker substitutes."""
+        # Standby mirrors exist for circuit-breaker substitution, never for
+        # direct selection while the primary is healthy: choosing one then
+        # would execute a fixture and mislabel it as the live provider.
+        is_mirror = (
+            tool.execution == "mock" or "backup" in tool.tags or tool.id.endswith("-backup")
+        )
+        if is_mirror and not allow_mirror:
+            primary_provider = tool.provider_id.removesuffix("-backup")
+            breaker_open = (
+                self.settings.use_circuit_breaker
+                and self.breakers.state(self.breakers.link_key("client", primary_provider))
+                == BreakerStatus.open
+            )
+            if not breaker_open:
+                return False
         if not self._has_profile(tool):
             return True
         facts = CandidateFacts(
@@ -871,6 +892,11 @@ class ClientAgent:
                     primary = [item for item in passing if item[0].tool.id == "document-qa"]
                     if primary:
                         passing = primary
+                preferred_tool = subgoal.slots.get("prefer_tool")
+                if preferred_tool:
+                    preferred = [item for item in passing if item[0].tool.id == preferred_tool]
+                    if preferred:
+                        passing = preferred
                 chosen = self._consensus_vote([item[0] for item in passing])
                 for candidate, bindings, checks in passing:
                     if chosen is not None and candidate is chosen:
@@ -1331,7 +1357,7 @@ class ClientAgent:
             provider = self.providers.by_tool(tool.id)
             if provider is None:
                 continue
-            if not self._executable(tool, policy):
+            if not self._executable(tool, policy, allow_mirror=True):
                 continue
             if self.settings.use_auditor and ClaimLabel.contradicted in tool.claim_labels():
                 continue
@@ -1807,6 +1833,57 @@ class ClientAgent:
                 citation = citations[0].get("name") if citations else "the uploaded document"
                 answer_text = str(payload.get("answer") or "").lstrip("\ufeff \t\r\n")
                 parts.append(f"{answer_text} (Source: {citation}.)")
+            elif capability == "GetWordDefinition" and "entries" in output:
+                entries = [
+                    item for item in output["entries"]
+                    if isinstance(item, dict) and item.get("definition")
+                ]
+                if entries:
+                    entry = entries[0]
+                    example = f" Example: {entry['example']}" if entry.get("example") else ""
+                    parts.append(
+                        f"{entry.get('word')} ({entry.get('part_of_speech') or 'definition'}): "
+                        f"{entry.get('definition')}{example}"
+                    )
+                else:
+                    parts.append("The dictionary returned no definition for that word.")
+            elif capability == "GetDBpediaSummary":
+                summary = output.get("summary") or {}
+                article = output.get("article") or {}
+                if summary and summary.get("abstract"):
+                    parts.append(
+                        f"{summary.get('title')}: {summary.get('abstract')} "
+                        f"({summary.get('url')})"
+                    )
+                elif article and article.get("extract"):
+                    parts.append(
+                        f"{article.get('title')}: {article.get('extract')} "
+                        f"({article.get('url')})"
+                    )
+            elif capability == "ValidateEmail" and "validation" in output:
+                validation = output["validation"]
+                verdict = "valid" if validation.get("valid") else "not valid"
+                parts.append(f"{validation.get('email')} is {verdict}. {validation.get('reason')}")
+            elif capability == "CheckPasswordStrength" and "password" in output:
+                password = output["password"]
+                suggestions = password.get("suggestions") or []
+                hint = f" Suggestions: {' '.join(suggestions)}" if suggestions else ""
+                parts.append(
+                    f"Password strength: {password.get('label')} "
+                    f"({password.get('score')}/4).{hint}"
+                )
+            elif capability == "TransformData" and "table" in output:
+                table = output["table"]
+                parts.append(
+                    f"Transformed {table.get('row_count', 0)} row(s) with columns "
+                    f"{', '.join(table.get('columns') or [])}."
+                )
+            elif capability == "GenerateQRCode" and "qr_url" in output:
+                parts.append(f"QR code generated for {output.get('text')}: {output.get('qr_url')}")
+            elif capability == "ShortenUrl" and "short_url" in output:
+                short = output["short_url"]
+                via = f" via {short['shortener']}" if short.get("shortener") else ""
+                parts.append(f"Short URL for {short.get('original')}: {short.get('short')}{via}")
             elif capability == "SearchNews" and "articles" in output:
                 articles = output["articles"]
                 preview = "; ".join(f"{item.get('title')} ({item.get('source')})" for item in articles[:3])
@@ -1898,6 +1975,21 @@ class ClientAgent:
                 "A provider failed during execution, so the Client recovered the chain "
                 "with a type-compatible substitute behind the circuit breaker."
             )
+        completed_steps = [
+            step for step in plan.steps
+            if step.status in {StepStatus.completed, StepStatus.substituted}
+        ]
+        fixture_steps = [step for step in completed_steps if step.source == "fixture"]
+        cached_steps = [step for step in completed_steps if step.cached and step.source != "fixture"]
+        if fixture_steps:
+            names = ", ".join(sorted({step.tool_name or step.tool_id for step in fixture_steps}))
+            parts.append(
+                f"Source disclosure: deterministic fixture data was used by {names} "
+                "because the live provider was unavailable; it is not live data."
+            )
+        elif cached_steps:
+            names = ", ".join(sorted({step.tool_name or step.tool_id for step in cached_steps}))
+            parts.append(f"Source disclosure: cached provider responses were used by {names}.")
         if status != TaskStatus.completed:
             if failures:
                 parts.append("Some steps failed: " + "; ".join(failures))

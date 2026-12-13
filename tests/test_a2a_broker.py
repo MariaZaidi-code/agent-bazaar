@@ -38,6 +38,22 @@ def test_agent_error_is_explicit() -> None:
     assert res.kind == "error" and "nope" in res.payload["error"]
 
 
+def test_failed_specialist_task_result_is_an_explicit_a2a_error() -> None:
+    b = Broker()
+    b.register_agent(
+        AgentSpec(
+            name="failed-specialist",
+            capability="Task",
+            description="handler completes but the task failed",
+            handler=lambda _payload: {"status": "failed", "answer": "No eligible tool for QueryStructuredData."},
+        )
+    )
+    res = b.route(A2ATask(capability="Task", recipient="failed-specialist"))
+    assert res.kind == "error"
+    assert "No eligible tool" in res.payload["error"]
+    assert res.payload["result"]["status"] == "failed"
+
+
 def test_pubsub_and_history() -> None:
     b = _broker()
     seen: list[str] = []

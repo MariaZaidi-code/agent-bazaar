@@ -443,6 +443,9 @@ class DocumentStore:
 
 
 class DocumentQAProvider(BaseProvider):
+    # v2: fact-bearing sentences outrank title-like matches, and the
+    # "according to X," attribution clause is excluded from scoring.
+    cache_version = 2
     def __init__(self, *args: Any, document_store: DocumentStore, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.document_store = document_store
@@ -513,18 +516,45 @@ class DocumentQAProvider(BaseProvider):
                 for document in documents
                 for first_chunk in self.document_store.get_chunks(str(document["document_id"]))[:1]
             ]
-        query_tokens = set(tokenize(question))
-        best = ""
-        best_score = 0.0
+        # "According to the uploaded brief, what is ..." — the attribution
+        # clause is not the information need. Scoring those words gives the
+        # document title an unfair advantage over the sentence with the facts.
+        focus = re.sub(
+            r"(?is)^\s*(?:according to|based on)\b.*?,\s*",
+            "",
+            question,
+        ).strip()
+        query_tokens = set(tokenize(focus or question))
+        candidates: list[tuple[float, float, str, set[str]]] = []
+        seen_sentences: set[str] = set()
         for hit in hits:
             chunk = str(hit["text"])
             score = float(hit.get("score") or 0.0)
             for sentence in SENTENCE_SPLIT.split(chunk):
-                overlap = len(query_tokens & set(tokenize(sentence)))
-                weighted = score + overlap * 0.05
-                if weighted > best_score:
-                    best = sentence.strip()
-                    best_score = weighted
+                clean = sentence.strip()
+                if not clean or clean in seen_sentences:
+                    continue
+                seen_sentences.add(clean)
+                overlap = query_tokens & set(tokenize(clean))
+                if not overlap:
+                    continue
+                coverage = len(overlap) / max(1, len(query_tokens))
+                # Retrieve rank is useful as a tie-breaker, but a title-like
+                # sentence that merely repeats the question wording must not
+                # outrank a sentence that actually contains the facts.
+                candidates.append((coverage, score, clean, overlap))
+        candidates.sort(key=lambda item: (-item[0], -item[1], len(item[2])))
+        selected: list[str] = []
+        covered: set[str] = set()
+        for coverage, score, sentence, overlap in candidates:
+            if not (overlap - covered):
+                continue
+            selected.append(sentence)
+            covered |= overlap
+            if len(selected) >= 2:
+                break
+        best = " ".join(selected)
+        best_score = coverage if candidates else 0.0
         if not best or best_score <= 0.0:
             best = str(hits[0]["text"])
             answer = f"The document does not directly answer that question. The closest passage is: {best}"

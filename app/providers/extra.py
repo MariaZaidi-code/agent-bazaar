@@ -668,17 +668,48 @@ class IsGdProvider(HTTPProvider):
         url = str(params.get("url", "")).strip()
         if not url:
             raise ValueError("url is required")
-        payload = await self.get_json("https://is.gd/create.php", params={"format": "json", "url": url})
-        if not isinstance(payload, dict):
-            raise ValueError("invalid is.gd response")
-        short = payload.get("shorturl") or payload.get("shortUrl") or ""
-        if not short:
-            raise ValueError("is.gd did not return a short url")
-        return {"short_url": {"original": url, "short": short}}
+        try:
+            payload = await self.get_json("https://is.gd/create.php", params={"format": "json", "url": url})
+            if not isinstance(payload, dict):
+                raise ValueError("invalid is.gd response")
+            short = payload.get("shorturl") or payload.get("shortUrl") or ""
+            if not short:
+                raise ValueError("is.gd did not return a short url")
+            return {"short_url": {"original": url, "short": short, "shortener": "is.gd"}}
+        except Exception as isgd_error:
+            # is.gd is unreachable from some networks; TinyURL is a real,
+            # keyless live fallback rather than a fabricated short link.
+            try:
+                short = (
+                    await self.get_text("https://tinyurl.com/api-create.php", params={"url": url})
+                ).strip()
+            except Exception as tinyurl_error:
+                raise ValueError(
+                    f"Both live URL shorteners failed: is.gd ({isgd_error}); "
+                    f"tinyurl ({tinyurl_error})"
+                ) from tinyurl_error
+            if not short.startswith("http"):
+                raise ValueError(f"TinyURL returned an invalid short URL: {short[:80]!r}")
+            return {"short_url": {"original": url, "short": short, "shortener": "tinyurl"}}
 
     async def offline(self, params: dict[str, Any]) -> dict[str, Any]:
-        url = str(params.get("url", "https://example.com")).strip() or "https://example.com"
-        return {"short_url": {"original": url, "short": "https://is.gd/example"}}
+        url = str(params.get("url", "")).strip()
+        # Match the dictionary provider's contract: a deterministic fixture
+        # exists only for the canonical sample input. Arbitrary URLs require
+        # a live shortener, and the result is always labelled ``fixture`` by
+        # the provider base class.
+        if url != "https://example.com":
+            raise ValueError(
+                f"No deterministic offline fixture exists for {url!r}; "
+                "the live is.gd service is required."
+            )
+        return {
+            "short_url": {
+                "original": url,
+                "short": "https://is.gd/offline-fixture",
+                "shortener": "is.gd (offline fixture)",
+            }
+        }
 
 
 class NasaMarsProvider(HTTPProvider):

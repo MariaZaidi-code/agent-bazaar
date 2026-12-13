@@ -59,6 +59,11 @@ def test_registry_operations_are_real(api: TestClient) -> None:
         "repair",
         "trust",
         "drift",
+        # Named specialists exposed for real A2A routing.
+        "research-agent",
+        "data-analyst-agent",
+        "api-integration-agent",
+        "document-intelligence-agent",
     }
 
     planned = registry.run("planner", {"task": "What is the weather in Lahore tomorrow?"})

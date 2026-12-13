@@ -143,6 +143,48 @@ def test_sync_run_executes_typed_nodes_with_io(client):
     assert steps[2]["answer"].strip()
 
 
+def test_failed_node_stops_downstream(client):
+    client.app.state.services.providers.force_failure("open-meteo-forecast", times=1)
+    workflow_id = _create(client, "Failure stop", _weather_tool_nodes())
+    ran = client.post(f"/api/workflows/{workflow_id}/runs", json={"input": TASK})
+    assert ran.status_code == 200, ran.text
+    run = ran.json()["run"]
+    steps = {step["step_id"]: step for step in run["steps"]}
+    assert steps["wx"]["status"] == "failed"
+    assert "out" not in steps, "a failed node must not trigger downstream steps"
+    assert run["status"] == "partial"
+
+
+def test_diamond_graph_executes_join_once(client):
+    nodes = [
+        {"id": "in", "type": "input", "depends_on": []},
+        {
+            "id": "a",
+            "type": "tool",
+            "depends_on": ["in"],
+            "config": {"tool_id": "uuid-generate", "params": {"count": 1}},
+        },
+        {
+            "id": "b",
+            "type": "tool",
+            "depends_on": ["in"],
+            "config": {"tool_id": "uuid-generate", "params": {"count": 2}},
+        },
+        {"id": "merge", "type": "merge", "depends_on": ["a", "b"]},
+        {"id": "out", "type": "output", "depends_on": ["merge"]},
+    ]
+    workflow_id = _create(client, "Diamond join", nodes)
+    ran = client.post(f"/api/workflows/{workflow_id}/runs", json={"input": "Generate identifiers."})
+    assert ran.status_code == 200, ran.text
+    run = ran.json()["run"]
+    assert run["status"] == "completed", run
+    step_ids = [step["step_id"] for step in run["steps"]]
+    assert sorted(step_ids) == ["a", "b", "in", "merge", "out"]
+    assert len(step_ids) == len(set(step_ids)), "a join node must execute exactly once"
+    merge = next(step for step in run["steps"] if step["step_id"] == "merge")
+    assert merge["output"]["count"] == 2
+
+
 def test_condition_not_matching_skips_downstream(client):
     nodes = [
         {"id": "in", "type": "input", "depends_on": []},
@@ -202,6 +244,8 @@ def test_knowledge_node_retrieves_uploaded_document(client):
     assert steps["kb"]["output"]["node_type"] == "knowledge"
     assert steps["kb"]["output"]["count"] >= 1, steps["kb"]["output"]
     assert any("zephyr" in str(item.get("snippet", "")).lower() for item in steps["kb"]["output"]["results"])
+    assert "zephyr" in steps["kb"]["output"]["answer"].lower()
+    assert "zephyr" in steps["out"]["answer"].lower()
 
 
 def test_auditor_failure_marks_run_partial(client):

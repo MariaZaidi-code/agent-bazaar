@@ -650,6 +650,7 @@ class PlatformStore:
         self._seed_flags()
         self._seed_marketplace_agents()
         self._align_seeded_agent_capabilities()
+        self._align_coordinator_capabilities()
         self._record_schema_version(2)
 
     def _secret(self) -> bytes:
@@ -856,7 +857,18 @@ class PlatformStore:
             "Coordinates document, research, data and communication handoffs between real specialist tools.",
             "orchestration",
             "Break a multi-step request into capability-specific sub-goals, hand outputs to the next step, and preserve task and handoff evidence.",
-            ["document-qa", "arxiv-search", "github-search", "hackernews-search", "university-sql", "data-transform", "uuid-generate"],
+            [
+                "document-qa",
+                "arxiv-search",
+                "crossref-works",
+                "openalex-search",
+                "semanticscholar-search",
+                "github-search",
+                "hackernews-search",
+                "university-sql",
+                "data-transform",
+                "uuid-generate",
+            ],
         ),
     ]
 
@@ -920,6 +932,41 @@ class PlatformStore:
                         "UPDATE agent_versions SET capabilities_json = ? WHERE version_id = ?",
                         (json.dumps(capabilities), row["version_id"]),
                     )
+            self._connection.commit()
+
+    def _align_coordinator_capabilities(self) -> None:
+        """Give the seeded coordinator every real research source it advertises.
+
+        Its published version originally allowed only arXiv. When the trust
+        registry demoted arXiv, a coordinator research request had no eligible
+        candidate even though three other keyless research providers were
+        registered. Only the seeded version is touched, and only to add tools.
+        """
+        aligned = [
+            "crossref-works",
+            "openalex-search",
+            "semanticscholar-search",
+        ]
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT version_id, capabilities_json FROM agent_versions "
+                "WHERE agent_id = 'agent_workflow_coordinator' AND status = 'published'"
+            ).fetchone()
+            if not row:
+                return
+            try:
+                capabilities = json.loads(row["capabilities_json"] or "[]")
+            except ValueError:
+                return
+            if not isinstance(capabilities, list):
+                return
+            missing = [tool_id for tool_id in aligned if tool_id not in capabilities]
+            if missing:
+                capabilities.extend(missing)
+                self._connection.execute(
+                    "UPDATE agent_versions SET capabilities_json = ? WHERE version_id = ?",
+                    (json.dumps(capabilities), row["version_id"]),
+                )
             self._connection.commit()
 
     @staticmethod

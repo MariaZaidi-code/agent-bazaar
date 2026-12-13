@@ -60,8 +60,23 @@ class Broker:
         self._record(handoff)
         try:
             result = self.registry.run(target, {"capability": task.capability, **task.payload})
-            msg = A2AMessage(kind="result", sender=target, recipient=task.sender, task_id=task.id,
-                             correlation_id=inbound.id, payload=result)
+            inner = result.get("result") if isinstance(result.get("result"), dict) else {}
+            if str(inner.get("status") or "").lower() == "failed":
+                # A specialist can return a TaskResult that completed its
+                # handler but failed the actual task. That is not a successful
+                # collaboration result: surface it as an explicit A2A error so
+                # a coordinator never counts a failed handoff as completed.
+                msg = A2AMessage(
+                    kind="error", sender=target, recipient=task.sender, task_id=task.id,
+                    correlation_id=inbound.id,
+                    payload={
+                        "error": str(inner.get("answer") or inner.get("error") or "Specialist task failed."),
+                        "result": inner,
+                    },
+                )
+            else:
+                msg = A2AMessage(kind="result", sender=target, recipient=task.sender, task_id=task.id,
+                                 correlation_id=inbound.id, payload=result)
         except Exception as exc:  # noqa: BLE001 - boundary; error is explicit, not fake success
             msg = A2AMessage(kind="error", sender=target, recipient=task.sender, task_id=task.id,
                              correlation_id=inbound.id, payload={"error": str(exc)})

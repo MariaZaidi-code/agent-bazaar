@@ -1353,16 +1353,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # LangGraph engine: same validated DAG, same execute_node executor —
         # adds concurrent independent branches, failure-stop conditional edges
         # and per-superstep streaming events to the ExecutionEventHub.
-        steps, outputs, status = await run_dag(
-            state,
-            ordered=ordered,
-            task=task,
-            outputs={},
-            workspace_id=workspace_id,
-            user_id=str(user["user_id"]),
-            events=getattr(state, "events", None),
-            run_id=workflow_run_id,
-        )
+        workspace_token = set_current_workspace(workspace_id)
+        try:
+            steps, outputs, status = await run_dag(
+                state,
+                ordered=ordered,
+                task=task,
+                outputs={},
+                workspace_id=workspace_id,
+                user_id=str(user["user_id"]),
+                events=getattr(state, "events", None),
+                run_id=workflow_run_id,
+            )
+        finally:
+            reset_current_workspace(workspace_token)
         result_payload = {
             "steps": steps,
             "outputs": outputs,
@@ -3512,6 +3516,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "capability": subgoal.capability,
                 "recipient": recipient,
                 "kind": route.kind,
+                "status": str(nested.get("status") or ("failed" if route.kind == "error" else "completed")),
                 "answer": str(answer) if answer is not None else "",
             }
             handoffs.append(handoff)
@@ -3525,11 +3530,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         from app.schemas import TaskStatus
 
-        final_status = (
-            TaskStatus.completed
-            if handoffs and all(h.get("kind") != "error" for h in handoffs)
-            else TaskStatus.failed
+        succeeded = bool(handoffs) and all(
+            handoff.get("kind") != "error" and handoff.get("status") in {"completed", "success"}
+            for handoff in handoffs
         )
+        final_status = TaskStatus.completed if succeeded else TaskStatus.failed
         state.traces.save_result(
             TaskResult(
                 task_id=task_id,
@@ -3553,15 +3558,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if _events is not None:
             _events.publish(
                 workspace_id,
-                "task_completed" if handoffs and all(h.get("kind") != "error" for h in handoffs) else "task_failed",
+                "task_completed" if succeeded else "task_failed",
                 kind="TaskOutcome",
                 task_id=task_id,
-                status="completed" if handoffs and all(h.get("kind") != "error" for h in handoffs) else "failed",
+                status="completed" if succeeded else "failed",
             )
 
         return {
             "task_id": task_id,
-            "status": "completed" if handoffs and all(h.get("kind") != "error" for h in handoffs) else "failed",
+            "status": "completed" if succeeded else "failed",
             "answer": "\n\n".join(dict.fromkeys(answers)) if answers else "No specialist produced a usable answer.",
             "subgoals": [item.model_dump(mode="json") for item in subgoals],
             "handoffs": handoffs,

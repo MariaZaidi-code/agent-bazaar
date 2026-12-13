@@ -200,20 +200,63 @@ async def _run_agent(
             "max_attempts": 1 + retries,
             "task_id": "",
         }
-    dependencies = {dep: outputs.get(dep, {}) for dep in deps}
-    prompt = (
-        f"Agent purpose: {installed['summary']}\n\nInstructions: {installed['instructions']}"
-        f"\n\nWorkflow input: {task}\n\nOutputs from earlier steps: "
-        f"{json.dumps(dependencies, default=str)[:8000]}"
-    )
+    configured_task = str(config.get("task") or "").strip()
+    try:
+        agent_task = (
+            str(resolve_reference(configured_task, task, outputs))
+            if configured_task
+            else task
+        )
+    except ValueError as exc:
+        return {
+            "status": "failed",
+            "answer": "",
+            "error": str(exc),
+            "input": {"task": task, "configured_task": configured_task},
+            "output": {"node_type": "agent", "error": str(exc)},
+            "attempts": 0,
+            "max_attempts": 1 + retries,
+            "task_id": "",
+        }
+    document_ids = [str(item) for item in (config.get("document_ids") or [])][:20]
+    for document_id in document_ids:
+        if not state.providers.document_store.can_access(
+            document_id, str(user_id), workspace_id, True
+        ):
+            return {
+                "status": "failed",
+                "answer": "",
+                "error": f"Selected knowledge source {document_id} is not accessible in this workspace.",
+                "input": {"task": task, "document_ids": document_ids},
+                "output": {"node_type": "agent", "error": "Selected knowledge source is not accessible."},
+                "attempts": 0,
+                "max_attempts": 1 + retries,
+                "task_id": "",
+            }
+    # The configured task (or workflow input) is the execution intent. Agent
+    # purpose and upstream outputs stay in the audit record, but are not
+    # concatenated into the task: planner intent must reflect what this step
+    # was asked to do, not words borrowed from a neighbouring agent's answer.
+    # Steps that need an upstream value reference it explicitly with
+    # ``$node.field`` in ``config.task`` and it is resolved above.
+    prompt = agent_task
     max_attempts = 1 + retries
     attempts = 0
     result = None
-    while attempts < max_attempts:
-        attempts += 1
-        result = await state.client.run(prompt, allowed_tool_ids=installed["capabilities"])
-        if result.status.value == "completed":
-            break
+    from app.core.events import reset_current_workspace, set_current_workspace
+
+    workspace_token = set_current_workspace(workspace_id)
+    try:
+        while attempts < max_attempts:
+            attempts += 1
+            run_kwargs: dict[str, Any] = {"allowed_tool_ids": installed["capabilities"]}
+            if document_ids:
+                run_kwargs["document_ids"] = document_ids
+            result = await state.client.run(prompt, **run_kwargs)
+            if result.status.value == "completed":
+                break
+    finally:
+        reset_current_workspace(workspace_token)
     status = result.status.value if result is not None else "failed"
     error = (result.error if result is not None else None) or ""
     answer = result.answer if result is not None else ""
@@ -224,7 +267,7 @@ async def _run_agent(
         "status": status,
         "answer": answer,
         "error": error,
-        "input": {"task": task, "prompt_dependencies": {dep: _compact(outputs.get(dep, {}), 800) for dep in deps}},
+        "input": {"task": agent_task, "prompt_dependencies": {dep: _compact(outputs.get(dep, {}), 800) for dep in deps}},
         "output": {"node_type": "agent", "answer": answer, "task_id": task_id},
         "attempts": attempts,
         "max_attempts": max_attempts,
@@ -406,7 +449,7 @@ async def _run_knowledge(
         "answer": answer,
         "error": "",
         "input": {"query": query, "collection_id": collection_id, "top_k": top_k},
-        "output": {"node_type": "knowledge", "query": query, "count": len(passages), "results": passages},
+        "output": {"node_type": "knowledge", "query": query, "count": len(passages), "results": passages, "answer": answer},
         "attempts": 1,
         "max_attempts": 1,
         "task_id": "",

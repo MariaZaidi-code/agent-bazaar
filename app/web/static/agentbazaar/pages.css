@@ -494,11 +494,11 @@ h1.onto-crumb{margin:0}
 /* grouped sidebar: collapsible sections (Part 14 s26) */
 .nav-group-head{border:0;background:transparent;width:100%;display:flex;justify-content:space-between;align-items:center;cursor:pointer;text-align:left;font:inherit}
 .nav-group-head:hover{color:#c7d2f5}
-.nav-group-items{display:flex;flex-direction:column;gap:4px}
-.nav-group-items.collapsed{display:none}
+.nav-group-items{display:flex;flex-direction:column;gap:4px;max-height:480px;overflow:hidden;transition:max-height .28s ease,opacity .2s ease}
+.nav-group-items.collapsed{max-height:0;opacity:0;pointer-events:none}
 .nav-caret{font-size:10px;transition:transform .18s ease}
 .nav-group-head[aria-expanded="false"] .nav-caret{transform:rotate(-90deg)}
-@media (prefers-reduced-motion:reduce){.nav-caret{transition:none}}
+@media (prefers-reduced-motion:reduce){.nav-caret,.nav-group-items{transition:none}}
 
 /* ---------- Workflow Studio: Rete.js editor (vendored rete@2.0.6, MIT) ---------- */
 .studio2 .studio-canvas{position:relative}
@@ -680,7 +680,7 @@ body{background:var(--canvas)!important;color:var(--ink)!important}
 .brand small,.workspace-switch small,.connection small{color:#AEB9B2!important}
 .workspace-switch{background:#344139!important;border-color:#435149!important;margin-bottom:12px!important;padding:10px!important}
 .workspace-dot{background:var(--emerald)!important;box-shadow:0 0 0 4px rgba(67,139,114,.18)!important}
-.nav{gap:5px!important;min-height:0}
+.nav{gap:5px!important;min-height:0;flex:1 1 auto!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:thin;padding-right:2px}
 .nav-group{margin:0}
 .nav-label{color:#AEB9B2!important;padding:7px 10px 4px!important;margin:2px 0 3px!important;font-size:9px!important;letter-spacing:1px!important}
 .nav-group-head:hover{color:#FFFFFF!important}
@@ -690,7 +690,8 @@ body{background:var(--canvas)!important;color:var(--ink)!important}
 .nav-item:hover{background:#35423A!important;color:#FFFFFF!important}
 .nav-item.active{color:#FFFFFF!important;background:var(--forest)!important;box-shadow:inset 3px 0 var(--emerald)!important}
 .nav-item.active span{color:#CFE6D8!important}
-.sidebar-bottom{margin-top:auto!important}
+.sidebar-bottom{margin-top:10px!important;flex:0 0 auto!important}
+.sidebar .brand,.sidebar .workspace-switch{flex:0 0 auto!important}
 .help-card{padding:11px!important;margin-bottom:9px!important;background:#344139!important;border-color:#46564C!important}
 .help-orbit{width:38px!important;height:38px!important;margin-bottom:7px!important;color:#CAE1D3!important;background:radial-gradient(circle,rgba(67,139,114,.38),transparent 72%)!important}
 .help-card p{color:#C0CAC3!important}

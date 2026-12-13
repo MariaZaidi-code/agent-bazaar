@@ -45,10 +45,9 @@ class MirrorProvider(BaseProvider):
     async def execute(self, params: dict[str, Any]) -> dict[str, Any]:
         if self.settings.offline_mode or self.primary.offline_forced:
             return await self.primary.offline(params)
-        try:
-            return await self.primary.execute(params)
-        except Exception:
-            return await self.primary.offline(params)
+        # Propagate the primary error so ProviderBase records the fallback
+        # source honestly instead of labelling a fixture as live data.
+        return await self.primary.execute(params)
 
     async def offline(self, params: dict[str, Any]) -> dict[str, Any]:
         return await self.primary.offline(params)

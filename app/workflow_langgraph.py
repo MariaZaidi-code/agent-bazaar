@@ -33,6 +33,7 @@ import time
 from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
 
 from app.workflow_nodes import execute_node
 
@@ -87,22 +88,16 @@ async def run_workflow_graph(
     graph_name: dict[str, str] = {nid: f"n{i}" for i, nid in enumerate(nodes)}
     real_id: dict[str, str] = {name: nid for nid, name in graph_name.items()}
 
-    children: dict[str, list[str]] = {nid: [] for nid in nodes}
-    roots: list[str] = []
-    for nid, node in nodes.items():
-        deps = [str(dep) for dep in (node.get("depends_on") or [])]
-        valid_deps = [dep for dep in deps if dep in nodes]
-        if not valid_deps:
-            roots.append(nid)
-        for dep in valid_deps:
-            children[dep].append(nid)
-
     builder = StateGraph(WorkflowState)
 
     def _make_node(node: dict[str, Any]):
         node_id = str(node["id"])
 
         async def _run(current: WorkflowState) -> dict[str, Any]:
+            if current.get("failed_nodes"):
+                # A static edge can still deliver a downstream trigger after a
+                # sibling/parent failed. Do not execute it: end this branch.
+                return Command(goto=END, update={})
             if events is not None:
                 events.publish(
                     workspace_id,
@@ -122,38 +117,33 @@ async def run_workflow_graph(
                 workspace_id=workspace_id,
                 user_id=user_id,
             )
-            update: dict[str, Any] = {"steps": [step]}
             if step.get("status") == "failed":
-                # A failed step produced no usable value — keep it out of
-                # outputs (same contract as the sequential loop) and mark it
-                # so conditional edges stop the run.
-                update["failed_nodes"] = [node_id]
-            else:
-                update["outputs"] = {node_id: _step_output(step)}
-            return update
+                # A failed step produced no usable value. Returning a Command
+                # supersedes this node's static edge and routes straight to
+                # END, so no downstream join ever sees all of its parents.
+                return Command(
+                    goto=END,
+                    update={"steps": [step], "failed_nodes": [node_id]},
+                )
+            return {"steps": [step], "outputs": {node_id: _step_output(step)}}
 
         return _run
 
     for nid, node in nodes.items():
         builder.add_node(graph_name[nid], _make_node(node))
 
-    for root in roots:
-        builder.add_edge(START, graph_name[root])
-
-    def _make_router(nid: str):
-        kids = [graph_name[child] for child in children.get(nid, [])]
-
-        def router(current: WorkflowState) -> list[str]:
-            # One failure anywhere stops the run (the sequential engine's
-            # contract): route to END instead of the node's children.
-            if current.get("failed_nodes"):
-                return [END]
-            return kids or [END]
-
-        return router
-
-    for nid in nodes:
-        builder.add_conditional_edges(graph_name[nid], _make_router(nid))
+    # Static edges, with multi-parent dependencies expressed as a joining edge
+    # (``add_edge([a, b], child)``) so the child runs exactly once after every
+    # parent has completed. Routing each parent to the child separately made
+    # merge/output nodes execute once per parent.
+    for nid, node in nodes.items():
+        deps = [str(dep) for dep in (node.get("depends_on") or []) if str(dep) in nodes]
+        if not deps:
+            builder.add_edge(START, graph_name[nid])
+        elif len(deps) == 1:
+            builder.add_edge(graph_name[deps[0]], graph_name[nid])
+        else:
+            builder.add_edge([graph_name[dep] for dep in deps], graph_name[nid])
 
     compiled = builder.compile()
 

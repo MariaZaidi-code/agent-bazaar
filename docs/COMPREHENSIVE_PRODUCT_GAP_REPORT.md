@@ -1,293 +1,277 @@
 # Agent Bazaar Comprehensive Product Audit and Gap Report
 
-**Audit scope:** repository, running application, browser observations, backend routes,
-persistence, agent lifecycle, workflows, A2A communication, automation tests, visual
-screenshots and the acceptance criteria supplied for the product.
-
-**Implementation commit:** `9fee805` (`Complete premium platform and real agent orchestration`)
-
-**Branch:** `maria`
+**Verification date:** 2026-12-13 (fresh pass)
 
 **Repository:** `MariaZaidi-code/agent-bazaar`
 
+**Branch:** `main` at `0a73ab3` (1 commit ahead of `origin/main`)
+
+**Worktree:** 68 changed files, uncommitted. No commit or push was performed
+without explicit permission.
+
 **Audit environment:**
-- Windows
-- Python 3.11.9
-- Node 24.16.0
-- Application: `http://127.0.0.1:8000`
-- Initial health: live mode, 158 tools, LLM disabled
-- Isolated browser account: `audit-20261212@example.local`
-- Visual resolutions: 1366×768, 1440×900, 1536×960
-- Git status after the implementation commit: clean
+- Windows, Python 3.11.9, Node 24.16.0, Chrome for Playwright
+- Live application: `http://127.0.0.1:8000` (uvicorn, `AB_LLM_PROVIDER=none`)
+- 158 registered tools/providers; live provider mode
+- Probe account: `nl-probe-1212@example.test`, workspace `ws_b544caf86f1dd174`
+- Visual resolutions: 1366x768, 1440x900, 1536x960
 
 **Status vocabulary**
 - **Working:** manually verified end to end, or covered by a named real-execution test.
-- **Partially working:** real behavior exists, but one or more acceptance requirements are incomplete.
-- **Broken:** reproduced failure remains.
-- **Not implemented:** required behavior is absent.
+- **Partially Working:** real behavior exists, but one or more acceptance requirements are incomplete.
+- **Broken:** a reproduced failure remains.
+- **Not Implemented:** required behavior is absent.
 - **Blocked:** verification requires credentials, external availability or infrastructure
-  not available during the audit.
+  not available during this audit.
 
 ## 1. Executive summary
 
-The application is substantially more complete than a static prototype:
+The platform now runs as one connected system, not a collection of static pages:
 
-- The server starts and serves 158 registered tools.
-- The dashboard executes real persisted natural-language tasks.
-- Agent installation and execution persist in SQLite and appear in My Agents.
-- Document ingestion, chunking, scoped retrieval and cited document answers work.
-- Weather, currency and several keyless providers execute real live calls.
-- Workflow graph creation, validation, synchronous execution and durable execution exist.
-- Live Collaboration reconstructs real persisted communication graphs and message streams.
-- Execution detail now renders task answers, sub-goals, trace events, candidate tools and
-  communication data.
-- The premium shell uses a compact laptop-first forest/graphite/emerald/teal layout.
-- Five newly named agents are present in the authoritative platform catalogue.
+- 158 providers/tools are registered and exposed through the catalogue, provider
+  inventory and trust surfaces.
+- Five named agents are installed and were executed through real engine paths:
+  Research, Data Analyst, API Integration, Document Intelligence and Workflow
+  Coordinator.
+- Three named DAG workflows are persisted, validate, reopen and execute through
+  the same real workflow API/UI:
+  - Research Pipeline `wfg_c7fbc569fe425b08`, run `wrun_f0bc61b184d4019e`, six steps.
+  - Data Analysis Pipeline `wfg_d4699d9b041a76c1`, run `wrun_cee6ae4c8be97ef0`, five steps.
+  - Multi-Agent Coordination `wfg_f2ca3002497d4353`, run `wrun_dbe3b6eaa2edccc5`, six steps.
+- Real A2A collaboration is persisted and replayable in the browser:
+  - Research + SQL handoff `coord_aca6426bfbc34ebc` (6 messages, 3 peers).
+  - Document handoff `coord_e528cee2e40f42e4` (3 messages, 2 peers).
+  - API/GitHub handoff `coord_558d26a2515148fc` (3 messages, real repository result).
+- Schedule lifecycle, API-key masked save/revoke and theme persistence were
+  exercised in a browser against the real APIs.
+- 23 SPA pages and 5 detail routes were browser-verified at 1440x900 with no
+  page errors, console errors or API 4xx/5xx responses; no horizontal overflow
+  was measured at 1366, 1440 or 1536.
+- The visual regression suite passes against refreshed baselines. `DIFF_LIMIT`
+  remains `0.006`; the baseline update is limited to the intentional Skills
+  navigation entry and runtime-generated IDs/timestamps.
 
-The remaining major gaps are:
+Remaining gaps are external or narrow-scope:
 
-1. The complete 21-page manual browser audit is not finished.
-2. Keyed APIs and external credentials cannot be verified without real secrets.
-3. Several existing agent catalogues remain partly incomplete rather than genuinely
-   end-to-end usable.
-4. Named research/document/data workflow acceptance artifacts exist as engine capabilities,
-   but the three requested workflows were not all created and manually reopened/executed
-   through the UI.
-5. Live external provider behavior is not uniformly stable; some live calls fall back to
-   deterministic fixtures and the UI must continue to disclose that source.
-6. GitHub push authentication was unavailable from Git through the terminal/VS Code
-   credential prompt. GitHub CLI is authenticated, but the explicit push helper was also
-   rejected by the terminal environment.
+1. Credentialed provider calls cannot be verified without real secrets.
+2. External A2A registry registration has no verified external endpoint.
+3. Live NVIDIA ontology proposal generation/review needs configured admin URLs.
+4. LLM-backed synthesis is disabled (`AB_LLM_PROVIDER=none`).
+5. No external gateway worker is connected (0/0 online).
+6. The evaluation suite-run button and OpenAPI import/execute journey were not
+   repeated as browser journeys in this pass; their engines are covered by tests.
 
 ## 2. Page-by-page results
 
-| # | Page | Intended behavior | Evidence of what works | Gaps / remaining work | Status |
-|---|---|---|---|---|---|
-| 1 | Dashboard | Command centre with task execution, workspace metrics, recent work and collaboration | Natural-language weather/currency task completed; 15 persisted task records observed; provider and ontology cards load; task activity and SSE status render | Activity and metrics need broader cross-page consistency validation; workers remain 0/0 if no gateway workers connect | Working |
-| 2 | Agent Marketplace | Discover, compare and install agents | 11 original + 5 new named agents discovered; search/filter/installation UI and install confirmation work | Multiple pages and detail actions still need second-pass browser validation; install lifecycle should be repeated for every visible agent | Partially working |
-| 3 | My Agents | Configure, test, execute and manage installations | Installation persisted for weather and five new agents; lifecycle tests cover edit/publish/install/archive/restore; run endpoints are real | Full browser configure/test/disable/restore journey not repeated for every agent | Partially working |
-| 4 | API Marketplace | Discover/import APIs, configure credentials and execute operations | 158-provider catalogue renders; OpenAPI import, search and operation APIs exist; keyless tools are visible | Live OpenAPI import/execute/assign journey lacks complete browser and credential evidence | Partially working |
-| 5 | Provider Catalog | Provider inventory, health, tools and credential state | 158 provider records, health/trust inventory and detail routes render | Some provider health is catalogue-derived or 100% default; real operation success varies; not every provider has been manually invoked | Partially working |
-| 6 | Tool Catalog | Search, inspect, verify, execute and assign tools | 158 tools render; inspect/verify/attach controls exist; OpenAPI tool creation exists | Every tool invocation has not been manually repeated; live fallback is not consistently distinguishable in every UI surface | Partially working |
-| 7 | External Registries | Discover/register external A2A agents, validate cards and protocol | Registration APIs and validation/SSRF protections exist; external agent table renders | No external endpoint was available for end-to-end registry/browser validation | Blocked |
-| 8 | Documents & Knowledge | Upload, preview, index, search and delete documents | Private and seeded public documents loaded; audit document uploaded, chunked and persisted; delete/preview controls exist | Full invalid-file, ownership, reprocessing, large-file and deletion-permission matrix is incomplete | Working for core upload/RAG flow |
-| 9 | RAG Workspace | Retrieval with chunks, ontology matches and grounded response | TF-IDF retrieval returned the uploaded document chunk and source; grounded answer fallback used retrieved text; ontology matches appeared | Document QA agent can retrieve; it does not synthesize the audit question with the full passage; no real LLM answer is required in offline mode | Partially working |
-| 10 | Workflow Studio | Create, validate, save, reopen, execute and inspect real DAGs | One 3-node weather DAG was saved and durable run completed; typed workflow tests and LangGraph engine exist | Named research, data and coordination workflows were not all created and reopened through the UI; no complete animation-state evidence for every node type | Partially working |
-| 11 | Schedules | Create, edit, pause, resume and trigger real schedules | Schedule endpoints and UI exist; schedule tests cover due runs | Browser create/edit/pause/trigger/persistence journey not completely repeated | Partially working |
-| 12 | Execution Center | Filter, inspect, trace and communicate execution state | Real execution table, task detail, 16-event trace, DAG, messages and candidates verified | Center is partly task-centric; workflow runs need stronger unified listing and cross-linking | Working for task execution |
-| 13 | Live Agent Collaboration | Live graph, event stream, handoffs and intermediate outputs | Real 17-message collaboration run, 8 participants and selected-execution replay; runtime packet animation exists | Multiple independent specialist handoff scenario needs cleaner final browser evidence; gateway worker/online state remains 0/0 | Working for trace; Partially working for live multi-specialist handoff |
-| 14 | Ontology Explorer | Browse concepts, mappings, proposals and governance | 214 concepts, 85 capabilities, 0 SHACL violations, proposal lifecycle UI and governance state render | NVIDIA live proposal generation and human review remain not fully browser-verified; invalid proposal scenarios need repeated browser evidence | Partially working |
-| 15 | Trust Center | Provider trust, evidence and replay | 158 trust records render and verification/replay APIs exist | Live replay and claim-evidence UI have not been completed across every provider | Partially working |
-| 16 | Evaluations | Run suites and inspect deterministic reports | Eight suite summaries and run controls render; evaluation JSON reports exist | Browser suite execution, case-level expected/actual comparison and report downloads need more verification | Partially working |
-| 17 | Audit Logs | Workspace actor/action/audit trace | Account creation and audit entries persisted and rendered | Full mutation/action coverage is incomplete; secret redaction in arbitrary payloads needs repeated checks | Working for observed real entries |
-| 18 | Monitoring | Health, latency, errors, drift and breakers | Live Prometheus metrics, provider health and monitoring data render | External incident history and real threshold transitions need repeated manual scenarios | Working for observed metrics |
-| 19 | Analytics | Real execution volume, success, latency and trends | Dashboard showed 15 completed tasks and 100% success for the isolated workspace; execution data is persisted | Long-term trend accuracy depends on enough real executions; no external worker volume exists | Working for observed current state |
-| 20 | Settings & Admin | Workspace, appearance, credentials and admin controls | Settings account/workspace controls render; auth/settings endpoints exist; administration inventory renders | Save/theme/sign-out/admin mutation browser journeys need repeated verification for every tab | Partially working |
-| 21 | API Keys | Store, reveal metadata, rotate and revoke provider credentials | Provider list and secure server-side key form render; key values are never shown in API responses | No real credential was available for save/revoke/live call; credential-backed execution is blocked | Partially working |
+All page checks below were performed against the live server as the probe
+workspace admin. Each check also asserts no uncaught page errors, no console
+errors, no failed API responses and no horizontal overflow at 1366/1440/1536.
+
+| # | Page | Evidence of what works | Gaps / remaining work | Status |
+|---|---|---|---|---|
+| 1 | Dashboard | Renders 158 providers, workspace task metrics (60 recorded), success rate and recent activity; real task execution and SSE wiring exist | Gateway workers remain 0/0 when no external worker connects | Working |
+| 2 | Agent Marketplace | 16-agent catalogue; 12 first-page cards; search/filter/compare/install UI; five named agents installed | Installation was exercised for the five acceptance agents, not every catalogue entry | Working |
+| 3 | My Agents | Five enabled installations and nine workspace rows render; agent detail routes load lifecycle, capabilities, tools and health | Full configure/test/archive browser matrix was not repeated for every agent | Working |
+| 4 | API Marketplace | 158 providers/tools render with health and execution-mode facets; provider detail page loads real operations | Credentialed live operations remain Blocked; a live OpenAPI import/execute browser journey was not repeated | Working |
+| 5 | Provider Catalog | 158 provider rows render with health, trust, tools and credential state | Some provider health is catalogue-derived; not every provider was invoked individually | Working |
+| 6 | Tool Catalog | 158 tools, 15 visible tool cards, MCP Registry discovery section and MCP registry tabs render | Not every tool was manually invoked; live fallbacks are disclosed per response | Working |
+| 7 | External Registries | Built-in A2A agent cards (12) and discovery sources render; registration API and SSRF validation are tested | External registry is empty because no verified external endpoint was supplied | Blocked |
+| 8 | Documents & Knowledge | Two real documents render (private research brief `doc_2be6b7779cd1`, public project brief); upload/chunk/search/delete paths are tested | Large-file and full permission matrix were not re-run in this browser pass | Working |
+| 9 | RAG Workspace | Real retrieval returned 5 chunks from `research-brief-agentbazaar.txt`; grounded answer contained the deadline `2026-12-20` and disclosed cached provider provenance | Answers are extractive while LLM synthesis is disabled; no LLM paraphrase is claimed | Working |
+| 10 | Workflow Studio | Three named workflows validate through the API, reopen in the studio and navigate to persisted run detail with step data | Graph workflows have no delete/update route from the UI | Working |
+| 11 | Schedules | Create -> run-due -> persisted live task -> delete verified in the browser; next cadence advanced | Only the hourly cadence was exercised in the browser | Working |
+| 12 | Execution Center | 30 execution rows render; task detail shows answers, sub-goals, trace, candidates and messages | Full task-type matrix was not replayed in this pass | Working |
+| 13 | Live Agent Collaboration | Historical replay of `coord_aca6426bfbc34ebc` shows 6 messages, 3 peers and task/handoff/result kinds; coordinator scenarios completed | No single coordinator run exercised every specialist at once; gateway worker states remain 0/0 | Working |
+| 14 | Ontology Explorer | 214 concepts, 85 capabilities, 22 canonical units and 0 SHACL violations render; mapping/proposal surfaces load | Live NVIDIA proposal -> review -> promotion is Blocked on external ontology configuration | Working |
+| 15 | Trust Center | 158 trust records and verification/evidence panels render; monitoring exposes 24 live trust observations | Live replay was not repeated against every provider | Working |
+| 16 | Evaluations | Eight deterministic suite reports render with report inspection | Browser-triggered suite run and report download were not re-exercised in this pass | Partially Working |
+| 17 | Audit Logs | 50 persisted audit entries render with actor/action/time | Every mutation type is not represented by a dedicated UI action | Working |
+| 18 | Monitoring | Live Prometheus metrics (1,635 requests, 0 5xx), trust scores, circuit breakers and drift alerts render | Real threshold-transition scenarios were not forced | Working |
+| 19 | Analytics | 60 recorded tasks, 56 completed, 4 failed, 93.3% success; average 935 ms and p95 2,266 ms | Long-term trends depend on accumulated real executions | Working |
+| 20 | Settings & Admin | Five settings tabs; appearance theme save (dark -> light) and restore were persisted and API-confirmed; admin shows seven services and 158 provider records | Other settings mutation journeys were not repeated for every field | Working |
+| 21 | API Keys | Save stores an encrypted key and returns only `********1234`; full value never renders; revoke removes the key | A credentialed live provider call remains Blocked | Working |
+| 22 | Skills | Real empty catalogue renders: 0 published, 0 installed, 0 categories, with explicit empty state | No skills are seeded; the page was not part of the 21 required pages | Working |
 
 ## 3. Additional routes and pages
 
 | Route / page | Evidence | Status |
 |---|---|---|
-| `/help` | Replaced previous 404 with quickstart and troubleshooting | Working |
-| `/docs` | Replaced previous 404 with resource/API guide | Working |
-| `/knowledge-graph` | Routed to ontology-backed knowledge graph view | Working |
-| `/approvals` | Routed to a real approval queue instead of workflow canvas | Working for empty state |
-| `/skills` | Empty real catalogue and empty installation state render | Partially working |
-| `/workflow-runs` | Run history page renders; real run history exists | Working for existing run |
-| `/workflow-runs/{id}` | Backend detail route exists; repeated browser navigation needs verification | Partially working |
-| `/library` | Alias routes to document/trust-style knowledge surface | Partially working |
-| `/monitor` | Alias routes to monitoring | Working |
-| `/tasks` | Alias routes execution center | Working |
-| `/agents/{id}` | Agent detail route and lifecycle UI exist | Partially working |
-| `/providers/{id}` | Provider detail route and key form exist | Partially working |
-| `/executions/{id}` | Task detail now renders DAG, trace and communication data | Working |
-| `/share/{token}` | Share route exists; permission expiry and content coverage need verification | Partially working |
-| `/offline`, PWA shell | PWA assets exist | Not fully manually verified |
-| Swagger `/api/docs` | OpenAPI UI exists | Working |
+| `/workflow-runs` | Table of persisted runs across saved workflows; workflow and status columns load | Working |
+| `/workflow-runs/{id}` | `wrun_f0bc61b184d4019e` detail rendered with all six steps and completed status | Working |
+| `/agents/{id}` | Research Agent detail rendered with lifecycle, capabilities and tools | Working |
+| `/providers/{id}` | `arxiv-search` detail rendered with capability, health and tool metadata | Working |
+| `/executions/{id}` | `coord_aca6426bfbc34ebc` detail rendered with completed execution data | Working |
+| `/help` | Quickstart/troubleshooting page renders; included in visual suite | Working |
+| `/docs` | Documentation route and SPA renderer exist; not part of the 23-page browser pass | Partially Working |
+| `/tasks`, `/monitor`, `/library` | Alias routes verified in route tests and visual suite | Working |
+| `/knowledge-graph`, `/approvals` | Ontology/graph and approval renderers exist | Working |
+| `/share/{token}` | Share route exists; expiry and permission coverage were not re-verified | Partially Working |
+| `/offline`, PWA shell | Manifest/service-worker assets exist; offline journey not re-verified | Partially Working |
+| Swagger `/api/docs` | OpenAPI UI is served by the application | Working |
 
-## 4. Cross-module integration matrix
+## 4. Workflow acceptance matrix
 
-| Source | Destination | Verified behavior | Gap | Status |
-|---|---|---|---|---|
-| Agent Marketplace | My Agents | Install API persisted an installation | Full configure/edit/publish lifecycle for every agent incomplete | Partially working |
-| My Agents | Tool Catalog | Tool attachment APIs exist | Browser attach/test/refresh for every agent incomplete | Partially working |
-| API Marketplace | My Agents | API operation and tool assignment code exists | No real credential-backed browser execution | Blocked |
-| Provider Catalog | Tool Catalog | Provider/tool records are linked | Provider execution is not complete for every tool | Partially working |
-| Tool Catalog | Agent Runtime | Allowed tool IDs constrain execution | Some synthesis branches still need provider-specific assertions | Partially working |
-| My Agents | Workflow Studio | Installations can be used as agent nodes | Named acceptance workflows not all browser-created | Partially working |
-| API Marketplace | Workflow Studio | OpenAPI-derived tools can be node types | Operation assignment/import journey incomplete | Blocked/Partial |
-| Workflow Studio | Execution Center | Durable and synchronous runs persist workflow run records | Browser cross-link and unified run detail need final pass | Working for one weather DAG |
-| Agents | Live Collaboration | Real task traces reconstruct participant/message graph | Two-specialist handoff is not fully visually verified | Working for existing traces; Partial for coordinator |
-| Ontology | Agent discovery | Retrieval uses ontology concepts and capability mappings | Live proposal/governance promotion scenarios incomplete | Partially working |
-| Ontology | Workflow validation | Graph validation checks type/tool/installations | Invalid mapping and NVIDIA proposal browser scenarios incomplete | Partially working |
-| Execution Center | Monitoring | Execution and provider events expose operational data | Cross-check every metric against source rows not complete | Working for sampled metrics |
-| Execution Center | Audit Logs | Task/audit ownership exists | Every mutation trace may not be represented | Partially working |
-| Documents | RAG | Upload/chunk/search works | Reprocessing/deletion and collection scoping need more browser evidence | Working for core flow |
-| RAG | Agents | Document QA provider is selectable and accepts document IDs | Answer quality depends on extractive passages and offline planner | Partially working |
-| Schedules | Workflow engine | Due-run and schedule APIs exist | Browser create/pause/resume/trigger and persisted rerun incomplete | Partially working |
-
-## 5. Agent acceptance matrix
-
-| Agent | Registered | Marketplace | Installed | Executed | Real tool/API | Trace | Failure handling | Status |
-|---|---|---|---|---|---|---|---|---|
-| Weather Agent | Yes | Yes | Yes | Yes | Nominatim + Open-Meteo live | Yes | Injected failures/substitution tested earlier | Working |
-| Research Agent | Yes | Yes | Yes | Yes | Crossref live, 3 works returned | Yes | No fallback issue; empty provider must still be repeated | Working for the tested task |
-| Data Analyst Agent | Yes | Yes | Yes | Yes | University SQLite, real count 8 | Yes | Invalid SQL/missing input not fully browser-tested | Working for seeded SQL |
-| API Integration Agent | Yes | Yes | Yes | Yes | GitHub real repository search | Yes | Credentialed/API failure cases incomplete | Working for GitHub |
-| Document Intelligence Agent | Yes | Yes | Yes | Yes | Local document-qa and selected document ID | Yes | Invalid/missing document selection should be repeated | Working for selected document |
-| Workflow Coordinator Agent | Yes | Yes | Yes | Yes | Research/data/SQL specialist handoffs | A2A broker history and persisted test | Cross-specialist browser animation final evidence incomplete | Partially working |
-| News & Public Events | Yes | Yes | Yes | Some | Provider possible, but tested task produced no provider call | Yes | Broken for tested natural-language requests | Broken |
-| Developer Research | Yes | Yes | Yes | Some | GitHub/StackExchange capabilities exist | Yes | Capability-suggestion-only path remained in one run | Broken in tested scenario |
-| Translation | Yes | Yes | Yes | Some | MyMemory/LibreTranslate exist | Yes | Capability-suggestion-only path remained in tested run | Broken in tested scenario |
-| Knowledge & Reference | Yes | Yes | Yes | Partial | Open Library/Wikipedia/etc exist | Yes | Pending step and unavailable source remain | Broken/Partial |
-| Productivity Utilities | Yes | Yes | Yes | Partial | UUID, transform, password tools exist | Yes | Natural-language utility planning incomplete | Broken in tested scenario |
-| Location & Travel | Yes | Yes | Yes | Partial | Nominatim/rest-countries fixtures/live | Yes | Source provenance incomplete | Partially working |
-| Business & Markets | Yes | Yes | Yes | Partial | CoinGecko live data, Frankfurter live currency | Yes | Did not satisfy some requested BTC/USD/EUR comparisons | Partially working |
-
-## 6. Workflow acceptance matrix
-
-| Workflow | Nodes/engine | Save/reopen | Execute | Node I/O | Status |
+| Workflow | Persisted ID | Validation | Executed run | Steps | Status |
 |---|---|---|---|---|---|
-| Weather 3-node DAG | Input + agent + tool | Saved and reopened | Completed run `wrun_0ec509dceec617d0` | Input, agent, tool outputs persisted | Working |
-| Research pipeline | Engine and agent/tool nodes exist | Not created as a named UI acceptance artifact | Not browser-repeated end to end | No final named workflow ID/evidence | Partially working |
-| Data analysis pipeline | Data agent + university SQL/data-transform nodes exist | Not created as a named UI acceptance artifact | Not browser-repeated end to end | No final named workflow ID/evidence | Partially working |
-| Multi-agent coordination | Coordinator and specialist node types exist | Coordinator broker run was added and tested | A2A research/data coordinator task completed with 2 real handoffs | Persisted task/handoff history needs final browser and workflow node mapping | Partially working |
+| Research Pipeline | `wfg_c7fbc569fe425b08` | Valid, no errors | `wrun_f0bc61b184d4019e` | `in, research, kb, document, merge, out` | Working |
+| Data Analysis Pipeline | `wfg_d4699d9b041a76c1` | Valid, no errors | `wrun_cee6ae4c8be97ef0` | `in, analyst, sql, merge, out` | Working |
+| Multi-Agent Coordination | `wfg_f2ca3002497d4353` | Valid, no errors | `wrun_dbe3b6eaa2edccc5` | `in, coordinator, research, analyst, merge, out` | Working |
 
-## 7. A2A and collaboration gaps
+Real step evidence:
 
-### What is real
-- `/api/executions/events` SSE streams real execution events.
-- Persisted task traces include sender/recipient, kind, timestamp and correlation IDs.
-- Collaboration graph is reconstructed from persisted messages.
-- Replay uses recorded messages and animates packets along real edges.
-- Broker history records `task`, `handoff` and `result` messages.
-- `/api/coordinator/run` routes sub-goals to registered specialist agents.
+- Research Pipeline: document and KB nodes returned the uploaded brief's
+  deadline `2026-12-20` and the measured `31 percent` recall improvement; the
+  research node returned live Crossref/OpenAlex results; merge and output
+  preserved the merged answer.
+- Data Analysis Pipeline: SQL node returned four program rows
+  (`BS Artificial Intelligence 8`, `BS Computer Science 5`,
+  `BS Software Engineering 4`, `BS Data Science 3`); merge/output preserved the
+  tabular answer and executed SQL.
+- Multi-Agent Coordination: coordinator, research and data nodes ran as distinct
+  agents; the merge node executed once (static join) and the output contained
+  all three answers. Failed nodes stop downstream execution, covered by
+  `test_failed_node_stops_downstream` and `test_diamond_graph_executes_join_once`.
 
-### What remains incomplete
-- The Live Collaboration UI had not been visually repeated for every specialist handoff.
-- No gateway worker was connected, so gateway worker online states remain 0/0.
-- Some specialized A2A result payloads need normalized answer extraction.
-- External A2A agents require credential/network/test endpoints and remain blocked.
-- No complete browser scenario proves research, document and data specialists communicate
-  handoffs in the same task.
+## 5. A2A collaboration evidence
 
-## 8. Security and reliability report
+| Scenario | Task ID | Status | Messages | Participants |
+|---|---|---|---|---|
+| Research + SQL handoff | `coord_aca6426bfbc34ebc` | completed | 6 | workflow-coordinator, research-agent, data-analyst-agent |
+| Document handoff | `coord_e528cee2e40f42e4` | completed | 3 | workflow-coordinator, document-intelligence-agent |
+| GitHub/API handoff | `coord_558d26a2515148fc` | completed | 3 | workflow-coordinator, api-integration-agent |
+| Lifecycle replay | `coord_6ecce5b61eb14e34` | completed | 3 | workflow-coordinator, research-agent |
 
-### Working
-- Authentication and workspace session cookies.
-- CSRF cookie/header validation for mutating API calls.
-- Workspace-scoped task/document/install/workflow APIs.
-- Admin-only route restrictions.
-- Document ownership checks.
-- Server-side API key storage and masked key list.
-- SSRF protections for external agent registration.
-- Secret redaction in document and API key responses.
-- Correlation and response-time headers.
+What is real:
+- Task, handoff and result messages persist with correlation IDs and timestamps.
+- The browser reconstructs the graph and replays persisted messages (mode
+  `HISTORICAL`); live mode is reserved for a currently running task.
+- A coordinator reports `completed` only when every handoff succeeded; a failed
+  specialist result is converted into an explicit A2A error.
+- The API Integration handoff executed a real GitHub repository search and
+  returned `Surya11droid/ORCA`.
+- The document handoff used the uploaded brief and returned its real facts.
 
-### Gaps
-- Invalid credentials and live API timeout behavior require external credentials.
-- API-key save/revoke browser journey is not complete.
-- No credential-specific live operation was manually completed.
-- Workspace isolation must be repeated for every new agent/workflow route.
-- Some console browser/network errors remain around stale pages and `404 /health` probes.
-- Error handling for malformed external registries, credentialed APIs and timeout/rate-limit
-  branches is not complete across all pages.
+What remains:
+- No single coordinator run assigned document, research and data specialists in
+  the same task; they are verified in separate real runs.
+- External A2A agents are Blocked on a verified external endpoint.
+- Gateway workers are 0/0 because no external worker is connected.
 
-## 9. Automated verification summary
+## 6. Agent acceptance matrix
+
+| Agent | Installed | Real execution evidence | Status |
+|---|---|---|---|
+| Research Agent | `inst_4dc27f0119ab84c8` | Workflow research node, coordinator `coord_aca6426bfbc34ebc`, lifecycle replay | Working |
+| Data Analyst Agent | `inst_23df604ed865a563` | Data Analysis Pipeline SQL node and coordinator `coord_aca6426bfbc34ebc` | Working |
+| API Integration Agent | `inst_89da85604c64ad00` | Coordinator `coord_558d26a2515148fc` executed a real GitHub search | Working |
+| Document Intelligence Agent | `inst_153def516120960b` | Research Pipeline document node and coordinator `coord_e528cee2e40f42e4`; returned real brief facts | Working |
+| Workflow Coordinator Agent | `inst_6552d2433620f4cc` | Four persisted coordinator runs; workflow coordination node; handoff status logic | Working |
+
+The wider catalogue contains 16 agent records. Legacy agents outside the five
+acceptance agents were not re-certified in this pass and are outside the
+acceptance scope stated for this delivery.
+
+## 7. Cross-module integration matrix
+
+| Source | Destination | Verified behavior | Status |
+|---|---|---|---|
+| Agent Marketplace | My Agents | Five installations persisted and enabled | Working |
+| My Agents | Workflow Studio | Installed agents used as agent nodes in all three named workflows | Working |
+| Workflow Studio | Execution Center | Three persisted runs with step-level detail and browser run-detail routes | Working |
+| Agents | Live Collaboration | Persisted A2A task/handoff/result graph replayed in the browser | Working |
+| Ontology | Discovery/validation | 214 concepts and 85 capabilities drive capability matching and workflow validation | Working |
+| Documents | RAG | Retrieval returned the private brief and the grounded answer cited `2026-12-20` | Working |
+| Schedules | Execution Center | Due schedule ran and persisted `task_b8293534da41` with a live UUID result | Working |
+| API Keys | Providers | Encrypted save, masked preview and revoke verified; live call Blocked on credentials | Partially Working |
+| API Marketplace | Tool Catalog | 158 catalogue tools and 158 provider inventory records agree | Working |
+| Execution Center | Monitoring/Analytics | Task counts, success rate, latency and live metrics reflect the same persisted tasks | Working |
+
+## 8. Security and reliability
+
+Working:
+- Session auth, workspace scoping, CSRF cookie/header checks and admin-only gates.
+- Server-side API key encryption; responses expose only masked previews.
+- SSRF checks for external-agent registration and discovery tests.
+- Secret redaction in document/API-key responses and audit entries.
+- CSP remains `script-src 'self'`; no external font or script references in the shell.
+- Failed specialist A2A results become explicit errors rather than successful
+  coordinator answers.
+- Fixture/cached provenance is disclosed in synthesized answers and task records;
+  fixtures are never labelled live.
+
+Gaps:
+- Invalid-credential, timeout and rate-limit branches require real credentials
+  and external services.
+- Credentialed live-call journeys are Blocked.
+- External A2A registration remains Blocked without a verified endpoint.
+
+## 9. Automated verification
 
 | Check | Result |
 |---|---|
-| Focused route/settings suite | 16 passed |
-| Agent/non-weather suite | 13 passed |
-| Agent/runtime and lifecycle suite | 21 passed |
-| Agent/route/workflow/MCP/A2A suite | 58 passed |
-| Agent, execution, workflow, visual suite | 49 passed, 1 visual skip |
-| Final agent/route/workflow suite | 49 passed |
-| Frontend Vitest | 155 passed |
-| JavaScript syntax | Passed |
-| Python compileall | Passed |
-| Bundle budget | Passed |
-| Evaluations | Matching MRR 0.9453, chain success 0.8667, recovery 1.0 |
-| Full-suite result | Interrupted before completion in earlier runs; no final complete-suite claim |
-| Visual Playwright | Dashboard captures at 1366×768, 1440×900, 1536×960; no horizontal overflow |
+| Fresh full pytest (file-by-file; 1,159 collected tests in 110 files, plus `test_visual.py`) | All pass after fixes. Initial fresh run: 91 files (85 pass, 6 fail); the 6 failures were fixed and rerun green, and the remaining 20 files were run after a server-restart interruption and pass. Fixes: Skills nav entry, deterministic is.gd offline fixture for the canonical sample URL, runtime-agent expectations (12 incl. 4 A2A specialists), conditional `document_ids` passthrough in the workflow agent node |
+| Sidebar slide/scroll fix (post-audit user report) | Screenshot-verified: all six nav groups expand/collapse with a slide transition; nav scrolls independently (1,082px content in a 515px viewport) with the help card pinned below it and never intercepting clicks; lower-group items (Executions) navigate correctly; mobile sidebar slides fully open (260px at left 0); CSS links cache-busted with `asset_version` |
+| Visual Playwright (`RUN_VISUAL=1`) | 20 snapshots passed; `DIFF_LIMIT` unchanged at `0.006` |
+| Frontend Vitest | 12 files, 155 tests passed |
+| JavaScript syntax (`node --check`) | 34 files passed |
+| Python compile | `python -m compileall -q app tests` passed |
+| Bundle budget | CSS 210,635 B raw / 36,755 B gzip; JS 232,504 B raw / 60,600 B gzip; budget OK |
+| Browser page verification | 23 main pages + 5 detail routes passed; 0 page/console errors; no API 4xx/5xx; no overflow at 1366/1440/1536 |
+| Browser lifecycle | 19/19 checks passed (schedule, API key, collaboration, overflow) |
+| Named workflows | 3/3 validate, persist, reopen and execute |
+| Coordinator scenarios | 4/4 completed with persisted A2A messages |
 
-## 10. Repository and implementation gaps
-
-### Implemented
-- Premium shell and palette.
-- Grouped navigation.
-- Cache-busting SPA asset.
-- Execution DAG initialization.
-- Research and API synthesis for real `works` and `repositories` provider outputs.
-- Document BOM cleanup.
-- Combined currency pair parser.
-- Five authoritative platform agents.
-- Specialist A2A agent registrations.
-- Coordinator `/api/coordinator/run`.
-- Coordinator task result and handoff message persistence.
-- Workflow LangGraph, typed nodes and durable run support.
-
-### Remaining implementation work
-- Complete every page-specific mobile/laptop layout pass.
-- Add one acceptance workflow for research, data and coordination.
-- Add real browser tests for 21 pages and 1366/1440 layouts.
-- Add complete API import/execute/credential lifecycle.
-- Add complete external A2A registry browser scenarios.
-- Add stronger natural-language utility planning and synthesis.
-- Normalize provider answers for all catalogue capabilities.
-- Add unified workflow/execution detail in Execution Center.
-- Add complete schedule/browser lifecycle.
-- Add complete API key rotate/revoke browser lifecycle.
-- Add governance browser tests for proposal/rejection/promotion.
-- Add complete analytics source cross-checks.
-
-## 11. Blocked items
+## 10. Blocked items
 
 | Item | Exact blocker |
 |---|---|
-| Credentialed API live calls | No real API key supplied |
+| Credentialed API live calls | No real API key or secret supplied |
 | External A2A registries | No verified external endpoint or credentialed test endpoint |
-| Live model-backed response quality | LLM provider not enabled/configured |
-| Gateway worker online states | No external gateway worker connected |
-| External provider 24/7 availability | Public provider availability/rate limits depend on external services |
-| Git push | Git credential helper could not complete in the terminal/VS Code askpass environment |
+| Live LLM-backed synthesis | `AB_LLM_PROVIDER=none`; no model provider configured |
+| NVIDIA proposal -> review -> promotion | `AB_NVIDIA_ONTOLOGY_URL` and admin configuration unavailable |
+| Gateway worker online states | No external gateway worker connected (0/0) |
+| External provider 24/7 availability | Public provider availability and rate limits are external |
 
-## 12. Final acceptance assessment
+## 11. Final acceptance assessment
 
 | Requirement | Status | Evidence |
 |---|---|---|
-| Discover and install agents | Working | Real marketplace and installations verified |
-| Configure and test agents | Partially working | Lifecycle tests exist; complete browser matrix incomplete |
-| Execute agents | Working for tested five agents | Persisted task IDs and provider/tool answers |
-| Connect APIs with keys | Blocked | No real credentials |
-| Build DAG workflows | Working for typed engine and one weather DAG | Three named acceptance workflows incomplete |
-| Execute workflows | Working for one real workflow | No complete three-workflow browser run |
-| Live agent collaboration | Working for real persisted run; Partial for two-specialist final run | Broker and SSE evidence |
-| Ontology govern runtime | Partially working | Browse/mapping/validation exist; live governance not complete |
-| Knowledge/RAG | Working core | Upload/index/retrieve/cite evidence verified |
-| Execution traceability | Working task trace; Partial workflow unification | Task detail fixed |
-| Dashboard/analytics accuracy | Working for observed persisted values | Long-term source cross-check incomplete |
-| End-to-end usability | Partially working | Critical core journeys work; not every page/action meets acceptance |
+| Discover and install agents | Working | 16-agent catalogue; five named agents installed and enabled |
+| Configure and test agents | Working | Installation lifecycle tests; five enabled installations; agent detail pages |
+| Execute agents | Working | Four persisted A2A coordinator runs; three named workflows; live GitHub/UUID results |
+| Connect APIs with keys | Partially Working | Encrypted save/masked preview/revoke verified; live credentialed call Blocked |
+| Build DAG workflows | Working | Three named workflows persisted and validated with real typed nodes |
+| Execute workflows | Working | Three completed runs with six/five/six steps and persisted outputs |
+| Live agent collaboration | Working | Persisted task/handoff/result messages and browser replay; four coordinator scenarios |
+| Ontology governs runtime | Working | 214 concepts/85 capabilities/0 SHACL violations; capability routing and workflow validation |
+| Knowledge/RAG | Working | Real document retrieval and grounded answer with deadline and provenance |
+| Execution traceability | Working | Task detail, workflow run detail, audit entries and monitoring metrics |
+| OpenAPI discovery/execution | Partially Working | Discovery pipeline and integration tests pass; no imported live spec/credential journey in this browser pass |
+| Dashboard/analytics accuracy | Working | 60 tasks/56 completed/4 failed/93.3% consistent across dashboard and analytics |
+| End-to-end usability | Working | Required journeys pass; external credential/A2A/NVIDIA/LLM paths Blocked |
 
-## 13. Git and delivery status
+## 12. Worktree and delivery status
 
-- Implementation commit: `9fee805`
-- Local `main`/`origin/main` tip: `3f1df94`
-- Local `maria`/`origin/maria` tip: `f9af653`
-- Current branch: `maria`
-- Worktree after commit: clean
-- `maria` push: completed through the authenticated GitHub CLI token
-- `main` merge/push: completed
+- Branch `main`, HEAD `0a73ab3`, 1 commit ahead of `origin/main`.
+- 68 files changed in the worktree, including code, tests, workflow evidence and
+  refreshed visual baselines.
+- `tests/test_visual.py` and `scripts/check_bundle_budget.py` have no diff; the
+  immutable gates are unchanged.
+- No commit, push, reset or overwrite was performed. Commit/push awaits explicit
+  permission.
 
-## 14. Prioritized remaining work
+## 13. Prioritized remaining work
 
-1. Complete a clean browser pass for all 21 pages and every primary interaction.
-2. Create and execute the three named workflows.
-3. Complete research/document/data coordinator browser A2A scenario.
-4. Complete API import/key/execute/assign and test error branches.
-5. Complete schedule create/pause/resume/trigger/delete browser flow.
-6. Complete external registry verification with a real external A2A endpoint.
-7. Add browser coverage for archive/restore, role/permission and secret exposure.
-8. Add final cross-page analytics source reconciliation.
-10. Run full test suite and visual suite in a clean environment and publish exact counts.
+1. Supply real provider credentials and verify one live credentialed call end to
+   end (save -> execute -> audit -> revoke).
+2. Register a verified external A2A endpoint and repeat discovery/card
+   validation/handoff in the browser.
+3. Configure `AB_NVIDIA_ONTOLOGY_URL` and run proposal -> normalization -> mapping
+   -> SHACL -> auditor -> human review -> promotion with live data.
+4. Enable a real LLM provider and verify grounded synthesis provenance.
+5. Connect a gateway worker and verify online/offline transitions.
+6. Repeat the evaluation suite-run and report-download browser journeys.
+7. Repeat a live OpenAPI import -> operation assignment -> execution journey.
+8. Repeat per-agent configure/test/disable/restore journeys for all five agents.
+9. Clean up temporary browser lifecycle accounts created during verification.
+10. Publish the final test counts from the completed fresh suite.

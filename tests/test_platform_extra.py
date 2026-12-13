@@ -51,7 +51,15 @@ def test_agents_endpoints(tmp_path) -> None:
         payload = api.get("/api/agents").json()
         # Persisted user definitions are separate from the legacy in-memory agents.
         assert payload["agents"] == []
-        assert len(payload["runtime_agents"]) == 8
+        # Eight core runtime agents plus four named specialists exposed for A2A.
+        assert len(payload["runtime_agents"]) == 12
+        runtime_names = {agent["name"] for agent in payload["runtime_agents"]}
+        assert {
+            "research-agent",
+            "data-analyst-agent",
+            "api-integration-agent",
+            "document-intelligence-agent",
+        } <= runtime_names
         # Legacy runtime agents are retired: the endpoint no longer reports a
         # canned success, and agent execution requires a signed-in user.
         register_workspace_user(api)

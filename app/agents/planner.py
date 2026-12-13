@@ -116,8 +116,11 @@ KNOWLEDGE_WORDS = re.compile(
     r"\b(wikipedia|wikidata|dbpedia|define|definition|meaning|encyclopedia|encyclopaedic|reference)\b",
     re.I,
 )
+DEFINITION_QUESTION = re.compile(r"\bwhat\s+does\s+.+?\s+mean\b", re.I)
 PRODUCTIVITY_WORDS = re.compile(
-    r"\b(uuid|guid|password strength|qr code|qrcode|shorten(?:ed)? (?:url|link)|email valid|validate email|transform data|data transform)\b",
+    r"\b(uuids?|guids?|password(?: strength)?|qr code|qrcode|shorten(?:ed)?\s+(?:the\s+|a\s+)?(?:url|link)|"
+    r"email(?: address)? valid|valid(?:ate)?(?: the)? email|check(?: the)? email|"
+    r"transform data|data transform)\b",
     re.I,
 )
 
@@ -226,7 +229,7 @@ class TaskPlanner:
         if not cleaned:
             raise ValueError("Task is empty")
         mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
-        subgoals = self._deterministic(cleaned)
+        subgoals = self._deterministic(cleaned, raw_task=task)
         warnings: list[str] = []
         if subgoals:
             return subgoals, warnings
@@ -263,7 +266,7 @@ class TaskPlanner:
                 warnings.append(f"Step {step_id} uses unknown capability {capability}.")
         return warnings
 
-    def _deterministic(self, task: str) -> list[SubGoal]:
+    def _deterministic(self, task: str, raw_task: str | None = None) -> list[SubGoal]:
         lowered = task.lower()
         subgoals: list[SubGoal] = []
         weather_location = self._location(task) if WEATHER_WORDS.search(task) else None
@@ -305,19 +308,26 @@ class TaskPlanner:
                     )
                 )
         if CRYPTO_WORDS.search(task):
-            asset = self._crypto_asset(task)
-            if asset:
-                currency = self._requested_currency(task)
-                subgoals.append(
-                    SubGoal(
-                        id=f"g{len(subgoals) + 1}",
-                        capability="GetCryptoPrice",
-                        description=f"Current price of {asset} in {currency}.",
-                        intent="crypto price",
-                        slots={"asset": asset, "currency": currency},
-                        branch="crypto",
-                    )
-                )
+            assets = self._crypto_assets(task)
+            currencies = self._requested_currencies(task) or ["USD"]
+            if assets:
+                # "Compare bitcoin in USD and EUR" (or bitcoin vs ethereum)
+                # needs one real provider call per requested pair, not a
+                # single call that silently drops the other currency/asset.
+                assets = assets[:4]
+                currencies = currencies[:3]
+                for asset in assets:
+                    for currency in currencies:
+                        subgoals.append(
+                            SubGoal(
+                                id=f"g{len(subgoals) + 1}",
+                                capability="GetCryptoPrice",
+                                description=f"Current price of {asset} in {currency}.",
+                                intent="crypto price",
+                                slots={"asset": asset, "currency": currency},
+                                branch="crypto",
+                            )
+                        )
         if TV_WORDS.search(task):
             show_query = self._show_query(task)
             if show_query:
@@ -550,34 +560,40 @@ class TaskPlanner:
                     intent="developer Q&A", slots={"query": query or "the requested topic"},
                     branch="developer",
                 ))
-        if KNOWLEDGE_WORDS.search(task):
-            definition = re.search(r"(?:define|definition|meaning)\s+(?:of\s+)?([A-Za-z][A-Za-z0-9 .'-]+)", task, re.I)
-            if definition:
+        if KNOWLEDGE_WORDS.search(task) or DEFINITION_QUESTION.search(task):
+            word = self._definition_word(task)
+            if word:
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="GetWordDefinition",
-                    description=f"Look up the definition of {self._subject(definition.group(1))}.",
+                    description=f"Look up the dictionary definition of {word}.",
                     intent="word definition",
-                    slots={"word": self._subject(definition.group(1))},
+                    slots={"word": word},
                     branch="knowledge",
                 ))
             if re.search(r"\b(wikipedia|encyclopedia|encyclopaedic)\b", task, re.I):
-                topic = re.sub(r"(?i)\b(?:wikipedia|encyclopedia|encyclopaedic|about|summary|search|find)\b", " ", task).strip()
+                topic = self._encyclopedia_topic(task)
+                source = "Wikipedia" if re.search(r"\bwikipedia\b", task, re.I) else "encyclopedia"
+                slots: dict[str, Any] = {"title": topic or "the requested topic"}
+                if source == "Wikipedia":
+                    slots["prefer_tool"] = "wikipedia-summary"
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="GetDBpediaSummary",
-                    description=f"Retrieve an encyclopedia summary for {topic or 'the requested topic'}.",
-                    intent="reference lookup", slots={"title": topic or "the requested topic"},
+                    description=f"Retrieve a {source} summary for {topic or 'the requested topic'}.",
+                    intent="reference lookup", slots=slots,
                     branch="knowledge",
                 ))
         if PRODUCTIVITY_WORDS.search(task):
-            if re.search(r"\buuid\b|\bguid\b", task, re.I):
+            if re.search(r"\buuids?\b|\bguids?\b", task, re.I):
+                count_match = re.search(r"\b(\d{1,2})\s*(?:uuid|guid)s?\b", task, re.I)
+                count = max(1, min(int(count_match.group(1)), 20)) if count_match else 1
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="GenerateUUID",
-                    description="Generate UUID identifiers.",
-                    intent="identifier generation", slots={"count": 1},
+                    description=f"Generate {count} UUID identifier(s).",
+                    intent="identifier generation", slots={"count": count},
                     branch="productivity",
                 ))
             if re.search(r"\bpassword(?: strength)?\b", task, re.I):
-                password = re.search(r"(?:password|strength)\s+['\"]([^'\"]+)['\"]", task, re.I)
+                password = re.search(r"['\"]([^'\"]+)['\"]", task)
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="CheckPasswordStrength",
                     description="Check the supplied password's strength without storing it.",
@@ -586,7 +602,7 @@ class TaskPlanner:
                     branch="productivity",
                 ))
             if re.search(r"\b(qr code|qrcode)\b", task, re.I):
-                value = re.sub(r"(?i)\b(?:create|generate|make|a|qr code|qrcode|for)\b", " ", task).strip()
+                value = re.sub(r"(?i)\b(?:create|generate|make|a|qr code|qrcode|for|the|text)\b", " ", task).strip()
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="GenerateQRCode",
                     description=f"Generate a QR code for {value or 'the requested value'}.",
@@ -594,13 +610,27 @@ class TaskPlanner:
                     branch="productivity",
                 ))
             if re.search(r"\b(transform data|data transform)\b", task, re.I):
+                source_task = raw_task or task
+                payload = re.search(r"`([^`]+)`", source_task, re.S)
+                data = (
+                    payload.group(1)
+                    if payload
+                    else source_task.split(":", 1)[1].strip()
+                    if ":" in source_task
+                    else source_task
+                )
+                fmt = "json" if data.lstrip().startswith(("{", "[")) else "csv"
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="TransformData",
-                    description=f"Transform the requested data: {task}",
-                    intent="data transformation", slots={"operation": "transform", "data": task},
+                    description=f"Transform the supplied {fmt} data into a structured table.",
+                    intent="data transformation", slots={"data": data, "format": fmt},
                     branch="productivity",
                 ))
-            if re.search(r"\b(validate email|email valid)\b", task, re.I):
+            if re.search(
+                r"\b(?:valid(?:ate)?\s+(?:the\s+)?email|email\s+(?:address\s+)?(?:is\s+)?valid|check\s+(?:the\s+)?email)\b",
+                task,
+                re.I,
+            ):
                 email = re.search(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", task)
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="ValidateEmail",
@@ -608,7 +638,7 @@ class TaskPlanner:
                     intent="email validation", slots={"email": email.group(0) if email else ""},
                     branch="productivity",
                 ))
-            if re.search(r"\b(shorten(?:ed)? (?:url|link))\b", task, re.I):
+            if re.search(r"\b(shorten(?:ed)?\s+(?:the\s+|a\s+)?(?:url|link))\b", task, re.I):
                 url = re.search(r"https?://\S+", task)
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="ShortenUrl",
@@ -687,27 +717,85 @@ class TaskPlanner:
         return None
 
     @staticmethod
-    def _crypto_asset(task: str) -> str | None:
+    def _crypto_assets(task: str) -> list[str]:
         found: list[tuple[int, str]] = []
         for name, asset in CRYPTO_ASSETS.items():
             match = re.search(rf"\b{re.escape(name)}\b", task, re.I)
             if match:
                 found.append((match.start(), asset))
-        return min(found)[1] if found else None
+        assets: list[str] = []
+        for _, asset in sorted(found):
+            if asset not in assets:
+                assets.append(asset)
+        return assets
 
     @staticmethod
-    def _requested_currency(task: str) -> str:
+    def _requested_currencies(task: str) -> list[str]:
         found: list[tuple[int, str]] = []
         for word, code in CURRENCY_WORDS.items():
             match = re.search(rf"\b{re.escape(word)}\b", task, re.I)
             if match:
                 found.append((match.start(), code))
-        if found:
-            return min(found)[1]
-        match = re.search(r"\b([A-Z]{3})\b", task)
-        if match and match.group(1) in CURRENCY_CODES:
-            return match.group(1)
-        return "USD"
+        for match in re.finditer(r"\b([A-Z]{3})\b", task):
+            if match.group(1) in CURRENCY_CODES:
+                found.append((match.start(), match.group(1)))
+        currencies: list[str] = []
+        for _, code in sorted(found):
+            if code not in currencies:
+                currencies.append(code)
+        return currencies
+
+    @staticmethod
+    def _definition_word(task: str) -> str | None:
+        """Extract the actual headword from definition/reference phrasing.
+
+        Handles "Define the word X", "definition of X", "what does X mean",
+        and strips trailing qualifiers such as "in simple terms".
+        """
+        question = re.search(r"\bwhat\s+does\s+(.+?)\s+mean\b", task, re.I)
+        if question:
+            raw = question.group(1)
+        else:
+            match = re.search(
+                r"(?:define|definition|meaning)\s+(?:of\s+)?(.+)",
+                task,
+                re.I,
+            )
+            if not match:
+                return None
+            raw = match.group(1)
+        raw = re.sub(r"^(?:the\s+)?(?:word|term)\s+", "", raw.strip(), flags=re.I)
+        raw = re.split(
+            r"\b(?:in\s+(?:simple|plain)\s+(?:terms|english)|for\s+me|please)\b",
+            raw,
+            maxsplit=1,
+            flags=re.I,
+        )[0]
+        raw = raw.strip(" \t\r\n.,;:!?\"'()[]")
+        # A definition request names one headword; multi-word phrases are
+        # usually qualifiers ("distributed systems" stays intact, but
+        # "distributed in simple terms" is already trimmed above).
+        if not raw or len(raw) > 60:
+            return None
+        return raw
+
+    def _encyclopedia_topic(self, task: str) -> str | None:
+        """Extract the article topic without leaving trigger words behind."""
+        text = task
+        text = re.sub(r"(?i)\b(?:on|from|in)\s+(?:the\s+)?(?:wikipedia|encyclopedia|encyclopaedia)\b", " ", text)
+        text = re.sub(
+            r"(?i)\b(?:look\s+up|search\s+for|search|find|get|show\s+me|retrieve|give\s+me|"
+            r"tell\s+me\s+about|who\s+(?:was|is)|what\s+(?:is|are))\b",
+            " ",
+            text,
+        )
+        text = re.sub(r"(?i)\b(?:a|an|the)?\s*(?:wikipedia|encyclopedia|encyclopaedia)\b", " ", text)
+        text = re.sub(r"(?i)\b(?:summary|article|page|entry|overview)\b", " ", text)
+        text = re.sub(r"(?i)^\s*(?:of|about|on|for)\s+", " ", text)
+        text = text.strip(" \t\r\n.,;:!?\"'()[]")
+        if not text or len(text) > 120:
+            return None
+        return self._subject(text)
 
     def _show_query(self, task: str) -> str | None:
         patterns = (
@@ -859,6 +947,15 @@ class TaskPlanner:
 
     @staticmethod
     def _research_topic(task: str) -> str | None:
+        # "Research <topic> and ..." — the imperative form has no preposition,
+        # and "Research" itself contains the substring "search". Without this
+        # first branch the fallback matched the "search" inside "Research" and
+        # swallowed the entire rest of a multi-part task as one research topic.
+        match = re.match(r"\s*research\s+(.+)", task, re.I)
+        if match:
+            topic = re.split(r"\band\b|[,;]", match.group(1), maxsplit=1)[0].strip()
+            if topic:
+                return topic.strip(" .")
         match = re.search(
             r"(?:papers?|publications?|research|studies|study|literature)\s+(?:on|about|into|for)\s+(.+)",
             task,
@@ -868,7 +965,7 @@ class TaskPlanner:
             topic = re.split(r"\band\b|[,;]", match.group(1), maxsplit=1)[0].strip()
             if topic:
                 return topic.strip(" .")
-        match = re.search(r"(?:arxiv|search)\s+(?:for\s+)?(.+)", task, re.I)
+        match = re.search(r"\b(?:arxiv|search)\s+(?:for\s+)?(.+)", task, re.I)
         if match:
             return match.group(1).strip(" .")
         return None
