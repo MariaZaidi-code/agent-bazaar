@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -108,6 +109,56 @@ class Settings(BaseSettings):
     def resolve_path(cls, value: Path) -> Path:
         return value if value.is_absolute() else (BASE_DIR / value).resolve()
 
+    @model_validator(mode="after")
+    def _bridge_groq_env(self) -> Settings:
+        """Reuse the operator's existing GROQ_API_KEY (server-side env only).
+
+        Rules (no new secret storage, key never leaves the process):
+        * provider=groq with no AB_LLM_API_KEY -> fall back to GROQ_API_KEY.
+        * provider unset (default "none"), not offline, no explicit
+          AB_LLM_PROVIDER anywhere, and GROQ_API_KEY present -> groq with a
+          currently served model. Explicit operator configuration always wins.
+        Offline/test modes never auto-enable a network LLM.
+        """
+        provider = (self.llm_provider or "none").strip().lower()
+        self.llm_provider = provider
+        groq_key = (os.environ.get("GROQ_API_KEY") or "").strip() or None
+
+        def _env_file_has(name: str) -> bool:
+            env_path = BASE_DIR / ".env"
+            if not env_path.exists():
+                return False
+            try:
+                for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    stripped = line.strip()
+                    if stripped.startswith(f"{name}="):
+                        return True
+            except OSError:
+                return False
+            return False
+
+        def _apply_groq_defaults() -> None:
+            if (self.llm_model or "").strip() in {
+                "",
+                "meta-llama/llama-3.3-70b-instruct:free",
+                "llama-3.3-70b-versatile",
+            }:
+                self.llm_model = "qwen/qwen3.8-27b"
+            if self.llm_base_url.rstrip("/") == "https://openrouter.ai/api/v1":
+                self.llm_base_url = "https://api.groq.com/openai/v1"
+
+        if provider == "groq":
+            if not self.llm_api_key and groq_key:
+                self.llm_api_key = groq_key
+            _apply_groq_defaults()
+        elif provider in {"none", ""} and not self.offline_mode and groq_key:
+            explicit = "AB_LLM_PROVIDER" in os.environ or _env_file_has("AB_LLM_PROVIDER")
+            if not explicit:
+                self.llm_provider = "groq"
+                self.llm_api_key = groq_key
+                _apply_groq_defaults()
+        return self
+
     @property
     def uploads_dir(self) -> Path:
         return self.runtime_dir / "uploads"
@@ -143,6 +194,10 @@ class Settings(BaseSettings):
     @property
     def sample_sql_db(self) -> Path:
         return self.runtime_dir / "sample_university.db"
+
+    @property
+    def sample_sales_db(self) -> Path:
+        return self.runtime_dir / "sample_sales.db"
 
     @property
     def fixtures_dir(self) -> Path:

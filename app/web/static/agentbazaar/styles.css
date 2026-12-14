@@ -40,7 +40,7 @@
 @media(max-width:760px){.mkt-compare-bar{position:static}.mkt-discover form{flex-direction:column;align-items:stretch}.mkt-discover-input{flex:0 0 auto;width:100%}}
 
 /* AgentBazaar integration additions 5 */
-.cap-list-lg{max-height:320px}.wiz-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.wiz-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;font-size:10.5px;color:var(--muted)}.wiz-chip.active{border-color:var(--blue);color:var(--ink);font-weight:700}
+.cap-list-lg{max-height:320px}.wiz-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.wiz-chip{border:1px solid var(--ab-line);background:var(--ab-surface);border-radius:999px;padding:5px 11px;font-size:10.5px;font-weight:650;color:var(--ab-text-2)}.wiz-chip.active{border-color:#CBDDD0;background:var(--ab-soft);color:var(--ab-side);font-weight:700}
 
 /* AgentBazaar integration additions 6 */
 .grid-collab{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:14px;align-items:start}.comm-host{overflow-x:auto}.comm-svg{display:block;width:100%;min-width:520px;height:auto}.comm-node{cursor:pointer}.comm-node circle{fill:#fff;stroke:#8fa0d8;stroke-width:1.8}.comm-node text{fill:var(--ink);font-size:11px;font-weight:600}.comm-node .comm-sub{fill:var(--muted);font-size:9px;font-weight:400}.comm-edge{stroke:#9db0e8;fill:none;cursor:pointer}.comm-kind{fill:var(--muted);font-size:8.5px}.comm-packet{fill:#5368ef}.comm-flash circle{stroke:#5368ef;stroke-width:3.2px}.dash-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}.mode-live{color:#137a4a}.mode-hist{color:var(--muted)}.mode-replay{color:#7957ed}#live-feed .activity{cursor:default}#live-feed .activity.clickable-row{cursor:pointer}

@@ -175,6 +175,20 @@ class TraceStore:
             ).fetchone()
         return (str(row["owner_user_id"]), str(row["owner_workspace_id"])) if row else None
 
+    def delete_result(self, task_id: str, owner_user_id: str, owner_workspace_id: str) -> bool:
+        """Owner-scoped purge of one task's memory: result + messages + trace events."""
+        with self._lock:
+            cursor = self._connection.execute(
+                "DELETE FROM task_results WHERE task_id = ? AND owner_user_id = ? AND owner_workspace_id = ?",
+                (task_id, owner_user_id, owner_workspace_id),
+            )
+            if not cursor.rowcount:
+                return False
+            self._connection.execute("DELETE FROM messages WHERE task_id = ?", (task_id,))
+            self._connection.execute("DELETE FROM trace_events WHERE task_id = ?", (task_id,))
+            self._connection.commit()
+        return True
+
     def get_result(
         self, task_id: str, owner_user_id: str | None = None, owner_workspace_id: str | None = None
     ) -> TaskResult | None:

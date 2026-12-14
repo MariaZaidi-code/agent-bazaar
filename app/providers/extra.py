@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -58,7 +59,16 @@ class GitHubProvider(HTTPProvider):
         query = str(params.get("query", "")).strip()
         if not query:
             raise ValueError("query is required")
-        payload = await self.get_json("https://api.github.com/search/repositories", params={"q": query, "per_page": 5})
+        # Optional operator-configured token (server env only, never sent to
+        # the browser) raises GitHub rate limits; unauthenticated still works.
+        headers = {"Accept": "application/vnd.github+json"}
+        token = os.environ.get("GITHUB_TOKEN", "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        payload = await self.get_json(
+            "https://api.github.com/search/repositories",
+            params={"q": query, "per_page": 5}, headers=headers,
+        )
         if not isinstance(payload, dict):
             raise ValueError("invalid GitHub response")
         items = payload.get("items") or []
@@ -66,7 +76,10 @@ class GitHubProvider(HTTPProvider):
             {
                 "name": r.get("full_name", ""),
                 "stars": r.get("stargazers_count", 0),
-                "description": (r.get("description") or "")[:120],
+                "description": (r.get("description") or "")[:200],
+                "url": r.get("html_url", ""),
+                "language": r.get("language") or "",
+                "forks": r.get("forks_count", 0),
             }
             for r in items
             if isinstance(r, dict)
@@ -74,7 +87,18 @@ class GitHubProvider(HTTPProvider):
         return {"repositories": repos}
 
     async def offline(self, params: dict[str, Any]) -> dict[str, Any]:
-        return {"repositories": [{"name": "offline/repo", "stars": 100, "description": "offline"}]}
+        return {
+            "repositories": [
+                {
+                    "name": "offline/repo",
+                    "stars": 100,
+                    "description": "offline",
+                    "url": "https://github.com/offline/repo",
+                    "language": "Python",
+                    "forks": 0,
+                }
+            ]
+        }
 
 
 class StackExchangeProvider(HTTPProvider):

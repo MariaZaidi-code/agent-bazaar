@@ -87,7 +87,7 @@ COUNTRY_WORDS = re.compile(r"\b(population|capital|country|nation|facts?)\b", re
 RESEARCH_WORDS = re.compile(r"\b(paper|papers|research|arxiv|study|studies|literature|publications?)\b", re.I)
 DOCUMENT_WORDS = re.compile(r"\b(document|uploaded|file|pdf|docx|according to the)\b", re.I)
 SQL_WORDS = re.compile(
-    r"\b(students?|enrol(?:l)?(?:ed|ment)?|courses?|gpa|university|database|sql|faculty|programs?)\b",
+    r"\b(students?|enrol(?:l)?(?:ed|ment)?|courses?|gpa|university|database|sql|faculty|programs?|datasets?)\b|\bstructured\s+data\b|\bhow many records\b|\bcount\s+(?:all\s+|the\s+)?records\b",
     re.I,
 )
 NEWS_WORDS = re.compile(r"\b(news|headlines?|current events)\b", re.I)
@@ -102,16 +102,38 @@ TRANSLATE_WORDS = re.compile(r"\b(translate|translation|translated)\b", re.I)
 TIME_WORDS = re.compile(r"\b(what time|current time|local time|time is it|time in|timezone|clock)\b", re.I)
 SUN_WORDS = re.compile(r"\b(sunrise|sunset|solar noon|day length|daylight|golden hour)\b", re.I)
 RECIPE_WORDS = re.compile(r"\b(recipes?|cook|cooking|bake|baking|dish)\b", re.I)
-QUOTE_WORDS = re.compile(r"\b(quote|advice|inspirational|motivational)\b", re.I)
+QUOTE_WORDS = re.compile(r"\b(quote|advice|inspirational|motivational|joke|humou?r|funny)\b", re.I)
 SPORTS_WORDS = re.compile(
     r"\b(nba|nfl|mlb|nhl|epl|ipl|psl|premier league|cricket|scores?|scoreboard|"
     r"match result|game result|who won)\b",
     re.I,
 )
 DEVELOPER_WORDS = re.compile(
-    r"\b(github|repository|repositories|repo|stackoverflow|stack overflow|developer|coding|code example)\b",
+    r"\b(github|repository|repositories|repo|stackoverflow|stack overflow|stack exchange|developer|coding|code example)\b",
     re.I,
 )
+INDICATOR_WORDS = re.compile(r"\b(gdp|gross domestic product|inflation|unemployment)\b", re.I)
+STOCK_WORDS = re.compile(r"\b(stock price|share price|stock quote|ticker price)\b", re.I)
+COUNTRY_ISO3 = {
+    "germany": "DEU", "france": "FRA", "united kingdom": "GBR", "uk": "GBR", "britain": "GBR",
+    "united states": "USA", "america": "USA", "usa": "USA", "india": "IND", "pakistan": "PAK",
+    "china": "CHN", "japan": "JPN", "canada": "CAN", "australia": "AUS", "italy": "ITA",
+    "spain": "ESP", "brazil": "BRA", "mexico": "MEX", "south korea": "KOR", "korea": "KOR",
+    "indonesia": "IDN", "turkey": "TUR", "saudi arabia": "SAU", "egypt": "EGY", "nigeria": "NGA",
+    "south africa": "ZAF", "argentina": "ARG", "chile": "CHL", "norway": "NOR", "sweden": "SWE",
+    "netherlands": "NLD", "poland": "POL", "ukraine": "UKR", "vietnam": "VNM", "thailand": "THA",
+    "singapore": "SGP", "malaysia": "MYS", "philippines": "PHL", "bangladesh": "BGD", "iran": "IRN",
+    "iraq": "IRQ", "israel": "ISR", "new zealand": "NZL", "ireland": "IRL", "portugal": "PRT",
+    "greece": "GRC", "austria": "AUT", "switzerland": "CHE", "belgium": "BEL", "denmark": "DNK",
+    "finland": "FIN", "czech republic": "CZE", "romania": "ROU", "hungary": "HUN", "kenya": "KEN",
+    "ethiopia": "ETH", "morocco": "MAR", "algeria": "DZA", "peru": "PER", "colombia": "COL",
+}
+COMPANY_SYMBOLS = {
+    "apple": "AAPL", "microsoft": "MSFT", "tesla": "TSLA", "amazon": "AMZN", "alphabet": "GOOGL",
+    "google": "GOOGL", "nvidia": "NVDA", "meta": "META", "facebook": "META", "netflix": "NFLX",
+    "amd": "AMD", "intel": "INTC", "ibm": "IBM", "disney": "DIS", "nike": "NKE", "boeing": "BA",
+    "oracle": "ORCL", "adobe": "ADBE", "paypal": "PYPL", "spotify": "SPOT", "uber": "UBER",
+}
 KNOWLEDGE_WORDS = re.compile(
     r"\b(wikipedia|wikidata|dbpedia|define|definition|meaning|encyclopedia|encyclopaedic|reference)\b",
     re.I,
@@ -120,7 +142,7 @@ DEFINITION_QUESTION = re.compile(r"\bwhat\s+does\s+.+?\s+mean\b", re.I)
 PRODUCTIVITY_WORDS = re.compile(
     r"\b(uuids?|guids?|password(?: strength)?|qr code|qrcode|shorten(?:ed)?\s+(?:the\s+|a\s+)?(?:url|link)|"
     r"email(?: address)? valid|valid(?:ate)?(?: the)? email|check(?: the)? email|"
-    r"transform data|data transform)\b",
+    r"transform data|data transform|transform\s+(?:this|the)\s+(?:csv|json|data))\b",
     re.I,
 )
 
@@ -328,6 +350,56 @@ class TaskPlanner:
                                 branch="crypto",
                             )
                         )
+        if INDICATOR_WORDS.search(task):
+            _ind_match = INDICATOR_WORDS.search(task)
+            _ind_word = (_ind_match.group(1).lower() if _ind_match else "gdp")
+            _indicator = (
+                "FP.CPI.TOTL.ZG" if "inflation" in _ind_word
+                else "SL.UEM.TOTL.ZS" if "unemployment" in _ind_word
+                else "NY.GDP.MKTP.CD"
+            )
+            _country_name = ""
+            _m1 = re.search(r"(?:gdp|gross domestic product|inflation|unemployment)(?:\s+of|\s+in|rate\s+of|\s+for)\s+([A-Za-z][A-Za-z ]*?)(?:\?|\.|$)", task, re.I)
+            _m2 = re.search(r"^([A-Z][a-zA-Z ]+?)(?:'s|s')?\s+(?:gdp|inflation|unemployment)", task)
+            _m3 = re.search(r"\bin\s+([A-Z][a-zA-Z ]+?)(?:\?|\.|$)", task)
+            for _mm in (_m1, _m2, _m3):
+                if _mm:
+                    _country_name = _mm.group(1).strip().strip("?.")
+                    break
+            _iso = COUNTRY_ISO3.get(_country_name.lower())
+            if _iso:
+                subgoals.append(
+                    SubGoal(
+                        id=f"g{len(subgoals) + 1}",
+                        capability="GetCountryIndicator",
+                        description=f"World Bank indicator {_indicator} for {_country_name}.",
+                        intent="country indicator",
+                        slots={"country": _iso, "indicator": _indicator},
+                        branch="indicator",
+                    )
+                )
+        if STOCK_WORDS.search(task):
+            _symbol = ""
+            _low = task.lower()
+            for _company, _sym in COMPANY_SYMBOLS.items():
+                if re.search(r"\b" + re.escape(_company) + r"\b", _low):
+                    _symbol = _sym
+                    break
+            if not _symbol:
+                _tm = re.search(r"\b([A-Z]{2,5})\b", task)
+                if _tm and _tm.group(1) not in {"USD", "EUR", "GDP", "API"}:
+                    _symbol = _tm.group(1)
+            if _symbol:
+                subgoals.append(
+                    SubGoal(
+                        id=f"g{len(subgoals) + 1}",
+                        capability="GetStockQuote",
+                        description=f"Stock quote for {_symbol}.",
+                        intent="stock quote",
+                        slots={"symbol": _symbol},
+                        branch="stocks",
+                    )
+                )
         if TV_WORDS.search(task):
             show_query = self._show_query(task)
             if show_query:
@@ -491,9 +563,53 @@ class TaskPlanner:
                         branch="country",
                     )
                 )
-        if RESEARCH_WORDS.search(task) and not DOCUMENT_WORDS.search(task):
-            topic = self._research_topic(task)
-            if topic:
+        # Multi-part tasks that explicitly join a research clause to a document
+        # clause ("Research X, retrieve from my uploaded document, and combine")
+        # must keep both branches; single-purpose document questions still win
+        # exclusively below. Comparing an uploaded document against official
+        # external documentation is likewise explicitly two-source.
+        doc_compare = bool(
+            re.search(r"\b(uploaded|project)\s+document\b", task, re.I)
+            and re.search(r"\b(official|external|current)\s+(documentation|docs)\b", task, re.I)
+        )
+        multi_part_document = bool(
+            doc_compare
+            or (
+                RESEARCH_WORDS.search(task)
+                and DOCUMENT_WORDS.search(task)
+                and re.search(r"\band\b|[,;]", task)
+            )
+        )
+        research_triggered = bool(RESEARCH_WORDS.search(task) or doc_compare)
+        if research_triggered and (not DOCUMENT_WORDS.search(task) or multi_part_document):
+            # "Compare X and Y / X vs Y" research requests need one papers
+            # goal per topic; a single goal would silently drop the second.
+            compare_topics: list[str] = []
+            cmp_match = (
+                re.search(r"\btopics?\s*:\s*(.+?)\s+and\s+(.+?)(?:\.|$)", task, re.I)
+                or re.search(r"\bcompare\b[^.]*?\b(?:vs\.?|versus)\s+(.+?)(?:\.|$)", task, re.I)
+            )
+            if cmp_match and re.search(r"\bcompare\b", task, re.I):
+                if cmp_match.re.pattern.startswith(r"\btopics?"):
+                    compare_topics = [
+                        self._clean_research_topic(cmp_match.group(1)),
+                        self._clean_research_topic(cmp_match.group(2)),
+                    ]
+                else:
+                    first = re.search(
+                        r"\bcompare\s+(?:the\s+results?\s+of\s+)?(?:research\s+(?:papers?\s+)?(?:on|about)\s+)?(.+?)\s+(?:vs\.?|versus)\s+",
+                        task,
+                        re.I,
+                    )
+                    if first:
+                        compare_topics = [
+                            self._clean_research_topic(first.group(1)),
+                            self._clean_research_topic(cmp_match.group(1)),
+                        ]
+            topics = [t for t in compare_topics if t] or (
+                [self._research_topic(task)] if self._research_topic(task) else []
+            )
+            for topic in topics:
                 subgoals.append(
                     SubGoal(
                         id=f"g{len(subgoals) + 1}",
@@ -502,6 +618,45 @@ class TaskPlanner:
                         intent="research search",
                         slots={"query": topic},
                         branch="research",
+                    )
+                )
+        # "Find three open-source projects related to X. Explain/compare..." is
+        # both a literature question and a developer-ecosystem question. Plan
+        # a papers goal (when research wording is absent) plus a repositories
+        # goal so real projects come from the repository source, not papers.
+        projects_match = re.search(r"\b(?:projects?|frameworks?)\b", task) and re.search(
+            r"open[-\s]source|related\s+to|relevant\s+(?:projects?|frameworks?)", task, re.I
+        )
+        if projects_match and not DOCUMENT_WORDS.search(task):
+            related = re.search(r"\brelated\s+to\s+(.+?)(?:\.|,|\s+explain\b|$)", task, re.I)
+            subject = (
+                self._clean_research_topic(related.group(1))
+                if related
+                else (self._research_topic(task) or "open-source projects")
+            )
+            if not any(
+                item.capability == "SearchResearchPapers" and item.slots.get("query") == subject
+                for item in subgoals
+            ) and not any(item.capability == "SearchResearchPapers" for item in subgoals):
+                subgoals.append(
+                    SubGoal(
+                        id=f"g{len(subgoals) + 1}",
+                        capability="SearchResearchPapers",
+                        description=f"Recent research papers about {subject}.",
+                        intent="research search",
+                        slots={"query": subject},
+                        branch="research",
+                    )
+                )
+            if not any(item.capability == "SearchRepositories" for item in subgoals):
+                subgoals.append(
+                    SubGoal(
+                        id=f"g{len(subgoals) + 1}",
+                        capability="SearchRepositories",
+                        description=f"Search code repositories for {subject}.",
+                        intent="repository search",
+                        slots={"query": subject},
+                        branch="developer",
                     )
                 )
         if SQL_WORDS.search(task):
@@ -527,20 +682,55 @@ class TaskPlanner:
                 )
             )
             # A document request must not also manufacture a quote, search result,
-            # or weather answer. Remove unrelated branches once document intent wins.
-            subgoals = [item for item in subgoals if item.capability == "AnswerFromDocument"]
+            # or weather answer. Remove unrelated branches once document intent
+            # wins — unless the task is explicitly multi-part (research/SQL
+            # joined to a document clause), in which case every requested
+            # branch must survive for the coordinator to execute.
+            if not multi_part_document:
+                subgoals = [item for item in subgoals if item.capability == "AnswerFromDocument"]
         if DEVELOPER_WORDS.search(task):
-            if re.search(r"\b(github|repository|repositories|repo|code)\b", task, re.I):
+            if re.search(r"\b(github|repository|repositories|repo|code)\b", task, re.I) and not any(
+                item.capability == "SearchRepositories" for item in subgoals
+            ):
                 match = re.search(
                     r"(?:github|repositories?|repos?|code(?: projects?)?)\s+(?:about|on|for|like)\s+(.+)",
                     task,
                     re.I,
                 )
-                query = self._subject(match.group(1)) if match else re.sub(
-                    r"(?i)\b(?:github|repository|repositories|repo|code|search|find|for|about|on)\b",
-                    " ",
-                    task,
-                ).strip()
+                repo_for = re.search(r"repositor(?:y|ies)\s+(?:for|about|on)\s+(.+?)(?:\.|$)", task, re.I)
+                if match:
+                    query = self._subject(match.group(1))
+                elif repo_for:
+                    query = self._subject(repo_for.group(1))
+                else:
+                    query = re.sub(
+                        r"(?i)\b(?:github|repository|repositories|repo|code|search|find|for|about|on)\b",
+                        " ",
+                        task,
+                    ).strip()
+                # Keep only the first sentence's subject: instructions like
+                # "Return five relevant repositories..." must not become part
+                # of the GitHub query, and a leading "repositories related to"
+                # is framing, not the subject.
+                query = query.split(".")[0].strip()
+                # Drop trailing instruction clauses ("... and explain what
+                # each project provides", "... and return five repositories")
+                # from the search subject.
+                query = re.split(
+                    r"\s+and\s+(?:explain|describe|return|list|compare|recommend|give|tell)\b",
+                    query,
+                    flags=re.I,
+                )[0].strip()
+                for _ in range(2):
+                    stripped_q = re.sub(
+                        r"^(?:github|repositories?|repos?|code(?:\s+projects?)?)(?:\s+(?:related\s+to|about|on|for|like))?\s+",
+                        "",
+                        query,
+                        flags=re.I,
+                    ).strip()
+                    if stripped_q == query:
+                        break
+                    query = stripped_q
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="SearchRepositories",
                     description=f"Search code repositories for {query or 'the requested topic'}.",
@@ -609,23 +799,31 @@ class TaskPlanner:
                     intent="QR code generation", slots={"text": value or "the requested value"},
                     branch="productivity",
                 ))
-            if re.search(r"\b(transform data|data transform)\b", task, re.I):
+            if re.search(r"\b(transform data|data transform)\b|\btransform\s+(?:this|the)\s+(csv|json|data)\b", task, re.I):
                 source_task = raw_task or task
                 payload = re.search(r"`([^`]+)`", source_task, re.S)
-                data = (
-                    payload.group(1)
-                    if payload
-                    else source_task.split(":", 1)[1].strip()
-                    if ":" in source_task
-                    else source_task
-                )
-                fmt = "json" if data.lstrip().startswith(("{", "[")) else "csv"
-                subgoals.append(SubGoal(
-                    id=f"g{len(subgoals) + 1}", capability="TransformData",
-                    description=f"Transform the supplied {fmt} data into a structured table.",
-                    intent="data transformation", slots={"data": data, "format": fmt},
-                    branch="productivity",
-                ))
+                if payload:
+                    data = payload.group(1)
+                elif ":" in source_task:
+                    data = source_task.split(":", 1)[1].strip()
+                elif "\n" in source_task.strip() or "," in source_task:
+                    data = source_task.strip()
+                else:
+                    # No data payload was actually supplied: do not fabricate
+                    # a transform goal from the instruction text itself. The
+                    # no-plan path explains the specific missing information.
+                    data = ""
+                if data:
+                    fmt = "json" if data.lstrip().startswith(("{", "[")) else "csv"
+                    dedupe = bool(re.search(r"\bduplicate|dedup", task, re.I))
+                    subgoals.append(SubGoal(
+                        id=f"g{len(subgoals) + 1}", capability="TransformData",
+                        description=f"Transform the supplied {fmt} data into a structured table"
+                        + (" with duplicate rows removed." if dedupe else "."),
+                        intent="data transformation",
+                        slots={"data": data, "format": fmt, "dedupe": dedupe},
+                        branch="productivity",
+                    ))
             if re.search(
                 r"\b(?:valid(?:ate)?\s+(?:the\s+)?email|email\s+(?:address\s+)?(?:is\s+)?valid|check\s+(?:the\s+)?email)\b",
                 task,
@@ -946,25 +1144,40 @@ class TaskPlanner:
         return target.isoformat()
 
     @staticmethod
-    def _research_topic(task: str) -> str | None:
+    @staticmethod
+    def _clean_research_topic(topic: str) -> str:
+        cleaned = topic.strip(" .")
+        cleaned = re.sub(
+            r"^(?:the\s+)?(?:latest|recent|new)\s+(?:developments?|advances?|trends?)\s+(?:in|on|about|for)\s+",
+            "",
+            cleaned,
+            flags=re.I,
+        )
+        cleaned = re.sub(r"^(?:the\s+)?topic\s+of\s+", "", cleaned, flags=re.I)
+        cleaned = re.sub(r"^the\s+relevant\s+", "", cleaned, flags=re.I)
+        cleaned = re.sub(r"^(?:three|two|four|five)\s+(?:popular\s+|relevant\s+)?", "", cleaned, flags=re.I)
+        return cleaned.strip(" .") or topic.strip(" .")
+
+    @classmethod
+    def _research_topic(cls, task: str) -> str | None:
         # "Research <topic> and ..." — the imperative form has no preposition,
         # and "Research" itself contains the substring "search". Without this
         # first branch the fallback matched the "search" inside "Research" and
         # swallowed the entire rest of a multi-part task as one research topic.
         match = re.match(r"\s*research\s+(.+)", task, re.I)
         if match:
-            topic = re.split(r"\band\b|[,;]", match.group(1), maxsplit=1)[0].strip()
+            topic = re.split(r"\band\b|[,.;]", match.group(1), maxsplit=1)[0].strip()
             if topic:
-                return topic.strip(" .")
+                return cls._clean_research_topic(topic)
         match = re.search(
-            r"(?:papers?|publications?|research|studies|study|literature)\s+(?:on|about|into|for)\s+(.+)",
+            r"(?:papers?|publications?|research|studies|study|literature|documentation)\s+(?:on|about|into|for)\s+(.+)",
             task,
             re.I,
         )
         if match:
-            topic = re.split(r"\band\b|[,;]", match.group(1), maxsplit=1)[0].strip()
+            topic = re.split(r"\band\b|[,.;]", match.group(1), maxsplit=1)[0].strip()
             if topic:
-                return topic.strip(" .")
+                return cls._clean_research_topic(topic)
         match = re.search(r"\b(?:arxiv|search)\s+(?:for\s+)?(.+)", task, re.I)
         if match:
             return match.group(1).strip(" .")
@@ -999,14 +1212,19 @@ class TaskPlanner:
         if not payload or not isinstance(payload.get("subgoals"), list):
             return []
         planned: list[SubGoal] = []
+        kept_ids: set[str] = set()
         for index, item in enumerate(payload["subgoals"], start=1):
             if not isinstance(item, dict):
-                return []
+                continue
             capability = str(item.get("capability", ""))
             if capability not in self.ontology.capabilities:
-                return []
+                # The model sometimes names a plausible but unregistered
+                # capability. Dropping just that sub-goal keeps the rest of a
+                # good plan executable; discarding the whole plan would turn a
+                # partial answer into a planning failure.
+                continue
+            kept_ids.add(f"g{index}")
             slots = item.get("slots") if isinstance(item.get("slots"), dict) else {}
-            depends_on = item.get("depends_on") if isinstance(item.get("depends_on"), list) else []
             planned.append(
                 SubGoal(
                     id=f"g{index}",
@@ -1014,10 +1232,22 @@ class TaskPlanner:
                     description=str(item.get("description") or capability),
                     intent=str(item.get("intent") or capability),
                     slots={str(key): value for key, value in slots.items()},
-                    depends_on=[str(value) for value in depends_on],
+                    depends_on=[],
                     branch=str(item.get("branch") or f"branch{index}"),
                 )
             )
+        # Attach dependencies only to goals that survived, so no sub-goal can
+        # depend on an id the plan no longer contains.
+        for index, item in enumerate(payload["subgoals"], start=1):
+            if not isinstance(item, dict):
+                continue
+            goal = next((g for g in planned if g.id == f"g{index}"), None)
+            if goal is None:
+                continue
+            raw_deps = item.get("depends_on") if isinstance(item.get("depends_on"), list) else []
+            goal.depends_on = [
+                str(dep) for dep in raw_deps if str(dep) in kept_ids and str(dep) != goal.id
+            ]
         return planned
 
 

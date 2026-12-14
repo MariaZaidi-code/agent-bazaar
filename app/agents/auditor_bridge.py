@@ -75,10 +75,12 @@ class AuditorBridge:
         live: bool = False,
         persist: bool = True,
         llm_judge: LLMJudgement | None = None,
+        breakers: Any = None,
     ) -> None:
         self.graph = graph
         self.trust = trust
         self.live = live
+        self.breakers = breakers
         self._fallback = AuditorStub(graph, trust)
         self._lock = threading.Lock()
         self._alerts: dict[str, DriftAlertMessage] = {}
@@ -184,6 +186,15 @@ class AuditorBridge:
                     reason=f"Auditor {item.severity} drift on {tool_id}: " + "; ".join(item.reasons),
                     source="auditor",
                 )
+                # Quarantine exactly once, at detection. The breaker's own
+                # cool-down + half-open trial then provides recovery; the
+                # Client must not re-trip stored alerts on every task or the
+                # provider would stay quarantined forever.
+                if self.breakers is not None:
+                    self.breakers.trip(
+                        self.breakers.link_key("client", item.provider_id),
+                        f"drift alert {item.alert_id}",
+                    )
         return converted
 
     def _verify_catalog(
@@ -370,6 +381,33 @@ class AuditorBridge:
         ]
         payload["app_overall"] = self._overall([assessment.label.value for assessment in result.assessments]).value
         payload["alerts"] = [alert.model_dump(mode="json") for alert in alerts]
+        # A live probe is genuine evidence for the app's trust registry. This is
+        # the recovery path for demoted providers: the planner excludes demoted
+        # candidates before execution, so without recording real probe results
+        # here a provider that is healthy again could never earn its score back.
+        if result.probe_source == "live" and result.probe_status_code is not None:
+            node = self.graph.get(tool_id)
+            provider_id = str(getattr(node, "provider_id", "") or "") if node is not None else ""
+            if provider_id:
+                ok = (
+                    200 <= int(result.probe_status_code) < 300
+                    and result.probe_valid is not False
+                )
+                state = self.trust.record_probe(
+                    provider_id,
+                    success=ok,
+                    reason=(
+                        f"live verify HTTP {result.probe_status_code}"
+                        + ("" if ok else f" (payload valid={result.probe_valid})")
+                    ),
+                    source="auditor",
+                )
+                payload["trust_recorded"] = {
+                    "provider_id": provider_id,
+                    "success": ok,
+                    "score": state.get("score"),
+                    "demoted": state.get("demoted"),
+                }
         return payload
 
     def monitor_tool(

@@ -49,6 +49,23 @@ def test_validate_saved_workflow_valid(client):
     assert body["workflow_id"] == workflow_id
 
 
+def test_create_rejects_disconnected_orphan_step_422(client):
+    installation_id = _install_agent(client)
+    graph = {
+        "nodes": [
+            {"id": "in", "type": "input", "depends_on": []},
+            {"id": "out", "type": "output", "depends_on": ["in"]},
+            {"id": "orphan", "type": "agent", "installation_id": installation_id, "depends_on": []},
+        ]
+    }
+    response = client.post("/api/workflows/graph", json={"name": "Orphan", "graph": graph})
+    assert response.status_code == 422, response.text
+    detail = response.json()["detail"]
+    errors = detail["errors"] if isinstance(detail, dict) else detail
+    text = " ".join(str(item) for item in errors).lower()
+    assert "orphan" in text and "not connected" in text
+
+
 def test_create_rejects_dependency_cycle_422(client):
     installation_id = _install_agent(client)
     graph = {

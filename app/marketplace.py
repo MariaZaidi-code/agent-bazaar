@@ -14,6 +14,7 @@ trust rows. Agents with no recorded evidence say so honestly
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.agents.agent_discovery import rank_agents, score_overall
@@ -406,7 +407,20 @@ def discover(
     retriever = getattr(state, "retriever", None)
     if retriever is not None and query.strip():
         try:
-            for tool, score, reasons in retriever.search(query.strip(), top_k=5):
+            # Discovery evidence must be earned: exclude standby mirrors and
+            # hits with no lexical evidence, and look past the first page so
+            # genuinely matching tools are not crowded out by weak ties.
+            for tool, score, reasons in retriever.search(query.strip(), top_k=12):
+                if str(tool.id).endswith("-backup"):
+                    continue
+                lexical_ok = False
+                for reason in reasons or []:
+                    m = re.search(r"lexical similarity ([0-9]*\.?[0-9]+)", str(reason))
+                    if m and float(m.group(1)) > 0:
+                        lexical_ok = True
+                        break
+                if not lexical_ok:
+                    continue
                 concepts.append(
                     {
                         "tool_id": tool.id,
@@ -417,6 +431,8 @@ def discover(
                         "reasons": list(reasons or []),
                     }
                 )
+                if len(concepts) >= 5:
+                    break
         except Exception:  # pragma: no cover - retriever is best-effort evidence
             concepts = []
 

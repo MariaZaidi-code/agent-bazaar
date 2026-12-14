@@ -8,6 +8,8 @@ from app.providers.http_base import HTTPProvider
 
 
 class WeatherProvider(HTTPProvider):
+    min_interval_seconds = 1.0
+
     def _target_date(self, params: dict[str, Any]) -> date:
         value = params.get("date")
         if isinstance(value, str) and value:

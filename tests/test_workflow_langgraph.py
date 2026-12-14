@@ -142,7 +142,12 @@ async def test_failure_stops_downstream_but_not_parallel_siblings(engine):
     assert status == "partial", "sibling c completed before the failure"
     assert "a" not in outputs and "b" not in outputs
     assert set(outputs) == {"c"}
-    assert [step["step_id"] for step in steps] == ["a", "c"]
+    # Downstream of the failure is persisted as an explicit blocked record
+    # naming its failed dependency, never silently absent.
+    assert [step["step_id"] for step in steps] == ["a", "b", "c"]
+    blocked = next(step for step in steps if step["step_id"] == "b")
+    assert blocked["status"] == "blocked"
+    assert "a" in blocked["error"]
 
 
 async def test_failure_with_no_completed_steps_is_failed(engine):
@@ -152,7 +157,9 @@ async def test_failure_with_no_completed_steps_is_failed(engine):
     )
     assert status == "failed"
     assert outputs == {}
-    assert [step["step_id"] for step in steps] == ["a"]
+    assert [step["step_id"] for step in steps] == ["a", "b"]
+    assert steps[1]["status"] == "blocked"
+    assert "a" in steps[1]["error"]
     assert engine.calls == ["a"], "b must not run after a failed"
 
 

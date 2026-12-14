@@ -344,7 +344,11 @@ def build_services(settings: Settings | None = None) -> AppServices:
             asyncio.run(scheduled_runs.execute_due(scheduled_run_state["services"]))
 
     scheduler.register(_run_scheduled)
-    llm_judge = LLMJudgement(llm) if llm.enabled else None
+    # The auditor judge protocol is synchronous (complete_json); the app
+    # LLMClient is async-only, so Groq powers planning/reflection while the
+    # auditor keeps its fast deterministic evidence judge. Wrapping the async
+    # client in the sync judge would add a blocking LLM call per claim.
+    llm_judge = LLMJudgement(llm) if llm.enabled and hasattr(llm, "complete_json") else None
     auth = AuthManager(resolved.auth_db, secret=resolved.secret_key)
     mcp = McpManager(resolved)
     def _synonym_provider() -> dict[str, str]:
@@ -372,6 +376,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         live=resolved.auditor_live,
         persist=resolved.auditor_persist,
         llm_judge=llm_judge,
+        breakers=breakers,
     )
     planner = TaskPlanner(ontology, llm, resolved)
     bus = MessageBus(traces)

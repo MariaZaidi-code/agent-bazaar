@@ -10,6 +10,8 @@ def test_health_and_interface(api: TestClient) -> None:
     assert health["status"] == "ok"
     assert health["mode"] == "offline"
     assert health["tools"] >= 10
+    assert "llm_provider" in health
+    assert "llm_model" in health
     assert api.get("/").status_code == 200
     assert "AgentBazaar" in api.get("/").text
     # Premium shell: every legacy page path serves the same SPA shell, whose
@@ -25,8 +27,8 @@ def test_health_and_interface(api: TestClient) -> None:
         assert shell_title in response.text, path
     html = api.get("/").text
     for page in (
-        "dashboard", "marketplace", "my-agents", "providers", "skills",
-        "documents", "ontology", "executions", "workflows", "trust",
+        "dashboard", "marketplace", "my-agents", "providers",
+        "documents", "executions", "workflows", "trust",
         "analytics", "settings", "admin",
     ):
         assert f'data-page="{page}"' in html, page

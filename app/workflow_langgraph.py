@@ -10,8 +10,9 @@ per-node input/output/error capture) are identical across engines.
 What LangGraph concretely adds over the sequential loop:
 
 * independent branches execute **concurrently** inside one superstep;
-* a failed node stops the run through **conditional edges** — no node
-  downstream of a failure ever executes;
+* a failed node stops only the nodes **downstream of it** through
+  **conditional edges** — independent branches keep executing, and every
+  node that never runs is recorded as ``blocked`` naming its real blocker;
 * ``astream(stream_mode="updates")`` yields per-superstep updates that are
   published to the existing ``ExecutionEventHub`` (SSE
   ``GET /api/executions/events``), giving streaming execution updates.
@@ -30,6 +31,7 @@ from __future__ import annotations
 
 import operator
 import time
+from datetime import UTC, datetime
 from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -94,10 +96,41 @@ async def run_workflow_graph(
         node_id = str(node["id"])
 
         async def _run(current: WorkflowState) -> dict[str, Any]:
-            if current.get("failed_nodes"):
-                # A static edge can still deliver a downstream trigger after a
-                # sibling/parent failed. Do not execute it: end this branch.
-                return Command(goto=END, update={})
+            deps = [str(dep) for dep in (node.get("depends_on") or []) if str(dep) in nodes]
+            # Gate on THIS node's own dependencies only — a sibling failure
+            # must never stop an independent branch whose dependencies all
+            # completed (the docstring contract above).
+            failed_set = set(current.get("failed_nodes") or [])
+            blocked_set = {
+                str(item.get("step_id"))
+                for item in current.get("steps") or []
+                if item.get("status") in ("failed", "blocked")
+            }
+            unmet = [dep for dep in deps if dep in failed_set or dep in blocked_set]
+            if unmet:
+                # A direct dependency failed or was blocked: record this node
+                # as blocked (naming the real blocker) and end this branch.
+                node_type = str(node.get("type") or "agent")
+                now_iso = datetime.now(UTC).isoformat()
+                retries = int(node.get("retries") or 0)
+                blocked_step: dict[str, Any] = {
+                    "step_id": node_id,
+                    "type": node_type,
+                    "agent": str(node.get("name") or node.get("label") or node_id),
+                    "task_id": "",
+                    "status": "blocked",
+                    "answer": "",
+                    "error": "Blocked: upstream step(s) " + ", ".join(unmet) + " did not complete.",
+                    "input": {"depends_on": deps},
+                    "output": {"node_type": node_type, "error": "blocked"},
+                    "started_at": now_iso,
+                    "finished_at": now_iso,
+                    "duration_ms": 0,
+                    "attempts": 0,
+                    "max_attempts": 1 + retries,
+                    "retries": 0,
+                }
+                return Command(goto=END, update={"steps": [blocked_step]})
             if events is not None:
                 events.publish(
                     workspace_id,
@@ -184,6 +217,51 @@ async def run_workflow_graph(
     # Persist steps in topological order regardless of completion order so
     # concurrent branches produce a stable, inspectable history.
     final_steps.sort(key=lambda item: order_index.get(str(item.get("step_id")), 1 << 30))
+
+    if failed:
+        # Downstream nodes that never ran must be recorded as blocked with
+        # the failed/blocking dependencies named — never silently absent.
+        executed_ids = {str(item.get("step_id")) for item in final_steps}
+        blocked_ids: set[str] = set(failed) | {
+            str(item.get("step_id")) for item in final_steps if item.get("status") == "blocked"
+        }
+        now_iso = datetime.now(UTC).isoformat()
+        blocked_records: list[dict[str, Any]] = []
+        for node in ordered:
+            nid = str(node["id"])
+            if nid in executed_ids:
+                continue
+            deps = [str(dep) for dep in (node.get("depends_on") or []) if str(dep) in nodes]
+            blockers = [dep for dep in deps if dep in blocked_ids]
+            if not blockers and deps:
+                blockers = deps
+            blocked_ids.add(nid)
+            retries = int(node.get("retries") or 0)
+            blocked_records.append(
+                {
+                    "step_id": nid,
+                    "type": str(node.get("type") or "agent"),
+                    "agent": str(node.get("name") or node.get("label") or nid),
+                    "task_id": "",
+                    "status": "blocked",
+                    "answer": "",
+                    "error": (
+                        "Blocked: upstream step(s) "
+                        + ", ".join(blockers or ["(failed)"])
+                        + " did not complete."
+                    ),
+                    "input": {"depends_on": deps},
+                    "output": {"node_type": str(node.get("type") or "agent"), "error": "blocked"},
+                    "started_at": now_iso,
+                    "finished_at": now_iso,
+                    "duration_ms": 0,
+                    "attempts": 0,
+                    "max_attempts": 1 + retries,
+                    "retries": 0,
+                }
+            )
+        final_steps.extend(blocked_records)
+        final_steps.sort(key=lambda item: order_index.get(str(item.get("step_id")), 1 << 30))
 
     if failed:
         completed = [item for item in final_steps if item.get("status") == "completed"]

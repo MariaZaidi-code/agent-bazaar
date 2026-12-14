@@ -419,3 +419,21 @@ async def test_openapi_provider_offline_mode_is_honest_error(tmp_path):
     response = await provider.call({"latitude": 1, "longitude": 2})
     assert response.status == "error"
     assert "Offline mode" in (response.error or "")
+
+
+def test_apis_guru_preferred_resolves_current_and_legacy_shapes() -> None:
+    current = {"preferred": "v1", "versions": {"v1": {"swaggerUrl": "https://example.test/spec.json"}}}
+    version, entry = openapi_ingest._apis_guru_preferred(current)
+    assert version == "v1"
+    assert entry["swaggerUrl"] == "https://example.test/spec.json"
+
+    legacy = {"preferredVersion": "v2", "versions": {"v1": {}, "v2": {"swaggerUrl": "https://example.test/v2.json"}}}
+    version, entry = openapi_ingest._apis_guru_preferred(legacy)
+    assert version == "v2"
+    assert entry["swaggerUrl"] == "https://example.test/v2.json"
+
+    # Live index entries whose preferred key points nowhere still resolve.
+    fallback = {"versions": {"v1": {"swaggerUrl": "https://example.test/v1.json"}}}
+    version, entry = openapi_ingest._apis_guru_preferred(fallback)
+    assert version == "v1"
+    assert entry["swaggerUrl"] == "https://example.test/v1.json"

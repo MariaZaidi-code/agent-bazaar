@@ -382,6 +382,8 @@ class DocumentInfo(BaseModel):
     version: int = 1
     chunks: int = 0
     visibility: str = "private"
+    scope: str = "workspace"
+    agent_id: str = ""
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -470,3 +472,5 @@ class HealthResponse(BaseModel):
     mode: str
     tools: int
     llm_enabled: bool
+    llm_provider: str = "none"
+    llm_model: str = ""

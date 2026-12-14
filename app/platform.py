@@ -415,6 +415,12 @@ class PlatformStore:
                 cadence TEXT NOT NULL DEFAULT 'daily',
                 next_run_at TEXT NOT NULL,
                 enabled INTEGER NOT NULL DEFAULT 1,
+                workflow_id TEXT NOT NULL DEFAULT '',
+                last_run_at TEXT NOT NULL DEFAULT '',
+                last_status TEXT NOT NULL DEFAULT '',
+                last_result_id TEXT NOT NULL DEFAULT '',
+                last_error TEXT NOT NULL DEFAULT '',
+                trigger_secret TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS provider_overrides (
@@ -568,11 +574,48 @@ class PlatformStore:
                 created_at TEXT NOT NULL,
                 UNIQUE(workspace_id, skill_id)
             );
+            CREATE TABLE IF NOT EXISTS agent_skill_bindings (
+                agent_id TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+                skill_id TEXT NOT NULL REFERENCES skills(skill_id) ON DELETE CASCADE,
+                version TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                PRIMARY KEY (agent_id, skill_id)
+            );
+            CREATE TABLE IF NOT EXISTS teams (
+                team_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                coordinator_agent_id TEXT NOT NULL DEFAULT '',
+                members_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS evaluation_runs (
+                run_id TEXT PRIMARY KEY,
+                suite TEXT NOT NULL,
+                mode TEXT NOT NULL DEFAULT 'agent',
+                agent_id TEXT NOT NULL DEFAULT '',
+                version_id TEXT NOT NULL DEFAULT '',
+                workspace_id TEXT NOT NULL DEFAULT '',
+                triggered_by TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'completed',
+                metrics_json TEXT NOT NULL DEFAULT '{}',
+                detail_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS workflow_definitions (
                 workflow_id TEXT PRIMARY KEY,
                 owner_user_id TEXT NOT NULL,
                 workspace_id TEXT NOT NULL,
                 name TEXT NOT NULL,
+                visibility TEXT NOT NULL DEFAULT 'private',
+                category TEXT NOT NULL DEFAULT 'custom',
+                tags_json TEXT NOT NULL DEFAULT '[]',
+                source_workflow_id TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             );
@@ -626,6 +669,16 @@ class PlatformStore:
         for _migration in (
             "ALTER TABLE workflow_runs ADD COLUMN checkpoint_json TEXT NOT NULL DEFAULT '{}'",
             "ALTER TABLE workflow_runs ADD COLUMN pause_requested INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE scheduled_runs ADD COLUMN workflow_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE scheduled_runs ADD COLUMN last_run_at TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE scheduled_runs ADD COLUMN last_status TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE scheduled_runs ADD COLUMN last_result_id TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE scheduled_runs ADD COLUMN last_error TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE scheduled_runs ADD COLUMN trigger_secret TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE workflow_definitions ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private'",
+            "ALTER TABLE workflow_definitions ADD COLUMN category TEXT NOT NULL DEFAULT 'custom'",
+            "ALTER TABLE workflow_definitions ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]'",
+            "ALTER TABLE workflow_definitions ADD COLUMN source_workflow_id TEXT NOT NULL DEFAULT ''",
         ):
             try:
                 self._connection.execute(_migration)
@@ -1247,6 +1300,278 @@ class PlatformStore:
             self._connection.commit()
         return cursor.rowcount > 0
 
+    # -- agent versions / teams / evaluations (Phase 4/5/6) -------------------
+
+    def agent_versions(self, agent_id: str, user_id: str, workspace_id: str) -> list[dict[str, Any]] | None:
+        """All versions for the owner; published-only for other workspace viewers."""
+        with self._lock:
+            agent = self._connection.execute(
+                "SELECT owner_user_id, workspace_id FROM agents WHERE agent_id = ? AND archived_at IS NULL",
+                (agent_id,),
+            ).fetchone()
+            if not agent or (agent["owner_user_id"] != user_id and agent["workspace_id"] != workspace_id):
+                return None
+            if agent["owner_user_id"] == user_id:
+                rows = self._connection.execute(
+                    "SELECT * FROM agent_versions WHERE agent_id = ? ORDER BY version DESC", (agent_id,)
+                ).fetchall()
+            else:
+                rows = self._connection.execute(
+                    "SELECT * FROM agent_versions WHERE agent_id = ? AND status = 'published' ORDER BY version DESC",
+                    (agent_id,),
+                ).fetchall()
+        return [
+            {
+                "version_id": row["version_id"], "agent_id": agent_id, "version": row["version"],
+                "status": row["status"], "instructions": row["instructions"],
+                "capabilities": json.loads(row["capabilities_json"] or "[]"),
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def rollback_agent_version(self, agent_id: str, version_id: str, user_id: str, workspace_id: str) -> dict[str, Any]:
+        """Copy a prior version into a NEW draft (never silently replaces production)."""
+        with self._lock:
+            target = self._connection.execute(
+                "SELECT v.* FROM agent_versions v JOIN agents a ON a.agent_id = v.agent_id "
+                "WHERE v.agent_id = ? AND v.version_id = ? AND a.owner_user_id = ? AND a.workspace_id = ? "
+                "AND a.archived_at IS NULL",
+                (agent_id, version_id, user_id, workspace_id),
+            ).fetchone()
+            if not target:
+                raise ValueError("Version not found for this agent.")
+            current = self._connection.execute(
+                "SELECT MAX(version) AS v FROM agent_versions WHERE agent_id = ?", (agent_id,)
+            ).fetchone()
+            new_version = int(current["v"] or 0) + 1
+            self._connection.execute(
+                "INSERT INTO agent_versions(version_id, agent_id, version, instructions, capabilities_json, "
+                "input_schema_json, output_schema_json, permissions_json, status, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)",
+                (
+                    f"av_{secrets.token_hex(8)}", agent_id, new_version, target["instructions"],
+                    target["capabilities_json"], target["input_schema_json"], target["output_schema_json"],
+                    target["permissions_json"], iso(),
+                ),
+            )
+            self._connection.execute(
+                "UPDATE agents SET updated_at = ? WHERE agent_id = ?", (iso(), agent_id)
+            )
+            self._connection.commit()
+        self.audit(user_id, workspace_id, "agent.version_rolled_back", f"{agent_id}:{version_id}")
+        return self.agent(agent_id, user_id, workspace_id) or {}
+
+    def create_team(
+        self, user_id: str, workspace_id: str, name: str, description: str,
+        coordinator_agent_id: str, members: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        clean = name.strip()
+        if not clean:
+            raise ValueError("Give the team a name.")
+        if not members or not isinstance(members, list) or len(members) > 12:
+            raise ValueError("Add between 1 and 12 team members.")
+        with self._lock:
+            def _agent_name(agent_id: str) -> str:
+                row = self._connection.execute(
+                    "SELECT name FROM agents WHERE agent_id = ? AND workspace_id = ? AND archived_at IS NULL",
+                    (agent_id, workspace_id),
+                ).fetchone()
+                if not row:
+                    raise ValueError(f"Team member agent not found in this workspace: {agent_id}")
+                return str(row["name"])
+            coordinator_name = _agent_name(coordinator_agent_id) if coordinator_agent_id else ""
+            clean_members: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            for member in members:
+                if not isinstance(member, dict):
+                    raise ValueError("Each team member must be an object.")
+                agent_id = str(member.get("agent_id") or "").strip()
+                capability = str(member.get("capability") or "").strip()
+                if not agent_id or not capability:
+                    raise ValueError("Each member needs an agent and a capability.")
+                if agent_id in seen:
+                    continue
+                seen.add(agent_id)
+                clean_members.append({
+                    "agent_id": agent_id, "name": _agent_name(agent_id),
+                    "role": str(member.get("role") or capability).strip()[:80],
+                    "capability": capability[:80],
+                })
+            team_id, now = f"team_{secrets.token_hex(8)}", iso()
+            self._connection.execute(
+                "INSERT INTO teams(team_id, owner_user_id, workspace_id, name, description, "
+                "coordinator_agent_id, members_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (team_id, user_id, workspace_id, clean[:120], description.strip()[:500],
+                 coordinator_agent_id or "", json.dumps(clean_members), now, now),
+            )
+            self._connection.commit()
+        self.audit(user_id, workspace_id, "team.created", f"{team_id}:{len(clean_members)} member(s)")
+        return self.get_team(team_id, user_id, workspace_id) or {}
+
+    def list_teams(self, user_id: str, workspace_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT * FROM teams WHERE owner_user_id = ? AND workspace_id = ? ORDER BY updated_at DESC",
+                (user_id, workspace_id),
+            ).fetchall()
+        return [self._team_row(row) for row in rows]
+
+    def remove_team(self, user_id: str, workspace_id: str, team_id: str) -> bool:
+        """Owner-scoped deletion of one team (used by the demo reset script)."""
+        with self._lock:
+            cursor = self._connection.execute(
+                "DELETE FROM teams WHERE owner_user_id = ? AND workspace_id = ? AND team_id = ?",
+                (user_id, workspace_id, team_id),
+            )
+            self._connection.commit()
+        removed = cursor.rowcount > 0
+        if removed:
+            self.audit(user_id, workspace_id, "team.deleted", team_id)
+        return removed
+
+    def get_team(self, team_id: str, user_id: str, workspace_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM teams WHERE team_id = ? AND owner_user_id = ? AND workspace_id = ?",
+                (team_id, user_id, workspace_id),
+            ).fetchone()
+        return self._team_row(row) if row else None
+
+    @staticmethod
+    def _team_row(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["members"] = json.loads(item.pop("members_json") or "[]")
+        return item
+
+    def record_evaluation_run(
+        self, suite: str, user_id: str, workspace_id: str, metrics: dict[str, Any], *,
+        mode: str = "agent", agent_id: str = "", version_id: str = "", detail: dict[str, Any] | None = None,
+        status: str = "completed",
+    ) -> dict[str, Any]:
+        run_id, now = f"eval_{secrets.token_hex(8)}", iso()
+        with self._lock:
+            self._connection.execute(
+                "INSERT INTO evaluation_runs(run_id, suite, mode, agent_id, version_id, workspace_id, "
+                "triggered_by, status, metrics_json, detail_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (run_id, suite, mode, agent_id, version_id, workspace_id, user_id, status,
+                 json.dumps(metrics), json.dumps(detail or {}), now),
+            )
+            self._connection.commit()
+        return {"run_id": run_id, "suite": suite, "mode": mode, "agent_id": agent_id,
+                "version_id": version_id, "status": status, "metrics": metrics, "created_at": now}
+
+    def evaluation_history(
+        self, workspace_id: str, *, agent_id: str = "", version_id: str = "", limit: int = 50
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM evaluation_runs WHERE workspace_id = ?"
+        params: list[Any] = [workspace_id]
+        if agent_id:
+            sql += " AND agent_id = ?"; params.append(agent_id)
+        if version_id:
+            sql += " AND version_id = ?"; params.append(version_id)
+        sql += " ORDER BY created_at DESC LIMIT ?"; params.append(max(1, min(limit, 200)))
+        with self._lock:
+            rows = self._connection.execute(sql, params).fetchall()
+        return [
+            {**dict(row), "metrics": json.loads(row["metrics_json"] or "{}"),
+             "detail": json.loads(row["detail_json"] or "{}")}
+            for row in rows
+        ]
+
+    def pending_approvals(self, user_id: str, workspace_id: str, *, all_workspace: bool = False) -> list[dict[str, Any]]:
+        """Durable workflow runs paused awaiting a human decision."""
+        sql = (
+            "SELECT r.workflow_run_id, r.workflow_id, r.version_id, r.status, r.input_text, "
+            "r.checkpoint_json, r.created_at, w.name AS workflow_name FROM workflow_runs r "
+            "JOIN workflow_definitions w ON w.workflow_id = r.workflow_id "
+            "WHERE r.status = 'awaiting_approval' AND r.workspace_id = ?"
+        )
+        params: list[Any] = [workspace_id]
+        if not all_workspace:
+            sql += " AND w.owner_user_id = ?"; params.append(user_id)
+        sql += " ORDER BY r.created_at ASC"
+        with self._lock:
+            rows = self._connection.execute(sql, params).fetchall()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            try:
+                checkpoint = json.loads(row["checkpoint_json"] or "{}")
+            except (TypeError, json.JSONDecodeError):
+                checkpoint = {}
+            awaiting = checkpoint.get("awaiting_approval") if isinstance(checkpoint.get("awaiting_approval"), dict) else {}
+            items.append({
+                "workflow_run_id": row["workflow_run_id"], "workflow_id": row["workflow_id"],
+                "workflow_name": row["workflow_name"], "version_id": row["version_id"],
+                "status": row["status"], "input": (row["input_text"] or "")[:400],
+                "pending_node_id": checkpoint.get("pending_node_id") or awaiting.get("node_id") or "",
+                "created_at": row["created_at"],
+            })
+        return items
+
+    def publish_workflow_template(
+        self, workflow_id: str, user_id: str, workspace_id: str, *,
+        visibility: str = "workspace", category: str = "custom", tags: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if visibility not in {"private", "workspace", "public"}:
+            raise ValueError("Visibility must be private, workspace or public.")
+        with self._lock:
+            cursor = self._connection.execute(
+                "UPDATE workflow_definitions SET visibility = ?, category = ?, tags_json = ?, updated_at = ? "
+                "WHERE workflow_id = ? AND owner_user_id = ? AND workspace_id = ?",
+                (visibility, category.strip()[:60] or "custom", json.dumps([str(t)[:40] for t in (tags or [])][:10]),
+                 iso(), workflow_id, user_id, workspace_id),
+            )
+            self._connection.commit()
+        if not cursor.rowcount:
+            raise ValueError("Workflow not found in this workspace.")
+        self.audit(user_id, workspace_id, "workflow.template_published", f"{workflow_id}:{visibility}")
+        return self.workflow_graph(workflow_id, None, user_id, workspace_id) or {}
+
+    def list_workflow_templates(self, user_id: str, workspace_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT w.workflow_id, w.name, w.owner_user_id, w.workspace_id, w.visibility, w.category, "
+                "w.tags_json, w.source_workflow_id, w.created_at, w.updated_at, v.version_id, v.version, v.graph_json "
+                "FROM workflow_definitions w JOIN workflow_versions v ON v.workflow_id = w.workflow_id "
+                "WHERE ((w.owner_user_id = ? AND w.workspace_id = ?) "
+                "OR (w.visibility IN ('workspace', 'public') AND w.workspace_id = ?) "
+                "OR w.visibility = 'public') "
+                "AND v.version = (SELECT MAX(v2.version) FROM workflow_versions v2 WHERE v2.workflow_id = w.workflow_id) "
+                "ORDER BY w.updated_at DESC",
+                (user_id, workspace_id, workspace_id),
+            ).fetchall()
+        items = []
+        for row in rows:
+            graph = json.loads(row["graph_json"] or "{}")
+            nodes = graph.get("nodes") or []
+            items.append({
+                "workflow_id": row["workflow_id"], "name": row["name"], "visibility": row["visibility"],
+                "category": row["category"], "tags": json.loads(row["tags_json"] or "[]"),
+                "source_workflow_id": row["source_workflow_id"], "version": row["version"],
+                "version_id": row["version_id"], "node_count": len(nodes),
+                "mine": row["owner_user_id"] == user_id and row["workspace_id"] == workspace_id,
+                "graph": graph, "created_at": row["created_at"], "updated_at": row["updated_at"],
+            })
+        return items
+
+    def install_workflow_template(self, template_id: str, user_id: str, workspace_id: str) -> dict[str, Any]:
+        templates = self.list_workflow_templates(user_id, workspace_id)
+        template = next((t for t in templates if t["workflow_id"] == template_id), None)
+        if not template:
+            raise ValueError("Template not found or not visible in this workspace.")
+        created = self.create_workflow_graph(
+            user_id, workspace_id, f"{template['name']} (template)", template["graph"]
+        )
+        with self._lock:
+            self._connection.execute(
+                "UPDATE workflow_definitions SET source_workflow_id = ? WHERE workflow_id = ?",
+                (template_id, created["workflow_id"]),
+            )
+            self._connection.commit()
+        self.audit(user_id, workspace_id, "workflow.template_installed", f"{template_id}->{created['workflow_id']}")
+        return created
+
     def set_installation_config(self, installation_id: str, workspace_id: str, config: dict[str, Any]) -> bool:
         with self._lock:
             row = self._connection.execute(
@@ -1856,6 +2181,83 @@ class PlatformStore:
             ).fetchone()
         return str(row["role"]) if row else "viewer"
 
+    # -- workspace member management (admin-gated at the route layer) -----------
+
+    def list_members(self, workspace_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT m.user_id, m.role, u.email, u.display_name FROM memberships m "
+                "JOIN users u ON u.user_id = m.user_id WHERE m.workspace_id = ? ORDER BY m.role, u.email",
+                (workspace_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def _admin_count(self, workspace_id: str) -> int:
+        row = self._connection.execute(
+            "SELECT COUNT(*) AS c FROM memberships WHERE workspace_id = ? AND role = 'admin'",
+            (workspace_id,),
+        ).fetchone()
+        return int(row["c"] or 0)
+
+    def add_member(self, workspace_id: str, email: str, role: str, actor_user_id: str) -> dict[str, Any]:
+        clean_role = role if role in {"admin", "member", "viewer"} else "member"
+        clean_email = str(email or "").strip().lower()
+        with self._lock:
+            user = self._connection.execute(
+                "SELECT user_id, display_name FROM users WHERE lower(email) = ?", (clean_email,)
+            ).fetchone()
+            if not user:
+                raise ValueError("No registered user with that email yet — ask them to create an account first.")
+            self._connection.execute(
+                "INSERT INTO memberships (user_id, workspace_id, role) VALUES (?, ?, ?) "
+                "ON CONFLICT(user_id, workspace_id) DO UPDATE SET role = excluded.role",
+                (str(user["user_id"]), workspace_id, clean_role),
+            )
+            self._connection.commit()
+        self.audit(actor_user_id, workspace_id, "workspace.member_added", f"{clean_email}:{clean_role}")
+        return {"user_id": str(user["user_id"]), "email": clean_email,
+                "display_name": str(user["display_name"]), "role": clean_role}
+
+    def set_member_role(self, workspace_id: str, target_user_id: str, role: str, actor_user_id: str) -> dict[str, Any]:
+        clean_role = role if role in {"admin", "member", "viewer"} else "member"
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT role FROM memberships WHERE user_id = ? AND workspace_id = ?",
+                (target_user_id, workspace_id),
+            ).fetchone()
+            if not row:
+                raise ValueError("That user is not a member of this workspace.")
+            if row["role"] == "admin" and clean_role != "admin" and self._admin_count(workspace_id) <= 1:
+                raise ValueError("Cannot demote the last workspace admin.")
+            self._connection.execute(
+                "UPDATE memberships SET role = ? WHERE user_id = ? AND workspace_id = ?",
+                (clean_role, target_user_id, workspace_id),
+            )
+            self._connection.commit()
+        self.audit(actor_user_id, workspace_id, "workspace.member_role_changed", f"{target_user_id}:{clean_role}")
+        return {"user_id": target_user_id, "role": clean_role}
+
+    def remove_member(self, workspace_id: str, target_user_id: str, actor_user_id: str) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT role FROM memberships WHERE user_id = ? AND workspace_id = ?",
+                (target_user_id, workspace_id),
+            ).fetchone()
+            if not row:
+                return False
+            if row["role"] == "admin" and self._admin_count(workspace_id) <= 1:
+                raise ValueError("Cannot remove the last workspace admin.")
+            if target_user_id == actor_user_id:
+                raise ValueError("You cannot remove yourself; ask another admin.")
+            cursor = self._connection.execute(
+                "DELETE FROM memberships WHERE user_id = ? AND workspace_id = ?",
+                (target_user_id, workspace_id),
+            )
+            self._connection.commit()
+        if cursor.rowcount:
+            self.audit(actor_user_id, workspace_id, "workspace.member_removed", target_user_id)
+        return cursor.rowcount > 0
+
     def preferred_workspace(self, user_id: str) -> str:
         with self._lock:
             row = self._connection.execute("SELECT workspace_id FROM settings WHERE user_id = ?", (user_id,)).fetchone()
@@ -2055,8 +2457,26 @@ class PlatformStore:
                 "DELETE FROM workflows WHERE user_id = ? AND workspace_id = ? AND workflow_id = ?",
                 (user_id, workspace_id, workflow_id),
             )
+            removed = cursor.rowcount > 0
+            # Studio (graph) workflows live in workflow_definitions. Runs
+            # reference workflow_versions (FK), so a user-initiated delete
+            # removes the workflow's runs first, then versions, then the
+            # definition (versions also cascade from the definition).
+            cursor = self._connection.execute(
+                "DELETE FROM workflow_runs WHERE workflow_id = ?",
+                (workflow_id,),
+            )
+            cursor = self._connection.execute(
+                "DELETE FROM workflow_versions WHERE workflow_id = ?",
+                (workflow_id,),
+            )
+            cursor = self._connection.execute(
+                "DELETE FROM workflow_definitions WHERE owner_user_id = ? AND workspace_id = ? AND workflow_id = ?",
+                (user_id, workspace_id, workflow_id),
+            )
+            removed = removed or cursor.rowcount > 0
             self._connection.commit()
-        return cursor.rowcount > 0
+        return removed
 
     def share(self, task_id: str) -> str:
         with self._lock:
@@ -2283,7 +2703,8 @@ class PlatformStore:
         with self._lock:
             rows = self._connection.execute(
                 """
-                SELECT schedule_id, task, cadence, next_run_at, enabled, created_at
+                SELECT schedule_id, task, cadence, next_run_at, enabled, workflow_id,
+                       last_run_at, last_status, last_result_id, last_error, trigger_secret, created_at
                 FROM scheduled_runs WHERE user_id = ? AND workspace_id = ?
                 ORDER BY created_at DESC
                 """,
@@ -2291,25 +2712,26 @@ class PlatformStore:
             ).fetchall()
         return [{**dict(row), "enabled": bool(row["enabled"])} for row in rows]
 
-    def add_scheduled_run(self, user_id: str, workspace_id: str, task: str, cadence: str) -> dict[str, Any]:
+    def add_scheduled_run(self, user_id: str, workspace_id: str, task: str, cadence: str, workflow_id: str = "") -> dict[str, Any]:
         clean = task.strip()
         if len(clean) < 3:
             raise ValueError("Describe the task to run.")
         cadence = cadence if cadence in {"hourly", "daily", "weekly"} else "daily"
         next_run = utcnow() + timedelta(hours=1 if cadence == "hourly" else 24 if cadence == "daily" else 168)
         schedule_id = f"sched_{secrets.token_hex(8)}"
+        trigger_secret = secrets.token_hex(20)
         with self._lock:
             self._connection.execute(
                 """
                 INSERT INTO scheduled_runs
-                    (schedule_id, user_id, workspace_id, task, cadence, next_run_at, enabled, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                    (schedule_id, user_id, workspace_id, task, cadence, next_run_at, enabled, workflow_id, trigger_secret, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
                 """,
-                (schedule_id, user_id, workspace_id, clean, cadence, next_run.isoformat(), iso()),
+                (schedule_id, user_id, workspace_id, clean, cadence, next_run.isoformat(), workflow_id or "", trigger_secret, iso()),
             )
             self._connection.commit()
         self.audit(user_id, workspace_id, "schedule.created", schedule_id)
-        return {"schedule_id": schedule_id, "task": clean, "cadence": cadence, "next_run_at": next_run.isoformat()}
+        return {"schedule_id": schedule_id, "task": clean, "cadence": cadence, "next_run_at": next_run.isoformat(), "workflow_id": workflow_id or "", "trigger_secret": trigger_secret}
 
     def remove_scheduled_run(self, user_id: str, workspace_id: str, schedule_id: str) -> bool:
         with self._lock:
@@ -2319,6 +2741,55 @@ class PlatformStore:
             )
             self._connection.commit()
         return cursor.rowcount > 0
+
+    def update_scheduled_run(
+        self,
+        user_id: str,
+        workspace_id: str,
+        schedule_id: str,
+        *,
+        task: str | None = None,
+        cadence: str | None = None,
+        enabled: bool | None = None,
+        workflow_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        updates: dict[str, Any] = {}
+        if task is not None:
+            clean = task.strip()
+            if len(clean) < 3:
+                raise ValueError("Describe the task to run.")
+            updates["task"] = clean
+        if cadence is not None:
+            if cadence not in {"hourly", "daily", "weekly"}:
+                raise ValueError("Cadence must be hourly, daily or weekly.")
+            updates["cadence"] = cadence
+        if enabled is not None:
+            updates["enabled"] = 1 if enabled else 0
+        if workflow_id is not None:
+            updates["workflow_id"] = workflow_id
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM scheduled_runs WHERE schedule_id = ? AND user_id = ? AND workspace_id = ?",
+                (schedule_id, user_id, workspace_id),
+            ).fetchone()
+            if row is None:
+                return None
+            if cadence is not None and cadence != row["cadence"]:
+                hours = 1 if cadence == "hourly" else 24 if cadence == "daily" else 168
+                updates["next_run_at"] = (utcnow() + timedelta(hours=hours)).isoformat()
+            if updates:
+                assignments = ", ".join(f"{col} = ?" for col in updates)
+                self._connection.execute(
+                    f"UPDATE scheduled_runs SET {assignments} WHERE schedule_id = ?",
+                    (*updates.values(), schedule_id),
+                )
+                self._connection.commit()
+            updated = self._connection.execute(
+                "SELECT schedule_id, task, cadence, next_run_at, enabled, workflow_id, last_run_at, last_status, last_result_id, last_error, trigger_secret, created_at FROM scheduled_runs WHERE schedule_id = ?",
+                (schedule_id,),
+            ).fetchone()
+        self.audit(user_id, workspace_id, "schedule.updated", schedule_id)
+        return {**dict(updated), "enabled": bool(updated["enabled"])}
 
     def due_schedules(self, now: datetime | None = None) -> list[dict[str, Any]]:
         moment = (now or utcnow()).isoformat()
@@ -2340,6 +2811,32 @@ class PlatformStore:
                 ((utcnow() + timedelta(hours=hours)).isoformat(), schedule_id),
             )
             self._connection.commit()
+
+    def record_schedule_outcome(self, schedule_id: str, cadence: str, status: str, result_id: str, error: str = "", *, bump_next: bool = True) -> None:
+        """Persist the last run's outcome + bump next_run_at (history for the UI)."""
+        hours = 1 if cadence == "hourly" else 24 if cadence == "daily" else 168
+        with self._lock:
+            if bump_next:
+                self._connection.execute(
+                    "UPDATE scheduled_runs SET next_run_at = ?, last_run_at = ?, last_status = ?, "
+                    "last_result_id = ?, last_error = ? WHERE schedule_id = ?",
+                    ((utcnow() + timedelta(hours=hours)).isoformat(), iso(), status[:40],
+                     result_id[:120], (error or "")[:300], schedule_id),
+                )
+            else:
+                self._connection.execute(
+                    "UPDATE scheduled_runs SET last_run_at = ?, last_status = ?, "
+                    "last_result_id = ?, last_error = ? WHERE schedule_id = ?",
+                    (iso(), status[:40], result_id[:120], (error or "")[:300], schedule_id),
+                )
+            self._connection.commit()
+
+    def schedule_by_id(self, schedule_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT * FROM scheduled_runs WHERE schedule_id = ?", (schedule_id,)
+            ).fetchone()
+        return dict(row) if row else None
 
     def overrides(self) -> list[dict[str, Any]]:
         with self._lock:

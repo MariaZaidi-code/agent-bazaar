@@ -1,6 +1,6 @@
 {
   "suite": "substitution",
-  "generated_at": "2026-12-12T11:49:42.144410+00:00",
+  "generated_at": "2026-12-14T08:10:14.073504+00:00",
   "mode": "offline",
   "cases": 7,
   "metrics": {
@@ -8,7 +8,7 @@
     "substitute_accuracy": 0.8571,
     "unexpected_recovery_rate": 0.1429,
     "trace_coverage": 1.0,
-    "avg_latency_ms": 196.3186
+    "avg_latency_ms": 111.7514
   },
   "failures": [
     {
@@ -24,9 +24,9 @@
       "substitute_used": false,
       "outcome_correct": false,
       "trace_has_substitution": true,
-      "answer": "The database returned students = 8. Executed SQL: SELECT COUNT(*) AS students FROM students WHERE program = ? A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "The database returned students = 8. Executed SQL: SELECT COUNT(*) AS students FROM students WHERE program = ? A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by University Read-only SQL Provider (Backup Mirror) because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 106.95
+      "duration_ms": 46.06
     }
   ],
   "rows": [
@@ -43,9 +43,9 @@
       "substitute_used": true,
       "outcome_correct": true,
       "trace_has_substitution": true,
-      "answer": "Weather for Lahore on 2026-12-13: high 37.9 C, low 28.3 C, 6% chance of precipitation. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "Weather for Lahore on 2026-12-15: high 37.9 C, low 28.3 C, 6% chance of precipitation. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by Open-Meteo Weather Forecast (Backup Mirror), OpenStreetMap Nominatim Geocoder because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 279.69
+      "duration_ms": 215.45
     },
     {
       "case_id": "s02",
@@ -60,9 +60,9 @@
       "substitute_used": true,
       "outcome_correct": true,
       "trace_has_substitution": true,
-      "answer": "Weather for Lahore on 2026-12-13: high 37.9 C, low 28.3 C, 6% chance of precipitation. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "Weather for Lahore on 2026-12-15: high 37.9 C, low 28.3 C, 6% chance of precipitation. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by Open-Meteo Weather Forecast, OpenStreetMap Nominatim Geocoder (Backup Mirror) because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 378.08
+      "duration_ms": 162.96
     },
     {
       "case_id": "s03",
@@ -77,9 +77,9 @@
       "substitute_used": true,
       "outcome_correct": true,
       "trace_has_substitution": true,
-      "answer": "200.00 USD is approximately 55,700.00 PKR at rate 278.5 (2026-12-12). A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "200.00 USD is approximately 55,700.00 PKR at rate 278.5 (2026-12-14). A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by Frankfurter Currency Converter (Backup Mirror) because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 134.33
+      "duration_ms": 92.36
     },
     {
       "case_id": "s04",
@@ -94,9 +94,9 @@
       "substitute_used": true,
       "outcome_correct": true,
       "trace_has_substitution": true,
-      "answer": "5 public holidays found. 2026-02-05 Kashmir Solidarity Day; 2026-03-23 Pakistan Day; 2026-05-01 Labour Day; 2026-08-14 Independence Day; 2026-12-25 Christmas Day. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "5 public holidays found. 2026-02-05 Kashmir Solidarity Day; 2026-03-23 Pakistan Day; 2026-05-01 Labour Day; 2026-08-14 Independence Day; 2026-12-25 Christmas Day. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by Nager.Date Public Holidays (Backup Mirror) because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 166.61
+      "duration_ms": 88.14
     },
     {
       "case_id": "s05",
@@ -111,9 +111,9 @@
       "substitute_used": true,
       "outcome_correct": true,
       "trace_has_substitution": true,
-      "answer": "Japan: capital Tokyo, population 125,681,593, region Asia. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "Japan: capital Tokyo, population 125,681,593, region Asia. A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by REST Countries Fact Service (Backup Mirror) because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 120.91
+      "duration_ms": 80.56
     },
     {
       "case_id": "s06",
@@ -128,9 +128,9 @@
       "substitute_used": true,
       "outcome_correct": true,
       "trace_has_substitution": true,
-      "answer": "Top research results: Retrieval and verification patterns for GraphRAG (https://arxiv.org/search/?query=GraphRAG&searchtype=all); Knowledge-graph grounding for tool-using agents: GraphRAG (https://arxiv.org/search/?query=GraphRAG&searchtype=all). A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "Top research results: Retrieval and verification patterns for GraphRAG (https://arxiv.org/search/?query=GraphRAG&searchtype=all); Knowledge-graph grounding for tool-using agents: GraphRAG (https://arxiv.org/search/?query=GraphRAG&searchtype=all). A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by arXiv Research Search (Backup Mirror) because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 187.66
+      "duration_ms": 96.73
     },
     {
       "case_id": "s07",
@@ -145,9 +145,9 @@
       "substitute_used": false,
       "outcome_correct": false,
       "trace_has_substitution": true,
-      "answer": "The database returned students = 8. Executed SQL: SELECT COUNT(*) AS students FROM students WHERE program = ? A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker.",
+      "answer": "The database returned students = 8. Executed SQL: SELECT COUNT(*) AS students FROM students WHERE program = ? A provider failed during execution, so the Client recovered the chain with a type-compatible substitute behind the circuit breaker. Source disclosure: deterministic fixture data was used by University Read-only SQL Provider (Backup Mirror) because the live provider was unavailable; it is not live data.",
       "error": null,
-      "duration_ms": 106.95
+      "duration_ms": 46.06
     }
   ]
 }

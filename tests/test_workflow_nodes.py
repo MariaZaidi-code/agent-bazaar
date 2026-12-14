@@ -151,7 +151,9 @@ def test_failed_node_stops_downstream(client):
     run = ran.json()["run"]
     steps = {step["step_id"]: step for step in run["steps"]}
     assert steps["wx"]["status"] == "failed"
-    assert "out" not in steps, "a failed node must not trigger downstream steps"
+    # Downstream never executes, but is persisted as blocked naming the failure.
+    assert steps["out"]["status"] == "blocked", "a failed node must not trigger downstream steps"
+    assert "wx" in steps["out"]["error"]
     assert run["status"] == "partial"
 
 
@@ -319,3 +321,23 @@ def test_durable_run_uses_typed_executor(client):
     steps = run["result"]["steps"]
     assert [s["type"] for s in steps] == ["input", "tool", "output"]
     assert all("input" in s and "output" in s for s in steps)
+
+
+def test_graph_workflow_can_be_deleted(client):
+    workflow_id = _create(client, "Deletable graph", _weather_tool_nodes())
+    deleted = client.delete(f"/api/workflows/{workflow_id}")
+    assert deleted.status_code == 200, deleted.text
+    listed = client.get("/api/workflows/graph").json()["workflows"]
+    assert workflow_id not in {w["workflow_id"] for w in listed}
+
+
+def test_resolve_reference_substitutes_embedded_refs():
+    from app.workflow_nodes import resolve_reference
+
+    outputs = {"n2": {"answer": "paper findings", "data": {"count": 7}}, "n3": {"answer": "sql findings"}}
+    assert resolve_reference("$n2.answer", "task", outputs) == "paper findings"
+    assert resolve_reference("Analyze: $n2.answer and $n3.answer", "task", outputs) == "Analyze: paper findings and sql findings"
+    assert resolve_reference("$input", "raw task", outputs) == "raw task"
+    assert resolve_reference("plain text, $5 each", "task", outputs) == "plain text, $5 each"
+    with pytest.raises(ValueError, match="unavailable"):
+        resolve_reference("Analyze: $n9.answer", "task", outputs)

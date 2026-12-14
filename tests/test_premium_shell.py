@@ -58,7 +58,7 @@ def test_shell_routes_all_serve_index(api: TestClient) -> None:
         assert "/static/agentbazaar/app.js" in response.text, path
 
 
-def test_navigation_is_grouped_and_collapsed_for_laptop_shell(api: TestClient) -> None:
+def test_navigation_is_grouped_and_expanded_for_laptop_shell(api: TestClient) -> None:
     page = api.get("/dashboard").text
     app_js = api.get("/static/agentbazaar/app.js").text
     assert '<nav class="nav" aria-label="Workspace navigation">' in page
@@ -67,15 +67,26 @@ def test_navigation_is_grouped_and_collapsed_for_laptop_shell(api: TestClient) -
         assert f'data-nav-items="{group}"' in page
     assert 'data-nav-items="workspace"' in page
     assert 'data-nav-items="integrations"' in page
-    assert 'class="nav-group-items collapsed" data-nav-items="integrations"' in page
+    # Groups start expanded (discoverable); users can collapse per-group and
+    # the choice persists via persistNavGroup/localStorage.
+    assert 'class="nav-group-items" data-nav-items="integrations"' in page
+    assert 'aria-expanded="true"' in page
     for destination in [
         "dashboard", "my-agents", "marketplace", "workflows", "providers",
-        "provider-catalog", "tool-catalog", "registries", "documents", "rag",
-        "ontology", "executions", "collaboration", "schedules", "monitoring",
+        "registries", "documents", "rag",
+        "executions", "collaboration", "schedules", "monitoring",
         "analytics", "trust", "evaluations", "audit", "settings", "admin",
         "api-keys",
     ]:
         assert f'data-page="{destination}"' in page
+    # Gate 5 consolidation: Skills lives on the Agent Marketplace tab strip,
+    # Provider/Tool catalogues on the API Marketplace tab strip. Their
+    # direct routes (/skills, /provider-catalog, /tool-catalog) still render.
+    for merged in ("skills", "provider-catalog", "tool-catalog"):
+        assert f'data-page="{merged}"' not in page
+    assert 'data-action="mkt-tab"' in app_js
+    assert 'data-action="prov-tab"' in app_js
+    assert 'data-page="ontology"' not in page
     assert "function expandNavGroupFor(page)" in app_js
     assert "function persistNavGroup(name,collapsed)" in app_js
     assert "setNavGroup(name,now);persistNavGroup(name,now)" in app_js

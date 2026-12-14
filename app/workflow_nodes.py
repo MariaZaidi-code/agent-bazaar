@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -50,11 +51,10 @@ def _iso() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def resolve_reference(value: Any, task: str, outputs: dict[str, Any]) -> Any:
-    """Resolve ``$input`` / ``$<node_id>.<path>`` references; pass literals through."""
-    if not (isinstance(value, str) and value.startswith("$")):
-        return value
-    ref = value[1:]
+_REFERENCE_RE = re.compile(r"\$(input|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)")
+
+
+def _resolve_one(ref: str, task: str, outputs: dict[str, Any]) -> Any:
     if ref == "input":
         return task
     path = [part for part in ref.split(".") if part]
@@ -69,6 +69,28 @@ def resolve_reference(value: Any, task: str, outputs: dict[str, Any]) -> Any:
         else:
             raise ValueError(f"reference ${ref} is unavailable — {key!r} not found in the output of step {path[0]}")
     return current
+
+
+def resolve_reference(value: Any, task: str, outputs: dict[str, Any]) -> Any:
+    """Resolve ``$input`` / ``$<node_id>.<path>`` references; pass literals through.
+
+    A whole-string reference returns the typed output (e.g. ``$input`` in a
+    condition source); references embedded in a longer string (the documented
+    studio pattern, e.g. ``"Analyze: $n2.answer"``) are substituted in place.
+    Unknown references raise instead of leaking literal ``$node`` text into a
+    downstream prompt.
+    """
+    if not (isinstance(value, str) and "$" in value):
+        return value
+    whole = _REFERENCE_RE.fullmatch(value)
+    if whole:
+        return _resolve_one(whole.group(1), task, outputs)
+
+    def _replace(match: re.Match[str]) -> str:
+        resolved = _resolve_one(match.group(1), task, outputs)
+        return resolved if isinstance(resolved, str) else json.dumps(resolved, ensure_ascii=False, default=str)
+
+    return _REFERENCE_RE.sub(_replace, value)
 
 
 def _compact(value: Any, limit: int = 1500) -> str:
@@ -148,6 +170,7 @@ def _finish(
     max_attempts: int = 1,
     retries: int = 0,
     task_id: str = "",
+    tokens: int = 0,
 ) -> dict[str, Any]:
     return {
         "step_id": str(node.get("id", "")),
@@ -165,6 +188,7 @@ def _finish(
         "attempts": attempts,
         "max_attempts": max_attempts,
         "retries": retries,
+        "tokens": int(tokens or 0),
     }
 
 
@@ -272,6 +296,7 @@ async def _run_agent(
         "attempts": attempts,
         "max_attempts": max_attempts,
         "task_id": task_id,
+        "tokens": int(getattr(getattr(result, "metrics", None), "tokens", 0) or 0) if result is not None else 0,
     }
 
 
@@ -759,4 +784,5 @@ async def execute_node(
         max_attempts=int(outcome.get("max_attempts") or 1),
         retries=retries,
         task_id=str(outcome.get("task_id") or ""),
+        tokens=int(outcome.get("tokens") or 0),
     )

@@ -55,8 +55,16 @@ async def test_offline_mode_serves_cached_fixture(tmp_path):
 
 async def test_discovery_fallback_answers_capability_search(services):
     result = await services.client.run("best tool to analyze trend")
-    assert result.status.value == "completed", result.error
-    assert "closest matching capabilities" in result.answer
+    # Ranked suggestions are NOT an executed answer: the task honestly
+    # reports failed (with the candidates preserved in the answer text).
+    assert result.status.value == "failed", result.error
+    answer = result.answer.lower()
+    # The registry list header is branch-dependent: a lexical hit is labelled
+    # "closest matching capabilities", a vocabulary-only hit is explicitly
+    # downgraded to "weak vocabulary matches … likely not what you need".
+    # Either way the candidates must be present and marked as not executed.
+    assert "closest matching capabilities" in answer or "weak vocabulary matches" in answer
+    assert "not executed" in answer
     assert any("ranked capability" in w for w in result.warnings)
 
 

@@ -349,6 +349,8 @@ class PasswordToolsProvider(BaseProvider):
 
 
 class UuidProvider(BaseProvider):
+    cache_enabled = False
+
     async def execute(self, params: dict[str, Any]) -> dict[str, Any]:
         try:
             count = int(params.get("count", 1))
@@ -380,6 +382,15 @@ class DataTransformProvider(BaseProvider):
         else:
             raise ValueError("format must be json or csv")
         rows = rows[:100]
+        if params.get("dedupe"):
+            seen: set[tuple[str, str]] = set()
+            unique: list[dict[str, Any]] = []
+            for row in rows:
+                key = tuple(f"{col}={row.get(col)!r}" for col in row)
+                if key not in seen:
+                    seen.add(key)
+                    unique.append(row)
+            rows = unique
         columns = list(rows[0].keys()) if rows else []
         return {"table": {"rows": rows, "columns": columns, "row_count": len(rows), "format": fmt}}
 

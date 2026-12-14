@@ -91,7 +91,13 @@ def test_auditor_api_exposes_catalog_verify_monitor_and_trust(api: TestClient) -
     trust = api.get("/api/auditor/trust")
     assert trust.status_code == 200
     assert "leaderboard" in trust.json()
-    assert api.post("/api/auditor/verify/university-sql").status_code == 404
+    # A real tool with no auditor catalogue entry is honestly "not_audited"
+    # (the UI Verify buttons are shown for every tool); unknown IDs stay 404.
+    unaudited = api.post("/api/auditor/verify/university-sql")
+    assert unaudited.status_code == 200
+    assert unaudited.json()["status"] == "not_audited"
+    assert unaudited.json()["verified"] is False
+    assert api.post("/api/auditor/verify/no-such-tool-xyz").status_code == 404
 
 
 def test_monitoring_and_demo_routes_include_the_real_auditor(api: TestClient) -> None:

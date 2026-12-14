@@ -43,6 +43,39 @@ def test_agent_create_publish_install_and_scope(api) -> None:
     assert rejected.status_code == 404
 
 
+def test_installation_run_plans_from_user_request_only(api) -> None:
+    register_workspace_user(api, "scout@example.test")
+    created = api.post(
+        "/api/agents",
+        json={
+            "name": "City scout",
+            "summary": "Reports weather for named cities.",
+            "instructions": "Report the forecast for a city provided by the user.",
+            "category": "weather",
+            "visibility": "private",
+            "capabilities": ["open-meteo-forecast", "nominatim-geocode"],
+        },
+    )
+    assert created.status_code == 200, created.text
+    agent = created.json()["agent"]
+    assert api.post(f"/api/agents/{agent['agent_id']}/publish").status_code == 200
+    installation = api.post(
+        f"/api/agents/{agent['agent_id']}/install", json={"version_id": agent["version_id"]}
+    )
+    assert installation.status_code == 200, installation.text
+    installation_id = installation.json()["installation"]["installation_id"]
+
+    run = api.post(
+        f"/api/installations/{installation_id}/runs",
+        json={"task": "What is the weather forecast for Lahore tomorrow?"},
+    )
+    assert run.status_code == 200, run.text
+    result = run.json()["run"]
+    assert result["task"] == "What is the weather forecast for Lahore tomorrow?"
+    assert "Lahore" in result["answer"], result["answer"]
+    assert "named cities" not in result["answer"]
+
+
 def test_private_agent_is_not_visible_to_another_user(api) -> None:
     register_workspace_user(api, "first@example.test")
     created = api.post(

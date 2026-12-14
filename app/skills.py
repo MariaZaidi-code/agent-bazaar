@@ -186,6 +186,15 @@ class SkillsMarketplace:
         with self.platform._lock:
             rows = self.platform._connection.execute(sql, params).fetchall()
         items = [_skill_row(row) for row in rows]
+        # Reuse provenance: how many agents were created from each skill.
+        with self.platform._lock:
+            count_rows = self.platform._connection.execute(
+                "SELECT skill_id, COUNT(*) AS c FROM agent_skill_bindings WHERE workspace_id = ? GROUP BY skill_id",
+                (workspace_id,),
+            ).fetchall()
+        counts = {str(row["skill_id"]): int(row["c"]) for row in count_rows}
+        for item in items:
+            item["agent_count"] = counts.get(str(item.get("skill_id")), 0)
         if query.strip():
             from app.agents.agent_discovery import score_query_fit
 
@@ -371,7 +380,55 @@ class SkillsMarketplace:
             return None
 
     def upgrade(self, skill_id: str, user_id: str, workspace_id: str, *, version: str) -> dict[str, Any]:
-        return self.install(skill_id, user_id, workspace_id, version=version)
+        result = self.install(skill_id, user_id, workspace_id, version=version)
+        chosen_version = str(result.get("version") or version or "")
+        # Propagate the upgraded instructions/capabilities to agents created
+        # from this skill. update_agent creates a NEW DRAFT version per agent,
+        # so a published production agent is never silently replaced.
+        updated = 0
+        version_row = next((v for v in self.versions(skill_id, workspace_id) if v["version"] == chosen_version), None)
+        if version_row:
+            with self.platform._lock:
+                bindings = self.platform._connection.execute(
+                    "SELECT agent_id, user_id FROM agent_skill_bindings WHERE skill_id = ? AND workspace_id = ?",
+                    (skill_id, workspace_id),
+                ).fetchall()
+            for binding in bindings:
+                try:
+                    changed = self.platform.update_agent(
+                        str(binding["agent_id"]), str(binding["user_id"]), workspace_id,
+                        instructions=version_row.get("instructions") or None,
+                        capabilities=version_row.get("capabilities") or [],
+                    )
+                except Exception:  # noqa: BLE001 - one broken draft must not block the upgrade
+                    changed = None
+                if changed:
+                    updated += 1
+                    with self.platform._lock:
+                        self.platform._connection.execute(
+                            "UPDATE agent_skill_bindings SET version = ? WHERE skill_id = ? AND agent_id = ?",
+                            (chosen_version, skill_id, str(binding["agent_id"])),
+                        )
+                        self.platform._connection.commit()
+        if updated:
+            self.platform.audit(user_id, workspace_id, "skill.agents_upgraded", f"{skill_id}:{updated} agent(s)")
+        result["agents_updated"] = updated
+        return result
+
+    def agents_for_skill(self, skill_id: str, workspace_id: str) -> list[dict[str, Any]]:
+        """Agents created from this skill (reuse provenance), workspace-scoped."""
+        with self.platform._lock:
+            rows = self.platform._connection.execute(
+                "SELECT b.agent_id, b.version AS bound_version, b.created_at, a.name, a.archived_at "
+                "FROM agent_skill_bindings b JOIN agents a ON a.agent_id = b.agent_id "
+                "WHERE b.skill_id = ? AND b.workspace_id = ? ORDER BY b.created_at DESC",
+                (skill_id, workspace_id),
+            ).fetchall()
+        return [
+            {"agent_id": row["agent_id"], "name": row["name"], "bound_version": row["bound_version"],
+             "archived": bool(row["archived_at"]), "created_at": row["created_at"]}
+            for row in rows
+        ]
 
     def uninstall(self, installation_id: str, user_id: str, workspace_id: str) -> bool:
         with self.platform._lock:
@@ -428,5 +485,13 @@ class SkillsMarketplace:
             category=skill.get("category") or "custom",
             visibility=visibility if visibility in {"private", "public"} else "private",
         )
+        bound_version = (current or {}).get("version") or skill.get("version") or "1.0.0"
+        with self.platform._lock:
+            self.platform._connection.execute(
+                "INSERT INTO agent_skill_bindings(agent_id, skill_id, version, user_id, workspace_id, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(agent_id, skill_id) DO UPDATE SET version = excluded.version",
+                (agent.get("agent_id"), skill_id, bound_version, user_id, workspace_id, _iso()),
+            )
+            self.platform._connection.commit()
         self.platform.audit(user_id, workspace_id, "skill.agent_created", f"{skill_id}:{agent.get('agent_id')}")
         return agent

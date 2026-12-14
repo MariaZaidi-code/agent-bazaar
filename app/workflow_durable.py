@@ -114,6 +114,34 @@ async def _execute_step(
         }
 
 
+def _blocked_step(node: dict[str, Any], deps: list[str], blocker: str, blocker_status: str) -> dict[str, Any]:
+    """Record for a step not executed because an upstream step failed/blocked.
+
+    Same record shape as the synchronous engine's blocked records, so the UI
+    and recovery see one vocabulary across engines.
+    """
+    now = _iso()
+    retries = max(0, min(3, int(node.get("retries", 0) or 0)))
+    node_type = str(node.get("type") or "agent")
+    return {
+        "step_id": str(node.get("id", "")),
+        "type": node_type,
+        "agent": str(node.get("name") or node.get("label") or node.get("id") or ""),
+        "task_id": "",
+        "status": "blocked",
+        "answer": "",
+        "error": f"Blocked: upstream step {blocker} {blocker_status}.",
+        "input": {"depends_on": deps},
+        "output": {"node_type": node_type, "error": "blocked"},
+        "started_at": now,
+        "finished_at": now,
+        "duration_ms": 0,
+        "attempts": 0,
+        "max_attempts": 1 + retries,
+        "retries": 0,
+    }
+
+
 async def run_durable_workflow(
     state: Any,
     workflow_run_id: str,
@@ -137,8 +165,18 @@ async def run_durable_workflow(
     approval_log = list(approval_log or [])
 
     i = max(0, int(start_index))
+    # Records already persisted (recovery re-entry): reuse, never re-run.
+    recorded = {str(item.get("step_id")) for item in steps}
+    # Status per node so descendants of a failure can be blocked honestly.
+    statuses = {str(item.get("step_id")): str(item.get("status") or "") for item in steps}
     while i < len(ordered):
         node = ordered[i]
+        node_id = str(node.get("id") or "")
+
+        # 0) already recorded (recovery re-entry) → reuse it, move on.
+        if node_id in recorded:
+            i += 1
+            continue
 
         # 1) pause requested at a step boundary → checkpoint + stop
         if _pause_requested(platform, workflow_run_id, workspace_id):
@@ -170,27 +208,50 @@ async def run_durable_workflow(
             )
             return
 
-        step = await _execute_step(state, node, task, outputs, workspace_id, user_id)
-        steps.append(step)
-
-        if step["status"] not in ("completed", "skipped"):
-            # A failed step produced no usable value — never recorded in
-            # outputs, so recovery cannot mistake it for a result.
-            status = "failed" if not any(item["status"] == "completed" for item in steps) else "partial"
+        # 3) descendants of a failed/blocked step are blocked — never
+        #    executed with missing inputs — while independent branches
+        #    (all dependencies completed) keep running.
+        deps = [str(dep) for dep in (node.get("depends_on") or [])]
+        unmet = [dep for dep in deps if statuses.get(dep) in ("failed", "blocked")]
+        if unmet:
+            steps.append(_blocked_step(node, deps, unmet[0], statuses[unmet[0]]))
+            statuses[node_id] = "blocked"
+            recorded.add(node_id)
+            i += 1
             platform.update_workflow_run(
                 workflow_run_id,
                 workspace_id,
-                status=status,
-                result=_result_payload(steps, outputs),
                 checkpoint=_checkpoint(
                     next_index=i, outputs=outputs, steps=steps, approvals=approvals,
                     approval_log=approval_log, ordered=ordered, task=task,
-                    pending_node_id=node["id"],
                 ),
-                finished=True,
+                result=_result_payload(steps, outputs),
             )
-            platform.audit(user_id, workspace_id, "workflow.run", workflow_run_id)
-            return
+            continue
+
+        step = await _execute_step(state, node, task, outputs, workspace_id, user_id)
+        steps.append(step)
+        statuses[node_id] = str(step.get("status") or "")
+        recorded.add(node_id)
+
+        if step["status"] not in ("completed", "skipped"):
+            # A failed step produced no usable value — never recorded in
+            # outputs, so recovery cannot mistake it for a result. Record
+            # it and keep going: only its descendants are blocked (above);
+            # independent branches still execute. The terminal status below
+            # reflects every failure in the run.
+            i += 1
+            platform.update_workflow_run(
+                workflow_run_id,
+                workspace_id,
+                checkpoint=_checkpoint(
+                    next_index=i, outputs=outputs, steps=steps, approvals=approvals,
+                    approval_log=approval_log, ordered=ordered, task=task,
+                    pending_node_id=node_id,
+                ),
+                result=_result_payload(steps, outputs),
+            )
+            continue
 
         outputs[node["id"]] = step.get("output") or {
             "answer": step.get("answer", ""),
@@ -224,14 +285,31 @@ async def run_durable_workflow(
             result=_result_payload(steps, outputs),
         )
 
+    failed_ids = {str(item.get("step_id")) for item in steps if item.get("status") == "failed"}
+    has_failure = bool(failed_ids) or any(str(item.get("status")) == "blocked" for item in steps)
+    if has_failure:
+        # Same contract as the synchronous engine: ``failed`` when nothing
+        # completed, ``partial`` when some steps completed around a failure.
+        status = "partial" if any(item.get("status") == "completed" for item in steps) else "failed"
+        # Recovery restarts at the first failed step; /recover drops its
+        # record plus the blocked records of its descendants.
+        resume_index = next(
+            (idx for idx, nd in enumerate(ordered) if str(nd.get("id")) in failed_ids), i
+        )
+        pending = next(
+            (str(item.get("step_id")) for item in steps if item.get("status") == "failed"), ""
+        )
+    else:
+        status, resume_index, pending = "completed", i, ""
     platform.update_workflow_run(
         workflow_run_id,
         workspace_id,
-        status="completed",
+        status=status,
         result=_result_payload(steps, outputs),
         checkpoint=_checkpoint(
-            next_index=i, outputs=outputs, steps=steps, approvals=approvals,
+            next_index=resume_index, outputs=outputs, steps=steps, approvals=approvals,
             approval_log=approval_log, ordered=ordered, task=task,
+            pending_node_id=pending,
         ),
         finished=True,
     )

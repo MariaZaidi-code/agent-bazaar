@@ -1,74 +1,48 @@
 {
   "suite": "chains",
-  "generated_at": "2026-12-12T11:48:26.716661+00:00",
+  "generated_at": "2026-12-14T08:09:45.794283+00:00",
   "mode": "offline",
   "tasks": 15,
   "metrics": {
-    "success_rate": 0.8667,
+    "success_rate": 0.9333,
     "expected_capability_coverage": 0.92,
     "answer_rate": 1.0,
+    "groundedness_mean": 0.54,
+    "groundedness_min": 0.309,
+    "groundedness_scored": 15,
+    "groundedness_supported_rate": 0.5333,
+    "groundedness_numeric_mean": 0.9476,
     "trace_coverage": 1.0,
     "completion_event_rate": 1.0,
-    "avg_latency_ms": 189.624,
-    "avg_steps": 1.6667
+    "avg_latency_ms": 100.1787,
+    "avg_steps": 1.5333
   },
   "failures": [
-    {
-      "task_id": "c08",
-      "task": "According to the uploaded document, what is the main goal of the project?",
-      "status": "completed",
-      "answer_chars": 145,
-      "steps": [
-        {
-          "capability": "AnswerFromDocument",
-          "tool_id": "document-qa-backup",
-          "status": "completed",
-          "latency_ms": 1.59,
-          "substituted_from": null
-        }
-      ],
-      "missing": [
-        "AnswerFromDocument:document-qa"
-      ],
-      "trace_events": 11,
-      "has_completion_event": true,
-      "duration_ms": 76.88,
-      "mode": "offline"
-    },
     {
       "task_id": "c13",
       "task": "What is the temperature in Karachi tomorrow, and according to the uploaded document, what is the main goal?",
       "status": "completed",
-      "answer_chars": 234,
+      "answer_chars": 304,
+      "groundedness": 0.6,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": null,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
-          "capability": "GeocodeLocation",
-          "tool_id": "nominatim-geocode",
-          "status": "completed",
-          "latency_ms": 0.69,
-          "substituted_from": null
-        },
-        {
-          "capability": "GetWeatherForecast",
-          "tool_id": "open-meteo-forecast",
-          "status": "completed",
-          "latency_ms": 0.7,
-          "substituted_from": null
-        },
-        {
           "capability": "AnswerFromDocument",
-          "tool_id": "document-qa-backup",
+          "tool_id": "document-qa",
           "status": "completed",
-          "latency_ms": 1.46,
+          "latency_ms": 1.45,
           "substituted_from": null
         }
       ],
       "missing": [
-        "AnswerFromDocument:document-qa"
+        "GeocodeLocation:nominatim-geocode",
+        "GetWeatherForecast:open-meteo-forecast"
       ],
-      "trace_events": 21,
+      "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 333.75,
+      "duration_ms": 43.28,
       "mode": "offline"
     }
   ],
@@ -77,257 +51,305 @@
       "task_id": "c01",
       "task": "What is the temperature in Lahore tomorrow, and what is 200 USD in PKR?",
       "status": "completed",
-      "answer_chars": 156,
+      "answer_chars": 372,
+      "groundedness": 0.4601,
+      "groundedness_supported": 0.6667,
+      "groundedness_numeric": 0.9167,
+      "groundedness_unsupported_numbers": [
+        "200.00"
+      ],
       "steps": [
         {
           "capability": "GeocodeLocation",
           "tool_id": "nominatim-geocode",
           "status": "completed",
-          "latency_ms": 0.75,
+          "latency_ms": 0.67,
           "substituted_from": null
         },
         {
           "capability": "GetWeatherForecast",
           "tool_id": "open-meteo-forecast",
           "status": "completed",
-          "latency_ms": 0.74,
+          "latency_ms": 0.69,
           "substituted_from": null
         },
         {
           "capability": "ConvertCurrency",
           "tool_id": "frankfurter-currency",
           "status": "completed",
-          "latency_ms": 1.12,
+          "latency_ms": 0.55,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 21,
       "has_completion_event": true,
-      "duration_ms": 360.96,
+      "duration_ms": 218.26,
       "mode": "offline"
     },
     {
       "task_id": "c02",
       "task": "What is the weather in Lahore tomorrow?",
       "status": "completed",
-      "answer_chars": 86,
+      "answer_chars": 270,
+      "groundedness": 0.309,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": 1.0,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "GeocodeLocation",
           "tool_id": "nominatim-geocode",
           "status": "completed",
-          "latency_ms": 0.18,
+          "latency_ms": 0.1,
           "substituted_from": null
         },
         {
           "capability": "GetWeatherForecast",
           "tool_id": "open-meteo-forecast",
           "status": "completed",
-          "latency_ms": 0.15,
+          "latency_ms": 0.11,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 16,
       "has_completion_event": true,
-      "duration_ms": 226.05,
+      "duration_ms": 129.95,
       "mode": "offline"
     },
     {
       "task_id": "c03",
       "task": "Convert 200 USD to PKR.",
       "status": "completed",
-      "answer_chars": 69,
+      "answer_chars": 222,
+      "groundedness": 0.4487,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": 0.8333,
+      "groundedness_unsupported_numbers": [
+        "200.00"
+      ],
       "steps": [
         {
           "capability": "ConvertCurrency",
           "tool_id": "frankfurter-currency",
           "status": "completed",
-          "latency_ms": 0.15,
+          "latency_ms": 0.12,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 100.32,
+      "duration_ms": 64.53,
       "mode": "offline"
     },
     {
       "task_id": "c04",
       "task": "Which public holidays does Pakistan have in 2026?",
       "status": "completed",
-      "answer_chars": 162,
+      "answer_chars": 311,
+      "groundedness": 0.4701,
+      "groundedness_supported": 0.3333,
+      "groundedness_numeric": 1.0,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "GetPublicHolidays",
           "tool_id": "nager-holidays",
           "status": "completed",
-          "latency_ms": 0.73,
+          "latency_ms": 0.43,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 109.71,
+      "duration_ms": 75.73,
       "mode": "offline"
     },
     {
       "task_id": "c05",
       "task": "What is the population of Japan?",
       "status": "completed",
-      "answer_chars": 58,
+      "answer_chars": 208,
+      "groundedness": 0.5,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": 1.0,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "GetCountryFacts",
           "tool_id": "restcountries-facts",
           "status": "completed",
-          "latency_ms": 0.72,
+          "latency_ms": 0.43,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 113.3,
+      "duration_ms": 99.91,
       "mode": "offline"
     },
     {
       "task_id": "c06",
       "task": "Find recent research papers on GraphRAG.",
       "status": "completed",
-      "answer_chars": 246,
+      "answer_chars": 390,
+      "groundedness": 0.6298,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": null,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "SearchResearchPapers",
           "tool_id": "arxiv-search",
           "status": "completed",
-          "latency_ms": 0.68,
+          "latency_ms": 0.47,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 121.35,
+      "duration_ms": 74.68,
       "mode": "offline"
     },
     {
       "task_id": "c07",
       "task": "How many students are enrolled in the BS Artificial Intelligence program?",
       "status": "completed",
-      "answer_chars": 109,
+      "answer_chars": 265,
+      "groundedness": 0.4224,
+      "groundedness_supported": 0.3333,
+      "groundedness_numeric": 1.0,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "QueryStructuredData",
           "tool_id": "university-sql",
           "status": "completed",
-          "latency_ms": 3.15,
+          "latency_ms": 3.33,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 70.2,
+      "duration_ms": 66.4,
       "mode": "offline"
     },
     {
       "task_id": "c08",
       "task": "According to the uploaded document, what is the main goal of the project?",
       "status": "completed",
-      "answer_chars": 145,
+      "answer_chars": 442,
+      "groundedness": 0.7556,
+      "groundedness_supported": 0.6667,
+      "groundedness_numeric": null,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "AnswerFromDocument",
-          "tool_id": "document-qa-backup",
+          "tool_id": "document-qa",
           "status": "completed",
-          "latency_ms": 1.59,
+          "latency_ms": 1.66,
           "substituted_from": null
         }
       ],
-      "missing": [
-        "AnswerFromDocument:document-qa"
-      ],
+      "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 76.88,
+      "duration_ms": 36.73,
       "mode": "offline"
     },
     {
       "task_id": "c09",
       "task": "Compare the population of Japan and find recent research papers on GraphRAG.",
       "status": "completed",
-      "answer_chars": 305,
+      "answer_chars": 478,
+      "groundedness": 0.723,
+      "groundedness_supported": 0.6667,
+      "groundedness_numeric": 1.0,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "GetCountryFacts",
           "tool_id": "restcountries-facts",
           "status": "completed",
-          "latency_ms": 0.17,
+          "latency_ms": 0.11,
           "substituted_from": null
         },
         {
           "capability": "SearchResearchPapers",
           "tool_id": "arxiv-search",
           "status": "completed",
-          "latency_ms": 0.15,
+          "latency_ms": 0.09,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 16,
       "has_completion_event": true,
-      "duration_ms": 240.63,
+      "duration_ms": 130.92,
       "mode": "offline"
     },
     {
       "task_id": "c10",
       "task": "List Pakistan public holidays for 2026 and convert 100 USD to PKR.",
       "status": "completed",
-      "answer_chars": 232,
+      "answer_chars": 413,
+      "groundedness": 0.5469,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": 0.9545,
+      "groundedness_unsupported_numbers": [
+        "100.00"
+      ],
       "steps": [
         {
           "capability": "ConvertCurrency",
           "tool_id": "frankfurter-currency",
           "status": "completed",
-          "latency_ms": 0.82,
+          "latency_ms": 0.49,
           "substituted_from": null
         },
         {
           "capability": "GetPublicHolidays",
           "tool_id": "nager-holidays",
           "status": "completed",
-          "latency_ms": 0.18,
+          "latency_ms": 0.11,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 16,
       "has_completion_event": true,
-      "duration_ms": 319.79,
+      "duration_ms": 124.16,
       "mode": "offline"
     },
     {
       "task_id": "c11",
       "task": "What is the weather in London tomorrow and what is the population of France?",
       "status": "completed",
-      "answer_chars": 148,
+      "answer_chars": 361,
+      "groundedness": 0.55,
+      "groundedness_supported": 0.6667,
+      "groundedness_numeric": 1.0,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "GeocodeLocation",
           "tool_id": "nominatim-geocode",
           "status": "completed",
-          "latency_ms": 0.52,
+          "latency_ms": 0.44,
           "substituted_from": null
         },
         {
           "capability": "GetWeatherForecast",
           "tool_id": "open-meteo-forecast",
           "status": "completed",
-          "latency_ms": 0.63,
+          "latency_ms": 0.48,
           "substituted_from": null
         },
         {
@@ -341,110 +363,117 @@
       "missing": [],
       "trace_events": 21,
       "has_completion_event": true,
-      "duration_ms": 330.96,
+      "duration_ms": 201.87,
       "mode": "offline"
     },
     {
       "task_id": "c12",
       "task": "How many students are enrolled in the MS Data Science program and find research papers on agents?",
       "status": "completed",
-      "answer_chars": 356,
+      "answer_chars": 535,
+      "groundedness": 0.7029,
+      "groundedness_supported": 0.6667,
+      "groundedness_numeric": 1.0,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
           "capability": "SearchResearchPapers",
           "tool_id": "arxiv-search",
           "status": "completed",
-          "latency_ms": 0.62,
+          "latency_ms": 0.51,
           "substituted_from": null
         },
         {
           "capability": "QueryStructuredData",
           "tool_id": "university-sql",
           "status": "completed",
-          "latency_ms": 1.68,
+          "latency_ms": 1.65,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 16,
       "has_completion_event": true,
-      "duration_ms": 176.29,
+      "duration_ms": 98.53,
       "mode": "offline"
     },
     {
       "task_id": "c13",
       "task": "What is the temperature in Karachi tomorrow, and according to the uploaded document, what is the main goal?",
       "status": "completed",
-      "answer_chars": 234,
+      "answer_chars": 304,
+      "groundedness": 0.6,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": null,
+      "groundedness_unsupported_numbers": [],
       "steps": [
         {
-          "capability": "GeocodeLocation",
-          "tool_id": "nominatim-geocode",
-          "status": "completed",
-          "latency_ms": 0.69,
-          "substituted_from": null
-        },
-        {
-          "capability": "GetWeatherForecast",
-          "tool_id": "open-meteo-forecast",
-          "status": "completed",
-          "latency_ms": 0.7,
-          "substituted_from": null
-        },
-        {
           "capability": "AnswerFromDocument",
-          "tool_id": "document-qa-backup",
+          "tool_id": "document-qa",
           "status": "completed",
-          "latency_ms": 1.46,
+          "latency_ms": 1.45,
           "substituted_from": null
         }
       ],
       "missing": [
-        "AnswerFromDocument:document-qa"
+        "GeocodeLocation:nominatim-geocode",
+        "GetWeatherForecast:open-meteo-forecast"
       ],
-      "trace_events": 21,
+      "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 333.75,
+      "duration_ms": 43.28,
       "mode": "offline"
     },
     {
       "task_id": "c14",
       "task": "Convert 50 EUR to GBP.",
       "status": "completed",
-      "answer_chars": 67,
+      "answer_chars": 220,
+      "groundedness": 0.4904,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": 0.8333,
+      "groundedness_unsupported_numbers": [
+        "49.99"
+      ],
       "steps": [
         {
           "capability": "ConvertCurrency",
           "tool_id": "frankfurter-currency",
           "status": "completed",
-          "latency_ms": 0.66,
+          "latency_ms": 0.52,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 163.77,
+      "duration_ms": 65.4,
       "mode": "offline"
     },
     {
       "task_id": "c15",
       "task": "Convert 1000 JPY to USD.",
       "status": "completed",
-      "answer_chars": 69,
+      "answer_chars": 222,
+      "groundedness": 0.4904,
+      "groundedness_supported": 0.5,
+      "groundedness_numeric": 0.8333,
+      "groundedness_unsupported_numbers": [
+        "1,000.15"
+      ],
       "steps": [
         {
           "capability": "ConvertCurrency",
           "tool_id": "frankfurter-currency",
           "status": "completed",
-          "latency_ms": 0.74,
+          "latency_ms": 0.48,
           "substituted_from": null
         }
       ],
       "missing": [],
       "trace_events": 11,
       "has_completion_event": true,
-      "duration_ms": 100.4,
+      "duration_ms": 72.33,
       "mode": "offline"
     }
   ]

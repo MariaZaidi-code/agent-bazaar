@@ -7,7 +7,7 @@ llm:
   timeout_s: 90
   max_retries: 3
   models:
-    groq: "llama-3.3-70b-versatile"
+    groq: "qwen/qwen3.8-27b"   # verified served model; GROQ_API_KEY stays in env only
     gemini: "gemini-2.0-flash"
     openrouter: "meta-llama/llama-3.3-70b-instruct:free"
 

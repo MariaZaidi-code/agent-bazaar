@@ -28,6 +28,9 @@ class BaseProvider(ABC):
     # Bump in a subclass when its output semantics change so a cache entry
     # written by the old implementation can never be served as the new one.
     cache_version = 1
+    # Generative providers (e.g. UUID) must never replay a cached result:
+    # identical params must still produce fresh output on every call.
+    cache_enabled = True
 
     def __init__(self, spec: ToolSpec, settings: Settings, cache: Cache) -> None:
         self.spec = spec
@@ -69,6 +72,7 @@ class BaseProvider(ABC):
             "uptime": round(uptime, 4),
             "avg_latency_ms": round(avg_latency, 2),
             "health_score": health_score,
+            "tested": calls > 0,
         }
 
     def status(self) -> dict[str, Any]:
@@ -107,7 +111,7 @@ class BaseProvider(ABC):
                 schema_valid=False,
             )
         cache_key = make_key(f"provider:{self.provider_id}:v{self.cache_version}", params)
-        cached = self.cache.get(cache_key)
+        cached = self.cache.get(cache_key) if self.cache_enabled else None
         forced_offline = self.settings.offline_mode or self.offline_forced
         if cached is not None and not (cached[1] == "fixture" and not forced_offline):
             data, source = cached
@@ -127,7 +131,8 @@ class BaseProvider(ABC):
             try:
                 data = await self.offline(params)
                 valid, errors = self.validate_schema(data)
-                self.cache.set(cache_key, data, source="fixture")
+                if self.cache_enabled:
+                    self.cache.set(cache_key, data, source="fixture")
                 return ProviderResponse(
                     status="success",
                     data=data,
@@ -149,7 +154,7 @@ class BaseProvider(ABC):
         try:
             data = await self.execute(params)
             valid, errors = self.validate_schema(data)
-            if valid:
+            if valid and self.cache_enabled:
                 self.cache.set(cache_key, data, source="live")
             return ProviderResponse(
                 status="success",
@@ -163,7 +168,8 @@ class BaseProvider(ABC):
             try:
                 data = await self.offline(params)
                 valid, errors = self.validate_schema(data)
-                self.cache.set(cache_key, data, source="fixture", ttl_seconds=300)
+                if self.cache_enabled:
+                    self.cache.set(cache_key, data, source="fixture", ttl_seconds=300)
                 return ProviderResponse(
                     status="success",
                     data=data,

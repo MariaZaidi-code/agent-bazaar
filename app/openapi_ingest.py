@@ -45,6 +45,10 @@ APIS_GURU_BASE = "https://api.apis.guru/v2"
 JENTIC_RAW = "https://raw.githubusercontent.com/jentic/jentic-public-apis/refs/heads/main"
 JENTIC_API = "https://api.github.com/repos/jentic/jentic-public-apis/contents"
 SPEC_FETCH_LIMIT_BYTES = 5_000_000
+# The APIs.guru index document itself is far larger than a single spec; it is
+# fetched at most once per cache TTL and filtered locally, so it gets its own
+# bound instead of the 5 MB per-spec limit (which the live index now exceeds).
+LIST_FETCH_LIMIT_BYTES = 32_000_000
 HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options")
 
 _LIST_CACHE_TTL_SECONDS = 24 * 3600
@@ -83,8 +87,8 @@ def _get_text(url: str, *, timeout: float = 20.0, client_factory: Any = None, li
             client.close()
 
 
-def _get_json(url: str, *, timeout: float = 20.0, client_factory: Any = None) -> Any:
-    text = _get_text(url, timeout=timeout, client_factory=client_factory)
+def _get_json(url: str, *, timeout: float = 20.0, client_factory: Any = None, limit: int = SPEC_FETCH_LIMIT_BYTES) -> Any:
+    text = _get_text(url, timeout=timeout, client_factory=client_factory, limit=limit)
     try:
         return json.loads(text)
     except json.JSONDecodeError as exc:
@@ -104,7 +108,7 @@ def _apis_guru_list(runtime_dir: Path | None, *, client_factory: Any = None) -> 
                     return data
         except (OSError, json.JSONDecodeError):
             pass
-    data = _get_json(f"{APIS_GURU_BASE}/list.json", timeout=60.0, client_factory=client_factory)
+    data = _get_json(f"{APIS_GURU_BASE}/list.json", timeout=60.0, client_factory=client_factory, limit=LIST_FETCH_LIMIT_BYTES)
     if not isinstance(data, dict):
         raise OpenApiError("APIs.guru list document was not a JSON object.")
     if cache_path is not None:
@@ -114,6 +118,20 @@ def _apis_guru_list(runtime_dir: Path | None, *, client_factory: Any = None) -> 
         except OSError:
             pass  # cache is best-effort; search still works this once
     return data
+
+
+def _apis_guru_preferred(entry: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Resolve an APIs.guru entry's preferred version entry.
+
+    Current list documents use ``preferred``; older ones used
+    ``preferredVersion``. Fall back to the first sorted version so entries
+    in either shape still resolve a specification URL.
+    """
+    versions = entry.get("versions") or {}
+    preferred = str(entry.get("preferredVersion") or entry.get("preferred") or "")
+    if preferred not in versions:
+        preferred = sorted(versions)[0] if versions else ""
+    return preferred, (versions.get(preferred) or {})
 
 
 def discover_apis_guru(
@@ -131,9 +149,7 @@ def discover_apis_guru(
     results: list[dict[str, Any]] = []
     for ref in sorted(listing):
         entry = listing.get(ref) or {}
-        versions = entry.get("versions") or {}
-        preferred = str(entry.get("preferredVersion") or "")
-        version_entry = versions.get(preferred) or {}
+        preferred, version_entry = _apis_guru_preferred(entry)
         info = version_entry.get("info") or {}
         title = str(info.get("title") or ref)
         haystack = f"{ref} {title} {info.get('description', '')}".lower()

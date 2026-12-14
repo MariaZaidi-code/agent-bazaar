@@ -151,9 +151,11 @@ class ClientAgent:
         reasoning_mode: str | None = None,
         approved: bool = False,
         allowed_tool_ids: Sequence[str] | None = None,
+        follow_up_result: TaskResult | None = None,
     ) -> TaskResult:
         task_id = new_id("task")
         started = time.perf_counter()
+        _tok0 = int(getattr(self.planner.llm, "tokens_total", 0) or 0)
         reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
         selected_document_ids = list(dict.fromkeys(str(item) for item in (document_ids or []) if str(item)))
         if document_id and document_id not in selected_document_ids:
@@ -180,6 +182,7 @@ class ClientAgent:
                 reasoning_mode=reasoning_mode,
                 approved=approved,
                 allowed_tool_ids=allowed_tool_ids,
+                follow_up_result=follow_up_result,
             )
         except Exception as exc:
             self._trace(
@@ -203,6 +206,8 @@ class ClientAgent:
             )
         result.trace = self.traces.events(task_id)
         result.duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        # Real provider usage for this run (0 when the LLM is disabled/offline).
+        result.metrics.tokens = max(0, int(getattr(self.planner.llm, "tokens_total", 0) or 0) - _tok0)
         self.traces.save_result(result)
         return result
 
@@ -216,6 +221,7 @@ class ClientAgent:
         reasoning_mode: str | None = None,
         approved: bool = False,
         allowed_tool_ids: Sequence[str] | None = None,
+        follow_up_result: TaskResult | None = None,
     ) -> TaskResult:
         reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
         selected_document_ids = list(dict.fromkeys(str(item) for item in (document_ids or []) if str(item)))
@@ -249,12 +255,53 @@ class ClientAgent:
             ),
             task_id,
         )
+        # Follow-ups that ask to summarize/compare/explain/recommend from the
+        # previous execution are answered directly from its persisted step
+        # outputs — no new tool calls, no fabricated context. Other
+        # follow-ups fall through to normal decomposition of the new request.
+        if follow_up_result is not None:
+            followup_answer = self._followup_answer(task, follow_up_result)
+            if followup_answer is not None:
+                has_evidence = bool(
+                    (follow_up_result.plan and any(
+                        step.status in {StepStatus.completed, StepStatus.substituted}
+                        for step in follow_up_result.plan.steps
+                    ))
+                    or (follow_up_result.answer or "").strip()
+                )
+                self._trace(
+                    task_id,
+                    "follow_up_context_loaded",
+                    "client",
+                    f"Loaded persisted execution {follow_up_result.task_id} as follow-up context.",
+                    {"follow_up_task_id": follow_up_result.task_id},
+                )
+                result = TaskResult(
+                    task_id=task_id,
+                    task=task,
+                    status=TaskStatus.completed if has_evidence else TaskStatus.failed,
+                    answer=followup_answer,
+                    warnings=[
+                        f"Follow-up synthesized from persisted execution {follow_up_result.task_id}; no new tool calls were made."
+                    ],
+                    mode=self._mode(),
+                    reasoning_mode=reasoning_mode,
+                    metrics=metrics,
+                    error=None if has_evidence else "Previous execution produced no usable evidence.",
+                )
+                self._trace(
+                    task_id,
+                    "task_completed",
+                    "client",
+                    f"Task finished with status {result.status.value}.",
+                    {"status": result.status.value, "follow_up_task_id": follow_up_result.task_id},
+                )
+                return result
+        # Surface stored drift alerts in this task's trace. Quarantine happens
+        # once when the alert is detected (AuditorBridge._store_alerts);
+        # re-tripping here on every task would reset the breaker cool-down
+        # indefinitely and permanently exclude the provider.
         for alert in self.auditor.alerts():
-            if self.settings.use_circuit_breaker:
-                provider = self.graph.get(alert.tool_id)
-                if provider is not None:
-                    key = self.breakers.link_key("client", provider.provider_id)
-                    self.breakers.trip(key, f"drift alert {alert.alert_id}")
             self._trace(
                 task_id,
                 "drift_alert",
@@ -275,10 +322,39 @@ class ClientAgent:
             # discovery is a completed outcome; fabrication would not be.
             if "could not decompose" not in str(exc):
                 raise
-            discovery = self._capability_discovery(task_id, task, reasoning_mode, allowed_tool_ids, started)
-            if discovery is not None:
-                return discovery
-            raise
+            # Document-scoped runs (selected documents, or a document-only
+            # allowlist such as the Document Intelligence installation) must
+            # still ask the document provider: questions like "What is the
+            # author's phone number?" have no planner trigger words, but the
+            # correct grounded answer is the provider's own "does not
+            # directly answer" evidence response, not a planning failure.
+            doc_only = False
+            if allowed_tool_ids:
+                caps = {
+                    tool.capability
+                    for tool in (self.graph.get(tool_id) for tool_id in allowed_tool_ids)
+                    if tool is not None
+                }
+                doc_only = caps == {"AnswerFromDocument"}
+            if selected_document_ids or doc_only:
+                subgoals = [
+                    SubGoal(
+                        id="g1",
+                        capability="AnswerFromDocument",
+                        description=f"Answer this question from the selected document(s): {task}",
+                        intent="document question answering",
+                        slots={"question": task},
+                        branch="document",
+                    )
+                ]
+                warnings = [
+                    "Planner found no other intent; routed this document-scoped request to AnswerFromDocument."
+                ]
+            else:
+                discovery = self._capability_discovery(task_id, task, reasoning_mode, allowed_tool_ids, started)
+                if discovery is not None:
+                    return discovery
+                raise
         if selected_document_ids:
             document_goals = [item for item in subgoals if item.capability == "AnswerFromDocument"]
             if not document_goals:
@@ -297,7 +373,32 @@ class ClientAgent:
             for subgoal in document_goals:
                 subgoal.slots["document_id"] = selected_document_ids[0]
                 subgoal.slots["document_ids"] = selected_document_ids
-        metrics.tokens = 0
+        if allowed_tool_ids is not None:
+            # Bounded execution (installed-agent runs, workflow agent nodes,
+            # coordinator specialists): sub-goals whose capability has no
+            # tool in this agent's allowlist are out of scope for this run.
+            # Dropping them here keeps a specialist from failing its whole
+            # chain because the planner expanded a neighbouring capability
+            # (e.g. a papers goal appearing inside a repositories-only run).
+            allowed_set = set(allowed_tool_ids)
+            in_scope: list[SubGoal] = []
+            for subgoal in subgoals:
+                has_tool = any(
+                    tool.capability == subgoal.capability and tool.id in allowed_set
+                    for tool in self.graph.all()
+                )
+                if has_tool:
+                    in_scope.append(subgoal)
+                else:
+                    self._trace(
+                        task_id,
+                        "subgoal_skipped_out_of_scope",
+                        "client",
+                        f"Sub-goal {subgoal.capability} is outside this agent's tool scope and was not executed.",
+                        {"capability": subgoal.capability, "subgoal_id": subgoal.id},
+                    )
+            if in_scope:
+                subgoals = in_scope
         subgoal_map = {subgoal.id: subgoal for subgoal in subgoals}
         self._trace(
             task_id,
@@ -341,6 +442,24 @@ class ClientAgent:
             },
         )
         if not plan.valid:
+            failure_lines = ["I could not build a valid chain. " + " ".join(composition_errors)]
+            failure_lines.append("Nothing was executed.")
+            if re.search(r"\btransform\b", task, re.I) and not re.search(r"`[^`]+`|:\s*\S*[,\n]", task, re.S):
+                failure_lines.append(
+                    "Missing information: the CSV/JSON data itself — paste it after a colon "
+                    "or in backticks, e.g. \"Transform this CSV: a,b\\n1,2\\n1,2\"."
+                )
+            failure_lines.extend(
+                [
+                    "Recovery — try one of these:",
+                    "• Include the actual data (CSV/JSON after a colon or in backticks).",
+                    "• Use an executable task shape, e.g. \"Count students by program in the "
+                    "university database\", \"Find research papers about <topic>\", "
+                    "\"What's the forecast for <city> tomorrow?\".",
+                    "• Install a specialist from Agent Marketplace or connect an API in API "
+                    "Marketplace to add a capability, then run the request again.",
+                ]
+            )
             result = TaskResult(
                 task_id=task_id,
                 task=task,
@@ -349,7 +468,7 @@ class ClientAgent:
                 candidate_lists=candidate_lists,
                 plan=plan,
                 warnings=warnings,
-                answer="I could not build a valid chain. " + " ".join(composition_errors),
+                answer="\n".join(failure_lines),
                 mode=self._mode(),
                 reasoning_mode=reasoning_mode,
                 metrics=metrics,
@@ -388,7 +507,7 @@ class ClientAgent:
             status = TaskStatus.partial
         else:
             status = TaskStatus.failed
-        answer = self._synthesize_answer(plan, status, step_failures)
+        answer = self._synthesize_answer(plan, status, step_failures, task)
         reflection_warnings, reflection = await self._reflect(task, plan, status, answer)
         warnings.extend(reflection_warnings)
         result = TaskResult(
@@ -1522,6 +1641,11 @@ class ClientAgent:
                 concepts.append("DocumentQuestion" if capability == "AnswerFromDocument" else "NaturalLanguageQuery")
             elif key in SLOT_CONCEPTS:
                 concepts.append(SLOT_CONCEPTS[key])
+            elif key[:1].isupper():
+                # The model may key a slot by concept (``CryptoAsset``)
+                # instead of by tool input name (``asset``); accept it as
+                # the concept itself so ontology link checks can match.
+                concepts.append(key)
         subgoal_map = {item.id: item for item in subgoals}
         for dep_id in subgoal.depends_on:
             dependency = subgoal_map.get(dep_id)
@@ -1531,11 +1655,30 @@ class ClientAgent:
             concepts.extend(capability.get("outputs", []))
         return list(dict.fromkeys(concepts))
 
+    @staticmethod
+    def _slot_key_for(subgoal: SubGoal, item: Any) -> str | None:
+        """The slot key that supplies ``item`` — or ``None`` when absent.
+
+        Accepts both slot-key styles the LLM may emit for the same value:
+        tool-input names (``asset``) and concept names (``CryptoAsset``),
+        case-insensitively, so a key-format change can never fail an
+        otherwise valid chain.
+        """
+        if item.name in subgoal.slots:
+            return item.name
+        if item.concept and item.concept in subgoal.slots:
+            return item.concept
+        lowered = {str(key).lower(): key for key in subgoal.slots}
+        for candidate in (item.name, item.concept):
+            if candidate and str(candidate).lower() in lowered:
+                return lowered[str(candidate).lower()]
+        return None
+
     def _ontology_filter_reason(self, tool: ToolSpec, subgoal: SubGoal, available: list[str]) -> str | None:
         for item in tool.inputs:
             if not item.required:
                 continue
-            if item.name in subgoal.slots:
+            if self._slot_key_for(subgoal, item) is not None:
                 continue
             if any(self.ontology.check_link(concept, None, item.concept, None).valid for concept in available):
                 continue
@@ -1551,8 +1694,11 @@ class ClientAgent:
         bindings: dict[str, str] = {}
         errors: list[str] = []
         for item in tool.inputs:
-            if item.name in subgoal.slots:
-                bindings[item.name] = f"$task.{item.name}"
+            slot_key = self._slot_key_for(subgoal, item)
+            if slot_key is not None:
+                # Bind against the slot key as actually written (input-style
+                # or concept-style) so ``$task.*`` resolution cannot miss.
+                bindings[item.name] = f"$task.{slot_key}"
                 continue
             found = False
             for step in dependency_steps:
@@ -1705,6 +1851,9 @@ class ClientAgent:
             "answer_present": bool(answer.strip()),
             "empty_outputs": [step.tool_id for step in completed if not step.output],
             "fixture_sources": [step.tool_id for step in completed if step.source == "fixture"],
+            # Always present (D-01): consumers must never see a missing/None key
+            # without knowing whether the review ran.
+            "llm_review": "not run (LLM disabled)" if not self.planner.llm.enabled else "not run",
         }
         if not completed:
             warnings.append("Self-review: no tool returned a result, so the answer is a failure summary.")
@@ -1739,21 +1888,103 @@ class ClientAgent:
                 checks["llm_review"] = verdict[:300]
                 if verdict and not verdict.upper().startswith("OK"):
                     warnings.append(f"Self-review: {verdict[:240]}")
+            else:
+                checks["llm_review"] = f"failed: {(review.error or 'unknown error')[:200]}"
         return warnings, {"checks": checks, "warnings": warnings}
+
+    def _recommend_repository(self, repositories: list[dict[str, Any]], task: str) -> str:
+        """Evidence-bound recommendation: rank by stars plus task-keyword
+        matches in the returned name/description. The basis is stated so the
+        user can judge it; nothing beyond retrieved metadata is claimed."""
+        usable = [item for item in repositories if isinstance(item, dict) and item.get("name")]
+        if not usable:
+            return ""
+        stopwords = {"the", "and", "for", "with", "find", "search", "five", "three", "relevant", "suitable", "best"}
+        keywords = {
+            token
+            for token in re.split(r"[^a-z0-9]+", task.lower())
+            if len(token) >= 4 and token not in stopwords
+        }
+
+        def score(item: dict[str, Any]) -> tuple[int, int]:
+            haystack = f"{item.get('name', '')} {item.get('description', '')}".lower()
+            hits = sum(1 for kw in keywords if kw in haystack)
+            return (hits, int(item.get("stars") or 0))
+
+        best = max(usable, key=score)
+        hits, stars = score(best)
+        matched = sorted(kw for kw in keywords if kw in f"{best.get('name', '')} {best.get('description', '')}".lower())
+        basis = f"{stars} stars"
+        if matched:
+            basis += f", description/name matches your criteria ({', '.join(matched[:5])})"
+        url = best.get("url") or f"https://github.com/{best.get('name')}"
+        return (
+            f"Recommendation: {best.get('name')} ({url}) — ranked first from the retrieved "
+            f"repositories by {basis}. This is based on returned repository metadata only, "
+            "not a hands-on evaluation."
+        )
+
+    def _followup_answer(self, task: str, previous: TaskResult) -> str | None:
+        """Answer a summarize/compare/recommend follow-up from the previous
+        execution's persisted step outputs. Returns None for follow-ups that
+        are new requests, which decompose normally."""
+        is_summary = bool(re.search(r"\b(summarize|summarise|summary|recap|shorten|tldr)\b", task, re.I))
+        is_compare = bool(
+            re.search(r"\b(compare|comparison|explain|recommend|more detail|deeper|expand|elaborate|what did you find)\b", task, re.I)
+        )
+        if not (is_summary or is_compare):
+            return None
+        steps = []
+        if previous.plan is not None:
+            steps = [
+                step for step in previous.plan.steps
+                if step.status in {StepStatus.completed, StepStatus.substituted}
+            ]
+        bullets: list[str] = []
+        repos: list[dict[str, Any]] = []
+        for step in steps:
+            output = step.output or {}
+            for repo in output.get("repositories") or []:
+                if isinstance(repo, dict) and repo.get("name"):
+                    repos.append(repo)
+            snippet = " ".join(json.dumps(output, default=str).split())[:240]
+            bullets.append(f"- {step.capability} via {step.tool_name or step.tool_id}: {snippet}")
+        if not bullets:
+            # Coordinator results have no plan steps; fall back to the
+            # persisted combined answer sections.
+            prev_answer = (previous.answer or "").strip()
+            sections = [part.strip() for part in prev_answer.split("\n\n") if part.strip()]
+            bullets = [f"- {section[:240]}" for section in sections[:6]]
+        lines = [f"Based on the previous execution ({previous.task_id}): \"{previous.task}\""]
+        if is_summary:
+            lines.append("Summary: " + " ".join(bullets)[:900])
+        else:
+            lines.append("Comparison from the previous execution's evidence:")
+            lines.extend(bullets)
+        if repos and re.search(r"\b(recommend|suitable|best)\b", task, re.I):
+            rec = self._recommend_repository(repos, task)
+            if rec:
+                lines.append(rec)
+        lines.append("The full previous answer and its evidence remain in the execution trace.")
+        return "\n".join(lines)
 
     def _synthesize_answer(
         self,
         plan: ExecutionPlan,
         status: TaskStatus,
         failures: list[str],
+        task: str = "",
     ) -> str:
         parts: list[str] = []
+        evidence: dict[str, dict[str, Any]] = {}
         substituted = any(step.substituted_from for step in plan.steps)
         for step in plan.steps:
             if step.status not in {StepStatus.completed, StepStatus.substituted}:
                 continue
             output = step.output or {}
             capability = step.capability
+            if capability not in evidence:
+                evidence[capability] = output
             if capability == "GetWeatherForecast" and "forecast" in output:
                 forecast = output["forecast"]
                 location = forecast.get("location") or "the requested location"
@@ -1780,6 +2011,27 @@ class ClientAgent:
                     f"{country.get('name')}: capital {country.get('capital')}, "
                     f"population {population:,}, region {country.get('region')}."
                 )
+            elif capability == "GetCountryIndicator" and "indicator_data" in output:
+                data = output["indicator_data"]
+                values = [v for v in (data.get("values") or []) if isinstance(v, dict) and v.get("value") is not None]
+                if values:
+                    latest = values[0]
+                    parts.append(
+                        f"{data.get('country', '')} {data.get('indicator', '')}: "
+                        f"{float(latest['value']):,.2f} ({latest.get('year', '')})."
+                    )
+                else:
+                    parts.append(f"No World Bank values returned for {data.get('country', '')} indicator {data.get('indicator', '')}.")
+            elif capability == "GetStockQuote" and "quote" in output:
+                quote = output["quote"]
+                price = quote.get("price")
+                if price is not None:
+                    parts.append(
+                        f"{quote.get('symbol', '')} is trading at {float(price):,.2f} {quote.get('currency', '')}"
+                        f"{(' on ' + str(quote['exchange'])) if quote.get('exchange') else ''}."
+                    )
+                else:
+                    parts.append(f"No quote returned for {quote.get('symbol', '')}.")
             elif capability == "GetPublicHolidays" and "holidays" in output:
                 holidays = output["holidays"]
                 preview = "; ".join(f"{item.get('date')} {item.get('name')}" for item in holidays[:5])
@@ -1791,19 +2043,33 @@ class ClientAgent:
             elif capability == "SearchResearchPapers" and "works" in output:
                 works = output["works"]
                 preview = "; ".join(
-                    f"{item.get('title')} ({item.get('year') or 'n/a'})"
+                    (
+                        f"{item.get('title')} ({item.get('year') or 'n/a'})"
+                        + (f" {item.get('url')}" if item.get("url") else "")
+                    )
                     for item in works[:3]
                     if isinstance(item, dict)
                 )
                 parts.append(f"Research works found: {preview or 'No matching works returned.'}")
             elif capability == "SearchRepositories" and "repositories" in output:
                 repositories = output["repositories"]
-                preview = "; ".join(
-                    f"{item.get('name')} ({item.get('stars', 0)} stars)"
-                    for item in repositories[:5]
-                    if isinstance(item, dict)
-                )
-                parts.append(f"Repositories found: {preview or 'No matching repositories returned.'}")
+                usable = [item for item in repositories if isinstance(item, dict) and item.get("name")]
+                if usable:
+                    lines = [f"Repositories found ({len(usable[:5])} shown):"]
+                    for index, item in enumerate(usable[:5], 1):
+                        url = item.get("url") or f"https://github.com/{item.get('name')}"
+                        lang = f", language {item['language']}" if item.get("language") else ""
+                        desc = (item.get("description") or "No description returned.").strip()
+                        lines.append(
+                            f"{index}. {item.get('name')} ({item.get('stars', 0)} stars){lang} — {desc} — {url}"
+                        )
+                    if re.search(r"\b(recommend|best|suitable|compare|comparison)\b", task, re.I):
+                        rec = self._recommend_repository(usable, task)
+                        if rec:
+                            lines.append(rec)
+                    parts.append("\n".join(lines))
+                else:
+                    parts.append("Repositories found: No matching repositories returned.")
             elif capability == "SearchQuestions" and "questions" in output:
                 questions = output["questions"]
                 preview = "; ".join(
@@ -1822,17 +2088,123 @@ class ClientAgent:
                     key, value = next(iter(rows[0].items()))
                     parts.append(f"The database returned {key} = {value}.")
                 else:
-                    preview = "; ".join(", ".join(f"{key}={value}" for key, value in row.items()) for row in rows[:5])
-                    parts.append(
-                        f"The read-only SQL query returned {table.get('row_count', len(rows))} row(s): {preview}."
-                    )
+                    sql_text = str(table.get("sql", ""))
+                    if rows and "label" in rows[0]:
+                        # Combined sales analysis rows (by-product + monthly):
+                        # totals are computed once from the product rows so
+                        # nothing is double-counted across the two sections.
+                        product_rows = [r for r in rows if str(r.get("label", "")).startswith("product: ")]
+                        month_rows = [r for r in rows if str(r.get("label", "")).startswith("month: ")]
+                        sales_lines = [
+                            "Sales analysis (sample sales database, table sales: product, month, units, revenue):"
+                        ]
+                        base_rows = product_rows or month_rows
+                        if base_rows:
+                            total_records = sum(int(r.get("records") or 0) for r in base_rows)
+                            total_units = sum(int(r.get("units") or 0) for r in base_rows)
+                            total_rev = sum(float(r.get("total_revenue") or 0) for r in base_rows)
+                            sales_lines.append(
+                                f"- Records: {total_records}; Units sold: {total_units}; "
+                                f"Total sales (revenue): {total_rev:.2f}; "
+                                f"Average sales per record: {(total_rev / total_records if total_records else 0):.2f}."
+                            )
+                        if product_rows:
+                            top = product_rows[0]
+                            bottom = product_rows[-1]
+                            sales_lines.append(
+                                f"- Highest-selling product: {str(top.get('label'))[9:]} "
+                                f"({float(top.get('total_revenue') or 0):.2f} revenue); "
+                                f"Lowest-selling product: {str(bottom.get('label'))[9:]} "
+                                f"({float(bottom.get('total_revenue') or 0):.2f} revenue)."
+                            )
+                        if month_rows:
+                            sales_lines.append("- Monthly sales trend:")
+                            max_rev = max(float(r.get("total_revenue") or 0) for r in month_rows) or 1.0
+                            for mrow in month_rows:
+                                rev = float(mrow.get("total_revenue") or 0)
+                                bar = "█" * max(1, round(24 * rev / max_rev))
+                                sales_lines.append(f"  {str(mrow.get('label'))[7:]} {rev:.2f} {bar}")
+                            first_rev = float(month_rows[0].get("total_revenue") or 0)
+                            last_rev = float(month_rows[-1].get("total_revenue") or 0)
+                            sales_lines.append(
+                                f"- Trend: monthly revenue moved from {first_rev:.2f} "
+                                f"({str(month_rows[0].get('label'))[7:]}) to {last_rev:.2f} "
+                                f"({str(month_rows[-1].get('label'))[7:]}) ({last_rev - first_rev:+.2f})."
+                            )
+                        parts.append("\n".join(sales_lines))
+                        parts.append(
+                            "Dataset provenance: sample sales database (table sales: product, month, units, revenue)."
+                        )
+                    else:
+                        preview = "; ".join(", ".join(f"{key}={value}" for key, value in row.items()) for row in rows[:12])
+                        parts.append(
+                            f"The read-only SQL query returned {table.get('row_count', len(rows))} row(s): {preview}."
+                        )
+                        if "FROM sales" in sql_text:
+                            parts.append(
+                                "Dataset provenance: sample sales database (table sales: product, month, units, revenue)."
+                            )
+                        elif "FROM students" in sql_text or "FROM courses" in sql_text or "FROM enrollments" in sql_text or "FROM faculty" in sql_text:
+                            parts.append(
+                                "Dataset provenance: sample university database (tables students/courses/enrollments/faculty)."
+                            )
+                        # Statistics computed from the actual returned rows (never
+                        # invented): per numeric column min/max/average, plus the
+                        # total when a column holds per-group record counts.
+                        numeric_cols = [
+                            col
+                            for col in (rows[0].keys() if rows else [])
+                            if all(
+                                isinstance(row.get(col), (int, float)) and not isinstance(row.get(col), bool)
+                                for row in rows
+                            )
+                        ]
+                        if len(rows) > 1 and numeric_cols:
+                            stats: list[str] = []
+                            for col in numeric_cols:
+                                values = [float(row[col]) for row in rows]
+                                piece = (
+                                    f"{col} min {min(values):g}, max {max(values):g}, "
+                                    f"average {sum(values) / len(values):.2f}"
+                                )
+                                if col in {"students", "count", "enrolled", "records", "total_revenue", "units"}:
+                                    piece += f", total (sum across groups) {sum(values):g}"
+                                stats.append(piece)
+                            parts.append("Statistics computed from the returned rows: " + "; ".join(stats) + ".")
                 parts.append(f"Executed SQL: {table.get('sql', '')}")
             elif capability == "AnswerFromDocument" and "answer" in output:
                 payload = output["answer"]
                 citations = payload.get("citations") or []
-                citation = citations[0].get("name") if citations else "the uploaded document"
+                citation_names = list(dict.fromkeys(str(c.get("name")) for c in citations if c.get("name")))
+                citation = ", ".join(citation_names[:3]) if citation_names else "the uploaded document"
+                citation_prefix = "Sources" if len(citation_names) > 1 else "Source"
                 answer_text = str(payload.get("answer") or "").lstrip("\ufeff \t\r\n")
-                parts.append(f"{answer_text} (Source: {citation}.)")
+                quotes = [str(c.get("quote") or "").strip() for c in citations if str(c.get("quote") or "").strip()]
+                if answer_text.startswith("The document does not directly answer"):
+                    extra = ""
+                    if quotes:
+                        extra = "\nClosest evidence in the document instead: " + " ".join(quotes[:2])
+                    parts.append(f"{answer_text}{extra} ({citation_prefix}: {citation}.)")
+                elif re.search(r"\b(summarize|summarise|summary|main points|objectives|key conclusions|important facts)\b", task, re.I):
+                    sentences: list[str] = []
+                    for chunk_text in [answer_text, *quotes]:
+                        for sentence in re.split(r"(?<=[.!?])\s+", chunk_text):
+                            clean = sentence.strip()
+                            if clean and clean not in sentences:
+                                sentences.append(clean)
+                    facts = [s for s in sentences if re.search(r"\d", s)][:4]
+                    sections = [f"Summary: {answer_text}"]
+                    if facts:
+                        sections.append("Key facts (with dates/numbers from the document): " + " ".join(facts))
+                    if len(sentences) >= 3:
+                        sections.append(f"Conclusions: {sentences[-1]}")
+                    sections.append(
+                        "Not covered above: anything not stated in the retrieved passages is not claimed; "
+                        "ask a specific question to check a particular fact."
+                    )
+                    parts.append("\n".join(sections) + f"\n({citation_prefix}: {citation}.)")
+                else:
+                    parts.append(f"{answer_text} ({citation_prefix}: {citation}.)")
             elif capability == "GetWordDefinition" and "entries" in output:
                 entries = [
                     item for item in output["entries"]
@@ -1970,6 +2342,79 @@ class ClientAgent:
                         break
                 if text_value:
                     parts.append(f"From {step.tool_name or step.tool_id}: {text_value}")
+        # Research-analysis synthesis: when the request asks to analyze trends
+        # or report on a topic and papers were retrieved, summarize the
+        # retrieved set itself (span, recency, recurring title terms) instead
+        # of only listing titles. All values come from the returned works.
+        papers_evidence = evidence.get("SearchResearchPapers") or {}
+        paper_items = [
+            item for item in (papers_evidence.get("works") or papers_evidence.get("papers") or [])
+            if isinstance(item, dict)
+        ]
+        if paper_items and re.search(r"\b(analyze|analyse|trends?|insights?|concise report|report)\b", task, re.I):
+            years = [int(item["year"]) for item in paper_items if str(item.get("year") or "").isdigit()]
+            stop = {"with", "from", "that", "this", "into", "over", "under", "using", "based", "the", "and", "for"}
+            term_counts: dict[str, int] = {}
+            for item in paper_items:
+                for token in set(re.findall(r"[a-z][a-z0-9]+", str(item.get("title") or "").lower())):
+                    if len(token) > 4 and token not in stop:
+                        term_counts[token] = term_counts.get(token, 0) + 1
+            top_terms = [term for term, _count in sorted(term_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]
+            if years:
+                newest_year = max(years)
+                recent_count = sum(1 for year in years if year >= newest_year - 2)
+                newest_title = next(
+                    (str(item.get("title")) for item in paper_items if str(item.get("year")) == str(newest_year)),
+                    "",
+                )
+                analysis = (
+                    f"Analysis of the retrieved papers: {len(paper_items)} works spanning "
+                    f"{min(years)}–{newest_year} ({recent_count} from the most recent years of the retrieved set)"
+                )
+                if top_terms:
+                    analysis += f"; recurring title terms: {', '.join(top_terms)}"
+                if newest_title:
+                    analysis += f"; most recent: {newest_title} ({newest_year})"
+                parts.append(analysis + ".")
+        # Cross-step synthesis: when several evidence types were collected for
+        # a comparison/report request, present them side by side with an
+        # evidence-bound recommendation instead of only concatenating previews.
+        compare_caps = {"SearchResearchPapers", "SearchRepositories", "QueryStructuredData", "AnswerFromDocument"}
+        present = [cap for cap in compare_caps if cap in evidence]
+        if len(present) >= 2 and re.search(
+            r"\b(compare|comparison|recommend|combined|report|table|missing|contradiction|together)\b", task, re.I
+        ):
+            lines = ["Comparison (from retrieved evidence):"]
+            repo_items = evidence.get("SearchRepositories", {}).get("repositories") or []
+            usable_repos = [r for r in repo_items if isinstance(r, dict) and r.get("name")]
+            for item in usable_repos[:3]:
+                url = item.get("url") or f"https://github.com/{item.get('name')}"
+                lines.append(f"- Repository {item.get('name')} ({item.get('stars', 0)} stars) — {url}")
+            work_items = evidence.get("SearchResearchPapers", {}).get("works") or []
+            for item in [w for w in work_items if isinstance(w, dict)][:3]:
+                lines.append(f"- Research: {item.get('title')} ({item.get('year') or 'n/a'})")
+            doc_payload = (evidence.get("AnswerFromDocument", {}) or {}).get("answer") or {}
+            doc_cites = doc_payload.get("citations") or []
+            if doc_cites:
+                lines.append(
+                    "- Document evidence: "
+                    + ", ".join(sorted({str(c.get("name")) for c in doc_cites if c.get("name")}))
+                )
+            table = (evidence.get("QueryStructuredData", {}) or {}).get("table") or {}
+            if table:
+                lines.append(
+                    f"- Structured data: {table.get('row_count', len(table.get('rows') or []))} row(s) returned by the executed SQL."
+                )
+            if usable_repos and re.search(r"\b(recommend|suitable|best)\b", task, re.I):
+                rec = self._recommend_repository(usable_repos, task)
+                if rec:
+                    lines.append(rec)
+            if re.search(r"\b(strengths|limitations|weaknesses)\b", task, re.I):
+                lines.append(
+                    "Caveat: retrieved sources returned titles, descriptions and metadata only; "
+                    "detailed strengths and limitations beyond those returned descriptions could not be verified from this evidence."
+                )
+            parts.append("\n".join(lines))
         if substituted:
             parts.append(
                 "A provider failed during execution, so the Client recovered the chain "
@@ -2056,10 +2501,45 @@ class ClientAgent:
                 ]
             },
         )
+        top_tool, top_score, top_reasons = hits[0]
+        top_haystack = f"{top_tool.id} {top_tool.name} {top_tool.capability} {top_tool.search_text}".lower()
+        strong_match = any(token in top_haystack for token in query_tokens)
         lines = [
-            "I couldn't build an execution plan for that request, so here are the "
-            "closest matching capabilities from the registry (ranked by ontology retrieval):"
+            "I couldn't execute this request yet — no valid execution plan "
+            "matched, so nothing was run.",
         ]
+        if strong_match:
+            lines.append(
+                f"Why: the closest capability ({top_tool.capability} via {top_tool.name}) matches "
+                "your wording, but a vocabulary match is not an executable plan — required inputs "
+                "were missing or no eligible tool could run it, so I did not fake a result."
+            )
+        else:
+            lines.append(
+                "Why: none of the registered capabilities actually covers this request. "
+                "Ontology similarity is not proof that a tool can execute it, so I did not run "
+                f"an unrelated tool (closest seen: {top_tool.capability} via {top_tool.name} "
+                "— not executed)."
+            )
+        if re.search(r"\btransform\b", task, re.I) and not re.search(r"`[^`]+`|:\s*\S*[,\n]", task, re.S):
+            lines.append(
+                "Missing information: the CSV/JSON data itself — paste it after a colon "
+                "or in backticks, e.g. \"Transform this CSV: a,b\\n1,2\\n1,2\"."
+            )
+        required_inputs = [
+            str(spec.name) for spec in (top_tool.inputs or []) if getattr(spec, "required", False)
+        ]
+        if required_inputs and strong_match:
+            lines.append(
+                f"Top match requires: {', '.join(required_inputs)} — provide those values "
+                "in your request and I can execute it for real."
+            )
+        list_header = (
+            "Closest matching capabilities from the registry (ranked by ontology retrieval) — not executed:"
+            if strong_match
+            else "Weak vocabulary matches from the registry — NOT executed and likely not what you need:"
+        )
+        lines.append(list_header)
         for index, (tool, score, reasons) in enumerate(hits, 1):
             reason_text = "; ".join(str(r) for r in (reasons or [])[:2])
             suffix = f" — {reason_text}" if reason_text else ""
@@ -2067,14 +2547,22 @@ class ClientAgent:
                 f"{index}. {tool.name} ({tool.id}) — capability {tool.capability} "
                 f"via {tool.provider_id} · relevance {float(score):.2f}{suffix}"
             )
-        lines.append(
-            "Ask me to run one of these with concrete data (for example a city, "
-            "currency or topic) and I will execute it for real."
+        lines.extend(
+            [
+                "Recovery — pick any of these and I will execute for real:",
+                "• Include the actual data in your request (CSV/JSON after a colon or in backticks).",
+                "• Use an executable task shape, e.g. \"Count students by program in the university "
+                "database\", \"Find research papers about <topic>\", \"Transform this CSV: …\", "
+                "\"What's the forecast for <city> tomorrow?\".",
+                "• Need a new capability? Install a specialist from Agent Marketplace or connect "
+                "an API in API Marketplace, then run the request again.",
+            ]
         )
         return TaskResult(
             task_id=task_id,
             task=task,
-            status=TaskStatus.completed,
+            status=TaskStatus.failed,
+            error="No execution plan matched the request; returned ranked capability candidates instead of executing.",
             answer="\n".join(lines),
             warnings=[
                 "No execution plan matched the request; returned ranked capability "

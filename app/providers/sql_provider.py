@@ -7,7 +7,53 @@ from typing import Any
 
 from app.providers.base import BaseProvider
 
-ALLOWED_TABLES = {"students", "courses", "enrollments", "faculty"}
+ALLOWED_TABLES = {"students", "courses", "enrollments", "faculty", "sales"}
+SALES_PRODUCTS = [
+    ("Alpha Widget", 25.0),
+    ("Beta Gadget", 40.0),
+    ("Gamma Sensor", 60.0),
+    ("Delta Valve", 35.0),
+    ("Epsilon Pump", 80.0),
+]
+SALES_MONTHS = [f"2026-{month:02d}" for month in range(1, 7)]
+
+
+def ensure_sample_sales_database(path: Path) -> None:
+    """Create the deterministic sample sales dataset (240 orders, 5 products,
+    6 months) on first use. Seed is fixed so expected aggregates are stable
+    and independently reproducible from the database file itself."""
+    import random
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(str(path))
+    try:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sales (
+                id INTEGER PRIMARY KEY,
+                product TEXT NOT NULL,
+                month TEXT NOT NULL,
+                units INTEGER NOT NULL,
+                revenue REAL NOT NULL
+            )
+            """
+        )
+        count = connection.execute("SELECT COUNT(*) FROM sales").fetchone()[0]
+        if count:
+            return
+        rng = random.Random(4217)
+        rows = []
+        for _ in range(240):
+            product, price = SALES_PRODUCTS[rng.randrange(len(SALES_PRODUCTS))]
+            month = SALES_MONTHS[rng.randrange(len(SALES_MONTHS))]
+            units = rng.randint(1, 20)
+            rows.append((product, month, units, round(units * price, 2)))
+        connection.executemany(
+            "INSERT INTO sales (product, month, units, revenue) VALUES (?, ?, ?, ?)", rows
+        )
+        connection.commit()
+    finally:
+        connection.close()
 PROGRAMS = [
     "BS Artificial Intelligence",
     "BS Computer Science",
@@ -148,9 +194,59 @@ def ensure_sample_database(path: Path) -> None:
 
 
 class UniversitySQLProvider(BaseProvider):
+    # v2: unknown-column guard added; stale cached grouped-stats responses
+    # for questions naming nonexistent columns must not be replayed.
+    # v3: the same unknown-column guard now covers the sales dataset branch.
+    cache_version = 3
+
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         ensure_sample_database(self.settings.sample_sql_db)
+        ensure_sample_sales_database(self.settings.sample_sales_db)
+
+    @staticmethod
+    def _sales_queries(question: str) -> list[tuple[str, str]]:
+        lowered = question.lower()
+        if not re.search(r"\b(sales?|revenue)\b", lowered):
+            return []
+        # Same honesty rule as the university dataset: a named measure column
+        # that does not exist in sales must fail, never silently substitute
+        # the default revenue aggregation.
+        measure_match = re.search(
+            r"(?:average|avg|mean|maximum|minimum|max|min)\s+(?:of\s+(?:the\s+)?)?([a-z][a-z0-9_]*)",
+            lowered,
+        )
+        if measure_match:
+            measure = measure_match.group(1)
+            sales_columns = {"product", "month", "units", "revenue", "total_revenue", "avg_revenue", "total_units"}
+            generic = {"main", "numerical", "numeric", "column", "value", "values", "number", "count", "sales", "record", "records"}
+            if "_" in measure and measure not in sales_columns and measure not in generic:
+                raise ValueError(
+                    f"Column '{measure}' does not exist in the available dataset "
+                    "(sales: product, month, units, revenue). No statistics were substituted."
+                )
+        queries: list[tuple[str, str]] = []
+        if re.search(r"\b(product|highest|lowest|best-selling|top[- ]selling)\b", lowered):
+            queries.append((
+                "product",
+                "SELECT product, COUNT(*) AS records, SUM(units) AS units, "
+                "SUM(revenue) AS total_revenue, ROUND(AVG(revenue), 2) AS avg_revenue "
+                "FROM sales GROUP BY product ORDER BY total_revenue DESC",
+            ))
+        if re.search(r"\b(monthly|trend|over time|per month|by month|each month)\b", lowered):
+            queries.append((
+                "month",
+                "SELECT month, COUNT(*) AS records, SUM(units) AS units, "
+                "SUM(revenue) AS total_revenue, ROUND(AVG(revenue), 2) AS avg_revenue "
+                "FROM sales GROUP BY month ORDER BY month",
+            ))
+        if not queries:
+            queries.append((
+                "totals",
+                "SELECT COUNT(*) AS records, SUM(units) AS units, "
+                "SUM(revenue) AS total_revenue, ROUND(AVG(revenue), 2) AS avg_revenue FROM sales",
+            ))
+        return queries
 
     @staticmethod
     def _program_from_question(question: str) -> str | None:
@@ -168,6 +264,23 @@ class UniversitySQLProvider(BaseProvider):
     def _generate_sql(self, question: str) -> tuple[str, list[Any]]:
         lowered = question.lower()
         program = self._program_from_question(question)
+        # A request naming a specific measure column that does not exist in
+        # this dataset must fail honestly instead of silently substituting
+        # the students table statistics. Generic phrasing ("the main
+        # numerical column", "the dataset") still maps to the grouped stats.
+        measure_match = re.search(
+            r"(?:average|avg|mean|maximum|minimum|max|min)\s+(?:of\s+(?:the\s+)?)?([a-z][a-z0-9_]*)",
+            lowered,
+        )
+        if measure_match:
+            measure = measure_match.group(1)
+            generic = {"gpa", "grade", "grades", "main", "numerical", "numeric", "column", "value", "values", "students", "student", "number", "count"}
+            if measure not in generic and "_" in measure:
+                raise ValueError(
+                    f"Column '{measure}' does not exist in the available dataset "
+                    "(students: name, program, gpa; courses: code, title, credits, department; "
+                    "faculty: name, department, title). No statistics were substituted."
+                )
         if re.search(r"(average|avg|mean)\s+(gpa|grade)", lowered):
             if program:
                 return (
@@ -253,6 +366,45 @@ class UniversitySQLProvider(BaseProvider):
         question = str(params.get("question", "")).strip()
         if not question:
             raise ValueError("question is required")
+        sales_queries = self._sales_queries(question)
+        if sales_queries:
+            db_path = self.settings.sample_sales_db
+            uri = f"file:{db_path}?mode=ro"
+            connection = sqlite3.connect(uri, uri=True)
+            connection.row_factory = sqlite3.Row
+            try:
+                connection.execute("PRAGMA query_only = ON")
+                combined: list[dict[str, Any]] = []
+                executed_sql: list[str] = []
+                for kind, sql in sales_queries:
+                    safe = self._guard_sql(sql)
+                    executed_sql.append(safe)
+                    cursor = connection.execute(safe, [])
+                    kind_rows = [dict(row) for row in cursor.fetchmany(100)]
+                    if len(sales_queries) == 1:
+                        combined = kind_rows
+                    else:
+                        label_key = "product" if kind == "product" else "month"
+                        for kind_row in kind_rows:
+                            combined.append(
+                                {
+                                    "label": f"{kind}: {kind_row.get(label_key, '')}",
+                                    "records": kind_row.get("records"),
+                                    "units": kind_row.get("units"),
+                                    "total_revenue": kind_row.get("total_revenue"),
+                                    "avg_revenue": kind_row.get("avg_revenue"),
+                                }
+                            )
+            finally:
+                connection.close()
+            return {
+                "table": {
+                    "columns": list(combined[0].keys()) if combined else [],
+                    "rows": combined,
+                    "sql": "; ".join(executed_sql),
+                    "row_count": len(combined),
+                }
+            }
         sql, sql_params = self._generate_sql(question)
         safe_sql = self._guard_sql(sql)
         uri = f"file:{self.settings.sample_sql_db}?mode=ro"

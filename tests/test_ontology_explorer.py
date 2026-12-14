@@ -6,7 +6,9 @@ def test_ontology_page_is_registered_with_nav_and_nvidia_copy(api) -> None:
     page = api.get("/ontology")
     assert page.status_code == 200, page.text
     html = page.text
-    assert 'data-page="ontology"' in html, "sidebar must link the explorer"
+    # pres.docx: Ontology is backend infrastructure, not a user-facing nav
+    # section. The /ontology route still serves; the sidebar must not link it.
+    assert 'data-page="ontology"' not in html, "sidebar must not link the explorer"
     assert 'data-page="workflows"' in html
     js = api.get("/static/agentbazaar/app.js").text
     assert "NVIDIA generation" in js, "mandatory NVIDIA lifecycle copy"

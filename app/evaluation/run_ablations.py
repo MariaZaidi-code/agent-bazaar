@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
+from app.evaluation.groundedness import score_groundedness
 from app.evaluation.harness import fresh_services, load_dataset, summarize_suite, utc_timestamp, write_report
 from app.evaluation.metrics import mean, ratio
 
@@ -28,6 +30,12 @@ async def run_configuration(name: str, flags: dict[str, bool]) -> dict[str, Any]
         steps = result.plan.steps if result.plan else []
         completed_tools = {step.tool_id for step in steps if step.status.value in {"completed", "substituted"}}
         missing = [tool for tool in item["expected"].values() if tool not in completed_tools]
+        evidence = [
+            json.dumps(step.output, default=str, ensure_ascii=False)
+            for step in steps
+            if step.status.value in {"completed", "substituted"} and step.output
+        ]
+        grounded = score_groundedness(result.answer or "", evidence)
         rows.append(
             {
                 "task_id": item["id"],
@@ -35,6 +43,8 @@ async def run_configuration(name: str, flags: dict[str, bool]) -> dict[str, Any]
                 "missing": missing,
                 "duration_ms": result.duration_ms,
                 "success": result.status.value == "completed" and not missing,
+                "groundedness": grounded["score"],
+                "groundedness_supported": grounded["supported_rate"],
             }
         )
     services.reset_demo()
@@ -52,6 +62,8 @@ async def run_configuration(name: str, flags: dict[str, bool]) -> dict[str, Any]
     )
     recovered = recovery.status.value == "completed" and substituted
     success_count = sum(1 for row in rows if row["success"])
+    grounded = [row["groundedness"] for row in rows if row.get("groundedness") is not None]
+    supported = [row["groundedness_supported"] for row in rows if row.get("groundedness_supported") is not None]
     return {
         "configuration": name,
         "flags": flags,
@@ -61,6 +73,8 @@ async def run_configuration(name: str, flags: dict[str, bool]) -> dict[str, Any]
         "substitution_used": substituted,
         "failure_status": recovery.status.value,
         "avg_latency_ms": mean(row["duration_ms"] for row in rows),
+        "groundedness": round(sum(grounded) / len(grounded), 4) if grounded else None,
+        "groundedness_supported": round(sum(supported) / len(supported), 4) if supported else None,
         "rows": rows,
     }
 
@@ -69,11 +83,16 @@ async def evaluate() -> dict[str, Any]:
     rows = []
     for name, flags in CONFIGURATIONS.items():
         rows.append(await run_configuration(name, flags))
+    grounded = [row["groundedness"] for row in rows if row.get("groundedness") is not None]
+    supported = [row["groundedness_supported"] for row in rows if row.get("groundedness_supported") is not None]
     metrics = {
         "chain_success_rate": mean(row["success_rate"] for row in rows),
         "recovery_rate": ratio(sum(1 for row in rows if row["recovered_from_failure"]), len(rows)),
         "substitution_rate": ratio(sum(1 for row in rows if row["substitution_used"]), len(rows)),
         "avg_latency_ms": mean(row["avg_latency_ms"] for row in rows),
+        "groundedness_mean": round(sum(grounded) / len(grounded), 4) if grounded else None,
+        "groundedness_supported_rate": round(sum(supported) / len(supported), 4) if supported else None,
+        "groundedness_scored": len(grounded),
     }
     return {
         "suite": "ablations",

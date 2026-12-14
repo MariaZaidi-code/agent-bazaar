@@ -219,38 +219,97 @@ body.dark-page .login-panel{background:var(--paper)}
   .detail-layout{grid-template-columns:1fr}.page-heading{flex-direction:column}}
 @media(max-width:640px){.grid.two,.grid.four{grid-template-columns:1fr}}
 
-/* ---------- 12. Communication graph canvas ---------- */
-.graph-dark{background:radial-gradient(1200px 500px at 30% -10%,#1a2358 0%,#0d1430 45%,#0a0f26 100%);
-  border:1px solid #232d63;border-radius:var(--r-lg);position:relative;overflow:hidden;box-shadow:inset 0 0 60px rgba(0,0,0,.35)}
+/* ---------- 12. Communication graph canvas ----------
+   Gate 4 G4-2: single light --ab-* layer. The historical dark-navy base and
+   its white !important override block in pages.css were both deleted. */
+.graph-dark{background:var(--ab-surface);border:1px solid var(--ab-line);
+  border-radius:var(--ab-r);position:relative;overflow:hidden;box-shadow:var(--shadow)}
 .graph-dark::before{content:'';position:absolute;inset:0;
-  background-image:radial-gradient(rgba(124,140,255,.13) 1px,transparent 1px);background-size:26px 26px;pointer-events:none}
-.graph-dark .gd-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 19px;border-bottom:1px solid rgba(124,140,255,.16)}
-.graph-dark .gd-head h3{margin:0;font-size:13px;font-weight:700;color:#e6eaff;letter-spacing:-.01em}
-.graph-dark .gd-head .pill{background:rgba(124,140,255,.16);border-color:rgba(124,140,255,.34);color:#aeb9ff}
-.graph-dark .gd-body{position:relative;padding:14px}
-.graph-dark .small-note{color:#7d89c4}
+  background-image:radial-gradient(rgba(66,92,76,.12) 1px,transparent 1px);background-size:24px 24px;pointer-events:none}
+.graph-dark .gd-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--ab-line)}
+.graph-dark .gd-head h3{margin:0;font-size:13px;font-weight:700;color:var(--ab-text);letter-spacing:-.01em}
+.graph-dark .gd-head .pill{background:var(--ab-soft);border-color:#CBDDD0;color:var(--ab-forest)}
+.graph-dark .gd-body{position:relative;padding:12px 14px}
+.graph-dark .small-note{color:var(--ab-text-2)}
 .live-label{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
   padding:4px 10px;border-radius:999px;background:rgba(83,104,239,.12);color:var(--blue-deep);border:1px solid rgba(83,104,239,.25)}
 .live-label::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;animation:livePulse 1.6s ease-in-out infinite}
 @keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.75)}}
 body.dark-page .live-label{background:rgba(124,140,255,.16);border-color:rgba(124,140,255,.34);color:#aeb9ff}
-.graph-dark .comm-node circle{fill:#141d46;stroke:#5f6dd6;stroke-width:1.8}
-.graph-dark .comm-node text{fill:#dfe5ff}
-.graph-dark .comm-node .comm-sub{fill:#8b96d6}
-.graph-dark .comm-edge{stroke:#46539f;stroke-width:1.6}
-.graph-dark .comm-packet{fill:#7bd8ff;filter:drop-shadow(0 0 5px rgba(123,216,255,.9))}
+.graph-dark .comm-node circle{fill:var(--ab-surface);stroke:var(--ab-mint);stroke-width:1.8}
+.graph-dark .comm-node text{fill:var(--ab-text)}
+.graph-dark .comm-node .comm-sub{fill:var(--ab-text-2)}
+.graph-dark .comm-edge{stroke:#9BB8A5;stroke-width:1.6}
+.graph-dark .comm-packet{fill:var(--teal);filter:drop-shadow(0 0 4px rgba(40,125,134,.5))}
 .graph-dark .comm-node{cursor:pointer}
-.graph-dark .comm-node:hover circle{stroke:#7bd8ff}
-/* Runtime collaboration signals */
-.comm-edge{stroke:#536b5d;fill:none;stroke-linecap:round;opacity:.62;transition:stroke .18s ease,opacity .18s ease}
-.comm-edge:hover{stroke:#405648;opacity:1}
-.comm-node circle{fill:#edf1ed;stroke:#536b5d;stroke-width:1.8;transition:stroke .18s ease,filter .18s ease,fill .18s ease}
+.graph-dark .comm-node:hover circle{stroke:var(--ab-forest)}
+/* Runtime collaboration signals — values baked to the previously effective
+   (overridden) computed styles so frozen layers stay pixel-identical. */
+.comm-edge{stroke:var(--teal);fill:none;stroke-linecap:round;opacity:.62;transition:stroke .18s ease,opacity .18s ease}
+.comm-edge:hover{opacity:1}
+.comm-node circle{fill:#EAF2ED;stroke:var(--emerald);stroke-width:1.8;transition:stroke .18s ease,filter .18s ease,fill .18s ease}
 .comm-node text{fill:#202522}
 .comm-node .comm-sub{fill:#68736c}
-.comm-node:hover circle{stroke:#405648;filter:drop-shadow(0 0 6px rgba(83,107,93,.24))}
-.comm-node.comm-flash circle{fill:#536b5d;stroke:#347a58;filter:drop-shadow(0 0 10px rgba(52,122,88,.48))}
+.comm-node:hover circle{filter:drop-shadow(0 0 6px rgba(83,107,93,.24))}
+.comm-node.comm-flash circle{fill:var(--emerald);stroke:var(--teal);filter:drop-shadow(0 0 10px rgba(52,122,88,.48))}
 .comm-node.comm-flash text{fill:#202522}
-.comm-packet{fill:#347a58;filter:drop-shadow(0 0 5px rgba(52,122,88,.72))}
+.comm-packet{fill:var(--teal);filter:drop-shadow(0 0 4px rgba(40,125,134,.55))}
 @media (prefers-reduced-motion: reduce){
   .comm-node circle,.comm-edge,.comm-packet{filter:none;transition:none}
 }
+
+
+/* ---------- Recovery brand tokens (pres palette) ----------
+   Authoritative palette for redesigned pages. The older tokens above stay
+   for frozen layers (Dashboard / Workflow Studio) so their rendering is
+   byte-identical; new page code uses --ab-* only. */
+:root{
+  --ab-bg:#F5F5F2; --ab-surface:#FFFFFF; --ab-text:#202522; --ab-text-2:#68716C;
+  --ab-side:#203B2F; --ab-forest:#425C4C; --ab-mint:#718B78; --ab-soft:#EAF0EB;
+  --ab-line:#E5E7E2; --ab-neutral:#EFF0EC;
+  --ab-ok:#2F7A55; --ab-warn:#A9761F; --ab-fail:#B0524E;
+  --ab-r:12px; --ab-r-sm:9px;
+}
+
+/* ---------- Inline SVG icon kit (#ab-sprite) ---------- */
+/* The hidden attribute alone is not honored on SVG elements (they render at
+   the default 300x150 replaced size), so the sprite is suppressed in CSS. */
+#ab-sprite{display:none}
+.ic{width:16px;height:16px;flex:none;vertical-align:-3px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ic-14{width:14px;height:14px}
+.ic-20{width:20px;height:20px}
+.ic-28{width:28px;height:28px;stroke-width:1.6}
+.searchbox .ic{color:var(--ab-mint)}
+.btn .ic,.nav-item .ic,.chip .ic{margin-right:6px;vertical-align:-3px}
+.btn .ic:only-child,.icon-only .ic{margin-right:0}
+
+/* ---------- Filter chip row ---------- */
+/* Global hidden fix: author display rules (.wiz-step{display:grid},
+   .btn{display:inline-flex}) otherwise beat the UA [hidden] rule and leak
+   hidden steps/buttons into view. One rule prevents the whole class. */
+[hidden]{display:none!important}
+.chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid var(--ab-line);
+  border-radius:999px;background:var(--ab-surface);color:var(--ab-text-2);font-size:12.5px;font-weight:600;
+  cursor:pointer;transition:border-color .15s ease,background .15s ease,color .15s ease}
+.chip:hover{border-color:var(--ab-mint);color:var(--ab-text)}
+.chip:focus-visible{outline:2px solid var(--ab-forest);outline-offset:2px}
+.chip.on{background:var(--ab-soft);border-color:#CBDDD0;color:var(--ab-side)}
+.chip .ic{margin-right:0}
+
+/* ---------- Page section header (inside pages) ---------- */
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 10px}
+.sec-head h2{margin:0;font-size:15.5px;font-weight:680;letter-spacing:-.005em;color:var(--ab-text)}
+.sec-head .sec-sub{margin:2px 0 0;font-size:12.5px;color:var(--ab-text-2)}
+
+/* ---------- Empty / loading / error states (unified) ---------- */
+.state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  padding:36px 24px;text-align:center;border:1px dashed var(--ab-line);border-radius:var(--ab-r);
+  background:var(--ab-neutral);color:var(--ab-text-2)}
+.state .ic-28{color:var(--ab-mint)}
+.state b{color:var(--ab-text);font-size:14.5px}
+.state p{margin:0;font-size:13px;max-width:52ch;line-height:1.55}
+.state .tag-row{justify-content:center;margin-top:4px}
+.state-ok{border-style:solid;background:#F3F8F4;border-color:#D7E7DB}
+.state-err{border-style:solid;background:#FBF3F2;border-color:#EEDBD9}
+.state-err .ic-28{color:var(--ab-fail)}

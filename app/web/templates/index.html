@@ -10,6 +10,46 @@
   <link rel="stylesheet" href="/static/agentbazaar/pages.css?v={{ asset_version }}">
 </head>
 <body>
+  <svg id="ab-sprite" hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9 12h6M9 15.5h6"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10H9l-5 4z"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="7.5" width="15" height="11" rx="2.5"/><path d="M12 4.5v3M9 16h6"/><path d="M9.5 12.5h.01M14.5 12.5h.01"/><circle cx="12" cy="3" r="1.2"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3.5v5M15 3.5v5M6.5 8.5h11v3a5.5 5.5 0 0 1-11 0zM12 17v3.5"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="4"/><path d="M12 12h8l-2 2.5M17 12v3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l7 2.5v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9 12l2 2 4-4.5"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h16"/><path d="M8.5 17v-4.5M13 17V9M17.5 17v-7"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M6 6l2.1 2.1M15.9 15.9L18 18M18 6l-2.1 2.1M8.1 15.9L6 18"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="6" height="6" rx="1.4"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.4"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.4"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V4.5M7.5 9L12 4.5 16.5 9"/><path d="M4.5 15.5v3A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-3"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4.5h5.5V10"/><path d="M19.5 4.5L11 13"/><path d="M18 14.5v4A1.5 1.5 0 0 1 16.5 20h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6h4"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5L12 15l5.5-5.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l8.5 15h-17z"/><path d="M12 9.5v4M12 16.5h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6.5" rx="7" ry="2.8"/><path d="M5 6.5v11c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8v-11"/><path d="M5 12c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9.5" width="6" height="5" rx="1.5"/><rect x="14.5" y="4" width="6" height="5" rx="1.5"/><rect x="14.5" y="15" width="6" height="5" rx="1.5"/><path d="M9.5 12h2.5M12 12V6.5h2.5M12 12v5.5h2.5"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="5.5" width="15" height="14" rx="2"/><path d="M4.5 10h15M8.5 3.5v4M15.5 3.5v4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5h15"/><path d="M6 15.5l9.5-9.5 3 3L9 18.5l-3.5.5z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/><path d="M10.5 11v5M13.5 11v5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M5.5 15A2 2 0 0 1 4 13V5.5A2 2 0 0 1 6 3.5H13a2 2 0 0 1 2 2"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.5 4.5 0 0 0-6.4-6.4L11.5 6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.5 4.5 0 1 0 6.4 6.4L12.5 18"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16l-6 7v6l-4 2v-8z"/></symbol>
+    <symbol id="i-arrow-r" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12h15M14 6.5l5.5 5.5L14 17.5"/></symbol>
+    <symbol id="i-arrow-l" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12h-15M10 6.5L4.5 12 10 17.5"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5.5 13.5H11L10 21l7.5-10.5H12z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 19.5c1.4-3.5 4-5 7-5s5.6 1.5 7 5"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5.5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="18.5" r="1.5" fill="currentColor" stroke="none"/></symbol>
+  </svg>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#" data-page="dashboard">
@@ -24,30 +64,26 @@
           <button class="nav-item active" data-page="dashboard"><span>⌂</span>Dashboard</button>
           <button class="nav-item" data-page="my-agents"><span>▦</span>My Agents</button>
           <button class="nav-item" data-page="marketplace"><span>◈</span>Agent Marketplace</button>
-          <button class="nav-item" data-page="skills"><span>✦</span>Skills Marketplace</button>
           <button class="nav-item" data-page="workflows"><span>⇢</span>Workflow Studio</button>
           </div>
         </div>
         <div class="nav-group">
-          <button class="nav-label nav-group-head" data-nav-group="integrations" aria-expanded="false" title="INTEGRATIONS"><span>INTEGRATIONS</span><span class="nav-caret">⌄</span></button>
-          <div class="nav-group-items collapsed" data-nav-items="integrations">
+          <button class="nav-label nav-group-head" data-nav-group="integrations" aria-expanded="true" title="INTEGRATIONS"><span>INTEGRATIONS</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items" data-nav-items="integrations">
           <button class="nav-item" data-page="providers"><span>⌘</span>API Marketplace</button>
-          <button class="nav-item" data-page="provider-catalog"><span>▦</span>Provider Catalog</button>
-          <button class="nav-item" data-page="tool-catalog"><span>⚒</span>Tool Catalog</button>
           <button class="nav-item" data-page="registries"><span>◎</span>External Registries</button>
           </div>
         </div>
         <div class="nav-group">
-          <button class="nav-label nav-group-head" data-nav-group="knowledge" aria-expanded="false" title="KNOWLEDGE"><span>KNOWLEDGE</span><span class="nav-caret">⌄</span></button>
-          <div class="nav-group-items collapsed" data-nav-items="knowledge">
+          <button class="nav-label nav-group-head" data-nav-group="knowledge" aria-expanded="true" title="KNOWLEDGE"><span>KNOWLEDGE</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items" data-nav-items="knowledge">
           <button class="nav-item" data-page="documents"><span>▤</span>Documents &amp; Knowledge</button>
           <button class="nav-item" data-page="rag"><span>⌕</span>RAG Workspace</button>
-          <button class="nav-item" data-page="ontology"><span>◎</span>Ontology Explorer</button>
           </div>
         </div>
         <div class="nav-group">
-          <button class="nav-label nav-group-head" data-nav-group="operations" aria-expanded="false" title="OPERATIONS"><span>OPERATIONS</span><span class="nav-caret">⌄</span></button>
-          <div class="nav-group-items collapsed" data-nav-items="operations">
+          <button class="nav-label nav-group-head" data-nav-group="operations" aria-expanded="true" title="OPERATIONS"><span>OPERATIONS</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items" data-nav-items="operations">
           <button class="nav-item" data-page="executions"><span>⇄</span>Execution Center</button>
           <button class="nav-item" data-page="collaboration"><span>◎</span>Live Agent Collaboration</button>
           <button class="nav-item" data-page="schedules"><span>◷</span>Schedules</button>
@@ -56,16 +92,16 @@
           </div>
         </div>
         <div class="nav-group">
-          <button class="nav-label nav-group-head" data-nav-group="governance" aria-expanded="false" title="GOVERNANCE"><span>GOVERNANCE</span><span class="nav-caret">⌄</span></button>
-          <div class="nav-group-items collapsed" data-nav-items="governance">
+          <button class="nav-label nav-group-head" data-nav-group="governance" aria-expanded="true" title="GOVERNANCE"><span>GOVERNANCE</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items" data-nav-items="governance">
           <button class="nav-item" data-page="trust"><span>⬡</span>Trust Center</button>
           <button class="nav-item" data-page="evaluations"><span>✎</span>Evaluations</button>
           <button class="nav-item" data-page="audit"><span>≡</span>Audit Logs</button>
           </div>
         </div>
         <div class="nav-group">
-          <button class="nav-label nav-group-head" data-nav-group="admin" aria-expanded="false" title="ADMINISTRATION"><span>ADMINISTRATION</span><span class="nav-caret">⌄</span></button>
-          <div class="nav-group-items collapsed" data-nav-items="admin">
+          <button class="nav-label nav-group-head" data-nav-group="admin" aria-expanded="true" title="ADMINISTRATION"><span>ADMINISTRATION</span><span class="nav-caret">⌄</span></button>
+          <div class="nav-group-items" data-nav-items="admin">
           <button class="nav-item" data-page="settings"><span>⚙</span>Settings &amp; Admin</button>
           <button class="nav-item" data-page="admin"><span>⌘</span>Administration</button>
           <button class="nav-item" data-page="api-keys"><span>§</span>API Keys</button>
@@ -99,5 +135,6 @@
   <script src="/static/agentbazaar/vendor/rete-render-utils.min.js"></script>
   <script src="/static/agentbazaar/vendor/rete-studio.js"></script>
   <script src="/static/agentbazaar/app.js?v={{ asset_version }}"></script>
+  <script src="/static/agentbazaar/immersive3d.js?v={{ asset_version }}"></script>
 </body>
 </html>

@@ -166,6 +166,6 @@ class LLMJudgement:
 
         return DocumentJudgement(
             stance=stance,
-            description=f"{rationale} (confidence: {confidence})",
+            quote=f"{rationale} (confidence: {confidence})",
             score=score,
         )

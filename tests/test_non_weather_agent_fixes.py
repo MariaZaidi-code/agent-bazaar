@@ -98,6 +98,168 @@ def test_utility_requests_plan_real_tools(services) -> None:
         assert goal.slots[slot] == expected, task
 
 
+def test_sales_dataset_answers_match_independent_sqlite_calculation(services) -> None:
+    import sqlite3
+
+    provider = services.providers.by_tool("university-sql")
+    assert provider is not None
+    connection = sqlite3.connect(f"file:{services.settings.sample_sales_db}?mode=ro", uri=True)
+    try:
+        expected_count, expected_revenue = connection.execute(
+            "SELECT COUNT(*), ROUND(SUM(revenue), 2) FROM sales"
+        ).fetchone()
+        monthly = connection.execute(
+            "SELECT month, SUM(revenue) FROM sales GROUP BY month ORDER BY month"
+        ).fetchall()
+        products = connection.execute(
+            "SELECT product, SUM(revenue) FROM sales GROUP BY product ORDER BY SUM(revenue) DESC"
+        ).fetchall()
+    finally:
+        connection.close()
+
+    totals = asyncio.run(provider.execute({"question": "Analyze this sales dataset: total sales and record count"}))
+    assert totals["table"]["rows"][0]["records"] == expected_count
+    assert totals["table"]["rows"][0]["total_revenue"] == expected_revenue
+
+    monthly_rows = asyncio.run(provider.execute({"question": "Show the monthly sales trend for the sales dataset"}))[
+        "table"
+    ]["rows"]
+    assert [(row["month"], row["total_revenue"]) for row in monthly_rows] == monthly
+
+    product_rows = asyncio.run(
+        provider.execute({"question": "Which product has the highest sales in the sales dataset?"})
+    )["table"]["rows"]
+    assert [(row["product"], row["total_revenue"]) for row in product_rows] == products
+
+    combined = asyncio.run(
+        services.client.run(
+            "Analyze this sales dataset. Tell me the total number of records, total sales, "
+            "average sales, highest-selling product, lowest-selling product, and monthly "
+            "sales trend. Explain the most important findings."
+        )
+    )
+    assert combined.status.value == "completed", combined.answer
+    assert f"Records: {expected_count}" in combined.answer
+    assert f"Total sales (revenue): {expected_revenue:.2f}" in combined.answer
+    assert products[0][0] in combined.answer and products[-1][0] in combined.answer
+    assert "Monthly sales trend" in combined.answer
+    assert monthly[0][0] in combined.answer and monthly[-1][0] in combined.answer
+
+
+def test_followup_summarize_uses_persisted_previous_execution(services) -> None:
+    previous = asyncio.run(services.client.run("What is the weather forecast for Lahore tomorrow?"))
+    assert previous.status.value == "completed", previous.answer
+    follow = asyncio.run(
+        services.client.run("Summarize that result", follow_up_result=previous)
+    )
+    assert follow.status.value == "completed"
+    assert "Based on the previous execution" in follow.answer
+    assert previous.task_id in follow.answer
+    assert any("persisted execution" in warning for warning in follow.warnings)
+
+
+def test_github_synthesis_includes_urls_and_recommendation(services) -> None:
+    result = asyncio.run(
+        services.client.run(
+            "Search GitHub for repositories related to agent orchestration. Recommend the best one."
+        )
+    )
+    assert result.status.value == "completed", result.answer
+    assert "github.com" in result.answer
+    assert "Recommendation:" in result.answer
+
+
+def test_compare_two_research_topics_plans_two_goals(services) -> None:
+    goals, _ = asyncio.run(
+        services.planner.decompose(
+            "Compare the results of two research topics: solar energy storage and wind turbine efficiency."
+        )
+    )
+    papers = [goal for goal in goals if goal.capability == "SearchResearchPapers"]
+    assert [goal.slots["query"] for goal in papers] == [
+        "solar energy storage",
+        "wind turbine efficiency",
+    ]
+    result = asyncio.run(
+        services.client.run(
+            "Compare the results of two research topics: solar energy storage and wind turbine efficiency."
+        )
+    )
+    assert result.status.value == "completed", result.answer
+    assert result.plan is not None
+    assert [step.capability for step in result.plan.steps].count("SearchResearchPapers") == 2
+
+
+def test_transform_csv_dedupes_when_data_supplied(services) -> None:
+    prompt = "Transform this CSV by removing duplicate rows: name,value\nalpha,1\nbeta,2\nalpha,1"
+    goals, _ = asyncio.run(services.planner.decompose(prompt))
+    goal = next(goal for goal in goals if goal.capability == "TransformData")
+    assert goal.slots.get("dedupe") is True
+    provider = services.providers.by_tool("data-transform")
+    table = asyncio.run(provider.execute(goal.slots))
+    assert table["table"]["row_count"] == 2
+    result = asyncio.run(services.client.run(prompt))
+    assert result.status.value == "completed", result.answer
+
+
+def test_transform_without_data_fails_with_missing_information(services) -> None:
+    result = asyncio.run(services.client.run("Transform this CSV by removing duplicate rows."))
+    assert result.status.value == "failed"
+    assert "couldn't execute" in result.answer.lower()
+    assert "Missing information" in result.answer
+
+
+def test_unrelated_request_fails_honestly_with_recovery_path(services) -> None:
+    """A request no capability covers must fail honestly with a usable recovery path,
+    never presenting an unrelated capability as an executed plan."""
+    result = asyncio.run(services.client.run("Write a haiku about the ocean"))
+    assert result.status.value == "failed", result.answer
+    answer = result.answer.lower()
+    assert "couldn't execute" in answer
+    assert "nothing was run" in answer
+    assert "not proof" in answer or "not an executable plan" in answer
+    assert "recovery" in answer
+    assert "agent marketplace" in answer
+    # candidates are disclosed as suggestions, never as executed work
+    assert "not executed" in answer or "not executed and likely not" in answer
+
+
+def test_joke_request_executes_registered_keyless_tool(services) -> None:
+    """A joke intent must route to the registered GetQuote tool (joke-random,
+    keyless, no required inputs) and execute it for real — not fail discovery."""
+    result = asyncio.run(services.client.run("Tell me a joke about pirates"))
+    assert result.status.value == "completed", result.answer
+    assert result.answer and len(result.answer.strip()) > 20
+    assert result.plan.valid and result.plan.steps
+    assert result.plan.steps[0].capability == "GetQuote"
+
+
+def test_retriever_ranks_document_tool_for_document_query(services) -> None:
+    hits = services.retriever.search(
+        "Find an agent that can retrieve information from documents and another agent that can analyze structured data",
+        top_k=8,
+    )
+    tool_ids = [tool.id for tool, _score, _reasons in hits]
+    assert "document-qa" in tool_ids, tool_ids
+
+
+def test_github_repository_for_subject_extraction(services) -> None:
+    goals, _ = asyncio.run(
+        services.planner.decompose("Find information about a GitHub repository for agent orchestration.")
+    )
+    repos = next(goal for goal in goals if goal.capability == "SearchRepositories")
+    assert repos.slots["query"] == "agent orchestration"
+
+
+def test_uuid_provider_never_replays_cached_values(services) -> None:
+    provider = services.providers.by_tool("uuid-generate")
+    assert provider is not None
+    assert provider.cache_enabled is False
+    first = asyncio.run(provider.execute({}))
+    second = asyncio.run(provider.execute({}))
+    assert first["uuids"] != second["uuids"]
+
+
 def test_dictionary_fixture_never_answers_a_different_word(services) -> None:
     provider = services.providers.by_tool("dictionary-define")
     with pytest.raises(ValueError):
@@ -170,6 +332,38 @@ def test_document_answer_prefers_fact_sentence_over_title(services) -> None:
     assert answer.strip() != "AgentBazaar research brief"
 
 
+def test_xlsx_upload_extracts_cell_text_not_binary(services) -> None:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "xl/sharedStrings.xml",
+            '<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            "<si><t>region</t></si><si><t>units</t></si><si><t>revenue</t></si>"
+            "<si><t>North</t></si><si><t>South</t></si></sst>",
+        )
+        archive.writestr(
+            "xl/worksheets/sheet1.xml",
+            '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+            '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>'
+            '<row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2"><v>120</v></c><c r="C2"><v>18400</v></c></row>'
+            '<row r="3"><c r="A3" t="s"><v>4</v></c><c r="B3"><v>95</v></c><c r="C3"><v>13900</v></c></row>'
+            "</sheetData></worksheet>",
+        )
+    store = services.providers.document_store
+    document = store.add_document(
+        "sales.xlsx",
+        buffer.getvalue(),
+        owner_user_id="user_xlsx_test",
+        owner_workspace_id="workspace_xlsx_test",
+    )
+    chunks = store.get_chunks(document.document_id)
+    joined = "\n".join(chunk["text"] for chunk in chunks)
+    assert "North" in joined and "18400" in joined
+    assert "\x03\x04" not in joined  # no raw ZIP bytes indexed
+
 def test_offline_definition_answer_discloses_fixture_source(services) -> None:
     result = asyncio.run(services.client.run("Define the word bazaar"))
     assert "A market in a Middle Eastern or Asian country." in result.answer
@@ -195,6 +389,165 @@ def test_document_run_keeps_selected_scope_and_document_tool(services) -> None:
 
 def test_document_text_strips_utf8_bom() -> None:
     assert DocumentStore._extract_text("audit.txt", b"\xef\xbb\xbfAgent Bazaar") == "Agent Bazaar"
+
+
+def test_dataset_analysis_prompts_plan_structured_data(services) -> None:
+    prompts = [
+        "Analyze the available sample business dataset. Tell me how many records it contains, "
+        "show the most important numerical statistics, and identify any useful patterns.",
+        "Count all records in the dataset, calculate the average of the main numerical column, "
+        "identify the maximum and minimum, and summarize the result.",
+        "Research a technology topic, analyze the relevant available structured data, "
+        "and combine the findings into one report.",
+    ]
+    for prompt in prompts:
+        goals, _ = asyncio.run(services.planner.decompose(prompt))
+        assert any(goal.capability == "QueryStructuredData" for goal in goals), prompt
+
+
+def test_dataset_analysis_task_reports_statistics_computed_from_rows(services) -> None:
+    result = asyncio.run(
+        services.client.run(
+            "Analyze the available sample business dataset. Tell me how many records it "
+            "contains, show the most important numerical statistics, and identify any useful patterns."
+        )
+    )
+    assert result.status.value == "completed", result.answer
+    assert "Statistics computed from the returned rows" in result.answer
+    # Sample DB: 20 students across 4 programs (8/5/4/3) per ensure_sample_database.
+    assert "total (sum across groups) 20" in result.answer
+    assert "students min 3, max 8" in result.answer
+
+
+def test_open_source_projects_prompts_plan_research_and_repositories(services) -> None:
+    cases = {
+        "Research the latest developments in open-source multi-agent AI frameworks. "
+        "Identify three relevant projects, explain what each is used for, and compare their strengths.": (
+            "open-source multi-agent AI frameworks"
+        ),
+        "Find three open-source projects related to multi-agent orchestration. "
+        "Explain their main purpose and compare their approaches.": "multi-agent orchestration",
+    }
+    for prompt, subject in cases.items():
+        goals, _ = asyncio.run(services.planner.decompose(prompt))
+        by_capability = {goal.capability: goal for goal in goals}
+        assert by_capability["SearchResearchPapers"].slots["query"] == subject, prompt
+        assert by_capability["SearchRepositories"].slots["query"] == subject, prompt
+
+
+def test_github_exact_prompt_extracts_subject_only(services) -> None:
+    prompt = (
+        "Search GitHub for repositories related to agent-to-agent communication. "
+        "Return five relevant repositories with their descriptions and repository links."
+    )
+    goals, _ = asyncio.run(services.planner.decompose(prompt))
+    repos = next(goal for goal in goals if goal.capability == "SearchRepositories")
+    assert repos.slots["query"] == "agent-to-agent communication"
+
+    prompt2 = (
+        "Find five relevant repositories on GitHub for agent orchestration "
+        "and explain what each project provides."
+    )
+    goals2, _ = asyncio.run(services.planner.decompose(prompt2))
+    repos2 = next(goal for goal in goals2 if goal.capability == "SearchRepositories")
+    assert repos2.slots["query"] == "agent orchestration"
+
+
+def test_bounded_specialist_run_drops_out_of_scope_subgoals(services) -> None:
+    # A research-only allowlist must execute the papers goal and skip the
+    # repositories goal the planner also derived, instead of failing the
+    # whole chain (coordinator specialists hit exactly this).
+    result = asyncio.run(
+        services.client.run(
+            "Find three open-source projects related to multi-agent orchestration. "
+            "Explain their main purpose and compare their approaches.",
+            allowed_tool_ids=["crossref-works", "arxiv-search"],
+        )
+    )
+    assert result.status.value == "completed", result.answer
+    assert "research results" in result.answer.lower()
+
+
+def test_document_scoped_unplannable_question_reaches_provider(services) -> None:
+    store = services.providers.document_store
+    document = store.add_document(
+        "qa-phone-report.txt",
+        b"Quarterly operations report\n\nThe pilot deadline is 2026-12-20 and the review owner is the ontology team.\n",
+        owner_user_id="user_phone_test",
+        owner_workspace_id="workspace_phone_test",
+    )
+    result = asyncio.run(
+        services.client.run(
+            "What is the author's phone number?",
+            document_ids=[document.document_id],
+            allowed_tool_ids=["document-qa"],
+        )
+    )
+    assert result.status.value == "completed", result.answer
+    assert "does not directly answer" in result.answer
+
+
+def test_document_summary_question_returns_fact_sentences(services) -> None:
+    store = services.providers.document_store
+    document = store.add_document(
+        "qa-summary-report.txt",
+        (
+            b"Quarterly operations report\n\n"
+            b"The quarterly review recorded revenue growth of 18 percent compared with the previous quarter.\n\n"
+            b"The pilot deadline for the ontology programme is 2026-12-20 and the review owner is the ontology team.\n\n"
+            b"The federation path requires SHACL validation before promotion.\n"
+        ),
+        owner_user_id="user_summary_test",
+        owner_workspace_id="workspace_summary_test",
+    )
+    provider = services.providers.by_tool("document-qa")
+    assert provider is not None
+    response = asyncio.run(
+        provider.call(
+            {
+                "question": "Summarize this document, identify its main objectives, extract important dates and requirements, and list the key conclusions.",
+                "document_ids": [document.document_id],
+            }
+        )
+    )
+    assert response.status == "success", response.error
+    answer = response.data["answer"]["answer"]
+    assert "18 percent" in answer, answer
+    assert "2026-12-20" in answer, answer
+    assert "does not directly answer" not in answer
+
+
+def test_multi_part_research_and_document_task_keeps_both_branches(services) -> None:
+    goals, _ = asyncio.run(
+        services.planner.decompose(
+            "Research the topic of multi-agent systems, retrieve relevant information "
+            "from my uploaded document, and produce a combined report with separate "
+            "research findings and document-based findings."
+        )
+    )
+    capabilities = [goal.capability for goal in goals]
+    assert "SearchResearchPapers" in capabilities
+    assert "AnswerFromDocument" in capabilities
+
+
+def test_unknown_dataset_column_fails_without_substituting_statistics(services) -> None:
+    result = asyncio.run(
+        services.client.run("What is the average revenue_wrong_column_xyz in the dataset?")
+    )
+    assert result.status.value == "failed"
+    assert "revenue_wrong_column_xyz" in (result.answer + (result.error or ""))
+    assert "Statistics computed" not in result.answer
+
+
+def test_unknown_sales_column_fails_without_substituting_statistics(services) -> None:
+    result = asyncio.run(
+        services.client.run(
+            "Analyze my sales database and show the average revenue_wrong_column_xyz by product"
+        )
+    )
+    assert result.status.value == "failed"
+    assert "revenue_wrong_column_xyz" in (result.answer + (result.error or ""))
+    assert "Statistics computed" not in result.answer
 
 
 def test_authoritative_catalogue_contains_exact_new_agents(tmp_path) -> None:

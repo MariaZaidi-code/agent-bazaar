@@ -1,24 +1,24 @@
 {
   "suite": "matching",
-  "generated_at": "2026-12-12T11:48:19.351272+00:00",
+  "generated_at": "2026-12-14T08:09:42.401914+00:00",
   "mode": "offline",
   "tasks": 50,
   "expected_links": 67,
   "metrics": {
-    "capability_coverage": 1.0,
-    "hit_at_k": 1.0,
-    "top1_accuracy": 0.8955,
-    "mrr": 0.9453,
-    "selected_tool_accuracy": 0.9104,
+    "capability_coverage": 0.9701,
+    "hit_at_k": 0.9701,
+    "top1_accuracy": 0.9403,
+    "mrr": 0.9821,
+    "selected_tool_accuracy": 0.9701,
     "task_completion_rate": 1.0,
-    "avg_candidates": 3.2836
+    "avg_candidates": 3.2615
   },
   "per_capability": {
     "AnswerFromDocument": {
       "cases": 6,
       "hit_at_k": 1.0,
-      "top1_accuracy": 0.0,
-      "selected_tool_accuracy": 0.0
+      "top1_accuracy": 0.8333,
+      "selected_tool_accuracy": 1.0
     },
     "ConvertCurrency": {
       "cases": 10,
@@ -28,9 +28,9 @@
     },
     "GeocodeLocation": {
       "cases": 11,
-      "hit_at_k": 1.0,
-      "top1_accuracy": 1.0,
-      "selected_tool_accuracy": 1.0
+      "hit_at_k": 0.9091,
+      "top1_accuracy": 0.9091,
+      "selected_tool_accuracy": 0.9091
     },
     "GetCountryFacts": {
       "cases": 8,
@@ -46,9 +46,9 @@
     },
     "GetWeatherForecast": {
       "cases": 11,
-      "hit_at_k": 1.0,
-      "top1_accuracy": 0.9091,
-      "selected_tool_accuracy": 1.0
+      "hit_at_k": 0.9091,
+      "top1_accuracy": 0.8182,
+      "selected_tool_accuracy": 0.9091
     },
     "QueryStructuredData": {
       "cases": 7,
@@ -65,86 +65,30 @@
   },
   "failures": [
     {
-      "task_id": "m40",
-      "task": "According to the uploaded document, what is the main goal of the project?",
-      "capability": "AnswerFromDocument",
-      "expected_tool": "document-qa",
+      "task_id": "m50",
+      "task": "What is the temperature in Karachi tomorrow, and according to the uploaded document, what is the main goal?",
+      "capability": "GeocodeLocation",
+      "expected_tool": "nominatim-geocode",
       "task_status": "completed",
-      "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
-      "candidate_count": 2,
-      "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
-    },
-    {
-      "task_id": "m41",
-      "task": "According to the uploaded document, what does the Auditor do?",
-      "capability": "AnswerFromDocument",
-      "expected_tool": "document-qa",
-      "task_status": "completed",
-      "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
-      "candidate_count": 2,
-      "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
-    },
-    {
-      "task_id": "m42",
-      "task": "According to the uploaded document, which baselines does the project report?",
-      "capability": "AnswerFromDocument",
-      "expected_tool": "document-qa",
-      "task_status": "completed",
-      "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
-      "candidate_count": 2,
-      "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
-    },
-    {
-      "task_id": "m43",
-      "task": "According to the uploaded document, which free resources does the project use?",
-      "capability": "AnswerFromDocument",
-      "expected_tool": "document-qa",
-      "task_status": "completed",
-      "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
-      "candidate_count": 2,
-      "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
-    },
-    {
-      "task_id": "m44",
-      "task": "According to the uploaded document, what does the demonstration chain show?",
-      "capability": "AnswerFromDocument",
-      "expected_tool": "document-qa",
-      "task_status": "completed",
-      "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
-      "candidate_count": 2,
-      "hit_at_k": true,
+      "group_found": false,
+      "rank": null,
+      "selected_tool": null,
+      "candidate_count": 0,
+      "hit_at_k": false,
       "top1": false,
       "selected_ok": false
     },
     {
       "task_id": "m50",
       "task": "What is the temperature in Karachi tomorrow, and according to the uploaded document, what is the main goal?",
-      "capability": "AnswerFromDocument",
-      "expected_tool": "document-qa",
+      "capability": "GetWeatherForecast",
+      "expected_tool": "open-meteo-forecast",
       "task_status": "completed",
-      "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
-      "candidate_count": 2,
-      "hit_at_k": true,
+      "group_found": false,
+      "rank": null,
+      "selected_tool": null,
+      "candidate_count": 0,
+      "hit_at_k": false,
       "top1": false,
       "selected_ok": false
     }
@@ -816,11 +760,11 @@
       "task_status": "completed",
       "group_found": true,
       "rank": 2,
-      "selected_tool": "document-qa-backup",
+      "selected_tool": "document-qa",
       "candidate_count": 2,
       "hit_at_k": true,
       "top1": false,
-      "selected_ok": false
+      "selected_ok": true
     },
     {
       "task_id": "m41",
@@ -829,12 +773,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
+      "rank": 1,
+      "selected_tool": "document-qa",
       "candidate_count": 2,
       "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
+      "top1": true,
+      "selected_ok": true
     },
     {
       "task_id": "m42",
@@ -843,12 +787,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
+      "rank": 1,
+      "selected_tool": "document-qa",
       "candidate_count": 2,
       "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
+      "top1": true,
+      "selected_ok": true
     },
     {
       "task_id": "m43",
@@ -857,12 +801,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
+      "rank": 1,
+      "selected_tool": "document-qa",
       "candidate_count": 2,
       "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
+      "top1": true,
+      "selected_ok": true
     },
     {
       "task_id": "m44",
@@ -871,12 +815,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
+      "rank": 1,
+      "selected_tool": "document-qa",
       "candidate_count": 2,
       "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
+      "top1": true,
+      "selected_ok": true
     },
     {
       "task_id": "m45",
@@ -1052,13 +996,13 @@
       "capability": "GeocodeLocation",
       "expected_tool": "nominatim-geocode",
       "task_status": "completed",
-      "group_found": true,
-      "rank": 1,
-      "selected_tool": "nominatim-geocode",
-      "candidate_count": 2,
-      "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "group_found": false,
+      "rank": null,
+      "selected_tool": null,
+      "candidate_count": 0,
+      "hit_at_k": false,
+      "top1": false,
+      "selected_ok": false
     },
     {
       "task_id": "m50",
@@ -1066,13 +1010,13 @@
       "capability": "GetWeatherForecast",
       "expected_tool": "open-meteo-forecast",
       "task_status": "completed",
-      "group_found": true,
-      "rank": 1,
-      "selected_tool": "open-meteo-forecast",
-      "candidate_count": 6,
-      "hit_at_k": true,
-      "top1": true,
-      "selected_ok": true
+      "group_found": false,
+      "rank": null,
+      "selected_tool": null,
+      "candidate_count": 0,
+      "hit_at_k": false,
+      "top1": false,
+      "selected_ok": false
     },
     {
       "task_id": "m50",
@@ -1081,12 +1025,12 @@
       "expected_tool": "document-qa",
       "task_status": "completed",
       "group_found": true,
-      "rank": 2,
-      "selected_tool": "document-qa-backup",
+      "rank": 1,
+      "selected_tool": "document-qa",
       "candidate_count": 2,
       "hit_at_k": true,
-      "top1": false,
-      "selected_ok": false
+      "top1": true,
+      "selected_ok": true
     }
   ]
 }

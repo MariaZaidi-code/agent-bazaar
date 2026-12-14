@@ -139,7 +139,17 @@ class CircuitBreakerRegistry:
 
     def state(self, key: str) -> BreakerStatus:
         with self._lock:
-            return self._record(key).state
+            record = self._record(key)
+            if record.state == BreakerStatus.open and self.clock() - (record.opened_at or 0.0) >= self.cooldown_seconds:
+                # Cool-down elapsed: the breaker must read as half-open here,
+                # not just inside allow(). Ranking excludes open breakers
+                # before any call is attempted, so without this transition an
+                # open breaker could never be retried and the provider would
+                # stay quarantined for the life of the process.
+                self._transition(record, BreakerStatus.half_open, "cool-down elapsed")
+                record.trial_in_flight = False
+                record.trial_successes = 0
+            return record.state
 
     def snapshot(self) -> list[dict[str, Any]]:
         with self._lock:

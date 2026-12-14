@@ -42,6 +42,8 @@ async def evaluate_all() -> dict[str, Any]:
             "substitution_recovery_accuracy": suites["substitution"]["metrics"]["recovery_accuracy"],
             "trust_pass_rate": suites["trust"]["metrics"]["pass_rate"],
             "ablation_chain_success_rate": suites["ablations"]["metrics"]["chain_success_rate"],
+            "chain_groundedness": suites["chains"]["metrics"].get("groundedness_mean"),
+            "ablation_groundedness": suites["ablations"]["metrics"].get("groundedness_mean"),
         },
         "suites": suites,
     }

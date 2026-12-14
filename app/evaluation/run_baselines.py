@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
+from app.evaluation.groundedness import score_groundedness
 from app.evaluation.harness import fresh_services, load_dataset, summarize_suite, utc_timestamp, write_report
 from app.evaluation.metrics import mean, ratio
 
@@ -27,6 +29,12 @@ async def run_normal_tasks(runner: str) -> dict[str, Any]:
             duration = result.duration_ms
             answer = result.answer
             selected = {capability: completed.get(capability) for capability in item["expected"]}
+            evidence = [
+                json.dumps(step.output, default=str, ensure_ascii=False)
+                for step in steps
+                if step.status.value in {"completed", "substituted"} and step.output
+            ]
+            groundedness = score_groundedness(answer or "", evidence)["score"]
         else:
             baseline = services.b1 if runner == "b1" else services.b2
             result = await baseline.run(item["task"])
@@ -39,6 +47,9 @@ async def run_normal_tasks(runner: str) -> dict[str, Any]:
             status = result.status
             duration = result.duration_ms
             answer = result.answer
+            # baseline runners do not retain executed step outputs, so there is
+            # no evidence to ground against — reported as not scored, not 0.
+            groundedness = None
         matched = 0
         for capability, expected_tool in item["expected"].items():
             if selected.get(capability) == expected_tool:
@@ -54,15 +65,19 @@ async def run_normal_tasks(runner: str) -> dict[str, Any]:
                 "selected_matches": matched,
                 "all_expected_selected": matched == len(item["expected"]),
                 "answer_chars": len(answer or ""),
+                "groundedness": groundedness,
                 "duration_ms": duration,
             }
         )
+    scored = [row["groundedness"] for row in rows if row.get("groundedness") is not None]
     return {
         "runner": runner,
         "tasks": len(tasks),
         "chain_success_rate": ratio(sum(1 for row in rows if row["status"] == "completed"), len(rows)),
         "expected_tool_selection_accuracy": ratio(expected_found, expected_total),
         "answer_rate": ratio(sum(1 for row in rows if row["answer_chars"] > 0), len(rows)),
+        "groundedness_mean": round(sum(scored) / len(scored), 4) if scored else None,
+        "groundedness_scored": len(scored),
         "avg_latency_ms": mean(row["duration_ms"] for row in rows),
         "rows": rows,
     }
@@ -120,6 +135,8 @@ async def evaluate() -> dict[str, Any]:
         "chain_success_delta": round(full["chain_success_rate"] - best_baseline["chain_success_rate"], 4),
         "full_fault_recovery": full["fault_recovery"],
         "baseline_fault_recovery": mean(row["fault_recovery"] for row in rows if row["runner"] != "full"),
+        "groundedness_mean": full.get("groundedness_mean"),
+        "groundedness_scored": full.get("groundedness_scored", 0),
     }
     return {
         "suite": "baselines",

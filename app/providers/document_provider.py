@@ -59,6 +59,8 @@ class DocumentStore:
             ("owner_user_id", "TEXT NOT NULL DEFAULT 'user_demo'"),
             ("owner_workspace_id", "TEXT NOT NULL DEFAULT 'ws_demo'"),
             ("visibility", "TEXT NOT NULL DEFAULT 'private'"),
+            ("scope", "TEXT NOT NULL DEFAULT 'workspace'"),
+            ("agent_id", "TEXT NOT NULL DEFAULT ''"),
         ):
             try:
                 self._connection.execute(f"ALTER TABLE documents ADD COLUMN {column} {definition}")
@@ -165,6 +167,63 @@ class DocumentStore:
                 return "\n".join(paragraph.text for paragraph in document.paragraphs).strip()
             except Exception as exc:
                 raise ValueError(f"could not parse DOCX: {exc}") from exc
+        if suffix == ".xlsx":
+            try:
+                import xml.etree.ElementTree as ET
+                import zipfile
+
+                def _local(tag: str) -> str:
+                    return tag.split("}")[-1]
+
+                lines: list[str] = []
+                with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                    names = set(archive.namelist())
+                    shared: list[str] = []
+                    if "xl/sharedStrings.xml" in names:
+                        sroot = ET.fromstring(archive.read("xl/sharedStrings.xml"))
+                        for si in sroot:
+                            shared.append("".join(node.text or "" for node in si.iter() if _local(node.tag) == "t"))
+                    sheet_names = sorted(
+                        item for item in names if item.startswith("xl/worksheets/sheet") and item.endswith(".xml")
+                    )
+                    for sheet_name in sheet_names:
+                        sroot = ET.fromstring(archive.read(sheet_name))
+                        for row in sroot.iter():
+                            if _local(row.tag) != "row":
+                                continue
+                            cells: list[str] = []
+                            for cell in row:
+                                if _local(cell.tag) != "c":
+                                    continue
+                                cell_type = cell.get("t") or ""
+                                value: str | None = None
+                                inline = ""
+                                for node in cell.iter():
+                                    local = _local(node.tag)
+                                    if local == "v":
+                                        value = node.text
+                                    elif local == "t" and cell_type == "inlineStr":
+                                        inline += node.text or ""
+                                if cell_type == "s" and value is not None:
+                                    try:
+                                        cells.append(shared[int(float(value))])
+                                    except (ValueError, IndexError):
+                                        cells.append("")
+                                elif cell_type == "inlineStr":
+                                    cells.append(inline)
+                                elif value is not None:
+                                    cells.append(value)
+                            if any(cells):
+                                lines.append(", ".join(cells))
+                            if len(lines) >= 5000:
+                                break
+                return "\n".join(lines).strip()[:200000]
+            except Exception as exc:
+                raise ValueError(f"could not parse XLSX: {exc}") from exc
+        if suffix in {".xls", ".zip", ".gz", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".mp3", ".mp4", ".bin", ".exe", ".dll"}:
+            raise ValueError(
+                f"unsupported document format '{suffix}'; supported formats are PDF, DOCX, XLSX, TXT, MD and JSON"
+            )
         for encoding in ("utf-8", "utf-16", "latin-1"):
             try:
                 return data.decode(encoding).lstrip("\ufeff \t\r\n")
@@ -206,9 +265,13 @@ class DocumentStore:
         owner_user_id: str = "user_demo",
         owner_workspace_id: str = "ws_demo",
         visibility: str = "private",
+        agent_id: str = "",
+        scope: str = "workspace",
     ) -> DocumentInfo:
         if not data:
             raise ValueError("document is empty")
+        clean_scope = scope if scope in {"workspace", "agent"} else "workspace"
+        clean_agent = str(agent_id or "").strip() if clean_scope == "agent" else ""
         text = self._extract_text(name, data)
         if not text:
             raise ValueError("no text could be extracted from the document")
@@ -223,8 +286,8 @@ class DocumentStore:
                 """
                 INSERT INTO documents
                     (document_id, name, path, size_bytes, text, tags, version, chunk_count,
-                     owner_user_id, owner_workspace_id, visibility, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     owner_user_id, owner_workspace_id, visibility, scope, agent_id, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     document_id,
@@ -238,6 +301,8 @@ class DocumentStore:
                     owner_user_id,
                     owner_workspace_id,
                     visibility,
+                    clean_scope,
+                    clean_agent,
                     created_at.isoformat(),
                 ),
             )
@@ -259,6 +324,8 @@ class DocumentStore:
             version=1,
             chunks=len(chunks),
             visibility=visibility,
+            scope=clean_scope,
+            agent_id=clean_agent,
             created_at=created_at,
         )
 
@@ -280,7 +347,7 @@ class DocumentStore:
             rows = self._connection.execute(
                 """
                 SELECT document_id, name, size_bytes, length(text) AS text_chars, tags, version,
-                       chunk_count, visibility, owner_user_id, owner_workspace_id, created_at
+                       chunk_count, visibility, scope, agent_id, owner_user_id, owner_workspace_id, created_at
                 FROM documents ORDER BY created_at DESC
                 """
             ).fetchall()
@@ -293,9 +360,11 @@ class DocumentStore:
             result.append(item)
         return result
 
-    def list_accessible(self, user_id: str, workspace_id: str, authenticated: bool) -> list[dict[str, Any]]:
+    def list_accessible(self, user_id: str, workspace_id: str, authenticated: bool, *, agent_id: str | None = None) -> list[dict[str, Any]]:
         result = []
         for item in self.list():
+            if agent_id is not None and str(item.get("agent_id") or "") != agent_id:
+                continue
             owned = (
                 authenticated
                 and item.get("owner_user_id") == user_id
@@ -317,6 +386,18 @@ class DocumentStore:
             and document.get("owner_user_id") == user_id
             and document.get("owner_workspace_id") == workspace_id
         )
+
+    def agent_document_ids(self, user_id: str, workspace_id: str, agent_id: str) -> list[str]:
+        """Knowledge-memory docs scoped to one agent, owned by this user/workspace."""
+        if not agent_id:
+            return []
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT document_id FROM documents WHERE agent_id = ? AND owner_user_id = ? "
+                "AND owner_workspace_id = ? ORDER BY created_at DESC",
+                (agent_id, user_id, workspace_id),
+            ).fetchall()
+        return [str(row["document_id"]) for row in rows]
 
     def set_visibility(self, document_id: str, user_id: str, workspace_id: str, visibility: str) -> bool:
         if visibility not in {"private", "public"}:
@@ -445,7 +526,7 @@ class DocumentStore:
 class DocumentQAProvider(BaseProvider):
     # v2: fact-bearing sentences outrank title-like matches, and the
     # "according to X," attribution clause is excluded from scoring.
-    cache_version = 2
+    cache_version = 5
     def __init__(self, *args: Any, document_store: DocumentStore, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.document_store = document_store
@@ -505,16 +586,20 @@ class DocumentQAProvider(BaseProvider):
             document_ids=[str(item["document_id"]) for item in documents],
         )
         if not hits:
+            # Zero-overlap retrieval (e.g. compare/summarize vocabulary that
+            # does not occur in the text): fall back to the opening chunks of
+            # each selected document so the closest-passage answer carries
+            # real evidence instead of only a title.
             hits = [
                 {
                     "document_id": document["document_id"],
                     "name": document["name"],
-                    "chunk_index": first_chunk.get("chunk_index", 0),
-                    "text": first_chunk.get("text", ""),
+                    "chunk_index": chunk.get("chunk_index", 0),
+                    "text": chunk.get("text", ""),
                     "score": 0.0,
                 }
                 for document in documents
-                for first_chunk in self.document_store.get_chunks(str(document["document_id"]))[:1]
+                for chunk in self.document_store.get_chunks(str(document["document_id"]))[:3]
             ]
         # "According to the uploaded brief, what is ..." — the attribution
         # clause is not the information need. Scoring those words gives the
@@ -544,6 +629,47 @@ class DocumentQAProvider(BaseProvider):
                 # outrank a sentence that actually contains the facts.
                 candidates.append((coverage, score, clean, overlap))
         candidates.sort(key=lambda item: (-item[0], -item[1], len(item[2])))
+        # Summary intent ("summarize this document, main objectives, key
+        # conclusions") has almost no vocabulary overlap with fact-bearing
+        # sentences, so coverage ranking returns the title. For summaries,
+        # select diverse sentences directly: fact-bearing (digits/dates)
+        # first, then the highest-ranked chunks' opening sentences.
+        summary_selected: list[str] = []
+        if re.search(r"\b(summarize|summarise|summary|main points|objectives|key conclusions|main arguments)\b", question, re.I):
+            # Summary vocabulary rarely occurs in the document text itself,
+            # so TF-IDF retrieval can legitimately return zero hits. Pool
+            # sentences from every chunk of the selected documents instead.
+            pool: dict[tuple[str, Any], dict[str, Any]] = {}
+            for hit in hits:
+                pool[(str(hit["document_id"]), hit.get("chunk_index"))] = hit
+            for document in documents:
+                for chunk in self.document_store.get_chunks(str(document["document_id"])):
+                    pool.setdefault(
+                        (str(document["document_id"]), chunk.get("chunk_index")),
+                        {**chunk, "document_id": document["document_id"], "name": document["name"], "score": 0.0},
+                    )
+            ranked: list[tuple[int, float, str]] = []
+            seen_all: set[str] = set()
+            for hit in pool.values():
+                for sentence in SENTENCE_SPLIT.split(str(hit["text"])):
+                    clean = sentence.strip()
+                    if not clean or clean in seen_all:
+                        continue
+                    seen_all.add(clean)
+                    ranked.append((0 if re.search(r"\d", clean) else 1, -float(hit.get("score") or 0.0), clean))
+            ranked.sort(key=lambda item: (item[0], item[1]))
+            selected_tokens: list[set[str]] = []
+            for _rank, _neg_score, sentence in ranked:
+                toks = set(tokenize(sentence))
+                if any(
+                    len(toks & other) / max(1, min(len(toks), len(other))) > 0.6
+                    for other in selected_tokens
+                ):
+                    continue
+                summary_selected.append(sentence)
+                selected_tokens.append(toks)
+                if len(summary_selected) >= 4:
+                    break
         selected: list[str] = []
         covered: set[str] = set()
         for coverage, score, sentence, overlap in candidates:
@@ -555,8 +681,10 @@ class DocumentQAProvider(BaseProvider):
                 break
         best = " ".join(selected)
         best_score = coverage if candidates else 0.0
-        if not best or best_score <= 0.0:
-            best = str(hits[0]["text"])
+        if summary_selected:
+            answer = " ".join(summary_selected)
+        elif not best or best_score <= 0.0:
+            best = " ".join(str(hit["text"]) for hit in hits[:3])
             answer = f"The document does not directly answer that question. The closest passage is: {best}"
         else:
             answer = best

@@ -10,6 +10,10 @@ ATOM = {"a": "http://www.w3.org/2005/Atom"}
 
 
 class ArxivProvider(HTTPProvider):
+    # arXiv asks for at most one request every three seconds; pacing here
+    # prevents self-inflicted 429s that used to trip the circuit breaker.
+    min_interval_seconds = 3.0
+
     async def execute(self, params: dict[str, Any]) -> dict[str, Any]:
         query = str(params.get("query", "")).strip()
         if not query:

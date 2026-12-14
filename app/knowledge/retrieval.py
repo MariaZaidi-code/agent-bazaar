@@ -48,8 +48,24 @@ STOP_WORDS = {
 }
 
 
+def _stem(token: str) -> str:
+    """Light suffix stemming so plural query terms match singular tool text
+    (``documents`` → ``document``). Applied identically to index and query."""
+    if len(token) > 4 and token.endswith("ies"):
+        return token[:-3] + "y"
+    if len(token) > 4 and token.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return token[:-2]
+    if len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
 def tokenize(text: str) -> list[str]:
-    return [token for token in TOKEN_RE.findall(text.lower()) if token not in STOP_WORDS and len(token) > 1]
+    return [
+        _stem(token)
+        for token in TOKEN_RE.findall(text.lower())
+        if token not in STOP_WORDS and len(token) > 1
+    ]
 
 
 class TfidfIndex:

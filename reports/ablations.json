@@ -1,6 +1,6 @@
 {
   "suite": "ablations",
-  "generated_at": "2026-12-12T11:50:30.426320+00:00",
+  "generated_at": "2026-12-14T08:10:33.850208+00:00",
   "mode": "offline",
   "configurations": 7,
   "selected_chain_tasks": [
@@ -15,81 +15,101 @@
   ],
   "failure_task": "What is the temperature in Lahore tomorrow?",
   "metrics": {
-    "chain_success_rate": 0.75,
+    "chain_success_rate": 0.875,
     "recovery_rate": 0.8571,
     "substitution_rate": 0.8571,
-    "avg_latency_ms": 188.6309
+    "avg_latency_ms": 85.3909,
+    "groundedness_mean": 0.5701,
+    "groundedness_supported_rate": 0.5208,
+    "groundedness_scored": 7
   },
   "rows": [
     {
       "configuration": "full",
       "flags": {},
       "tasks": 8,
-      "success_rate": 0.75,
+      "success_rate": 0.875,
       "recovered_from_failure": true,
       "substitution_used": true,
       "failure_status": "completed",
-      "avg_latency_ms": 192.7788,
+      "avg_latency_ms": 91.9375,
+      "groundedness": 0.5701,
+      "groundedness_supported": 0.5208,
       "rows": [
         {
           "task_id": "c01",
           "status": "completed",
           "missing": [],
-          "duration_ms": 391.0,
-          "success": true
+          "duration_ms": 216.36,
+          "success": true,
+          "groundedness": 0.4601,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c04",
           "status": "completed",
           "missing": [],
-          "duration_ms": 129.94,
-          "success": true
+          "duration_ms": 91.94,
+          "success": true,
+          "groundedness": 0.4701,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c05",
           "status": "completed",
           "missing": [],
-          "duration_ms": 129.34,
-          "success": true
+          "duration_ms": 71.77,
+          "success": true,
+          "groundedness": 0.5,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c06",
           "status": "completed",
           "missing": [],
-          "duration_ms": 139.01,
-          "success": true
+          "duration_ms": 77.32,
+          "success": true,
+          "groundedness": 0.6298,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c07",
           "status": "completed",
           "missing": [],
-          "duration_ms": 92.4,
-          "success": true
+          "duration_ms": 67.47,
+          "success": true,
+          "groundedness": 0.4224,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c08",
           "status": "completed",
-          "missing": [
-            "document-qa"
-          ],
-          "duration_ms": 87.32,
-          "success": false
+          "missing": [],
+          "duration_ms": 42.28,
+          "success": true,
+          "groundedness": 0.7556,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c09",
           "status": "completed",
           "missing": [],
-          "duration_ms": 241.0,
-          "success": true
+          "duration_ms": 128.81,
+          "success": true,
+          "groundedness": 0.723,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c13",
           "status": "completed",
           "missing": [
-            "document-qa"
+            "nominatim-geocode",
+            "open-meteo-forecast"
           ],
-          "duration_ms": 332.22,
-          "success": false
+          "duration_ms": 39.55,
+          "success": false,
+          "groundedness": 0.6,
+          "groundedness_supported": 0.5
         }
       ]
     },
@@ -99,71 +119,88 @@
         "use_ontology": false
       },
       "tasks": 8,
-      "success_rate": 0.75,
+      "success_rate": 0.875,
       "recovered_from_failure": true,
       "substitution_used": true,
       "failure_status": "completed",
-      "avg_latency_ms": 214.7138,
+      "avg_latency_ms": 90.0075,
+      "groundedness": 0.5701,
+      "groundedness_supported": 0.5208,
       "rows": [
         {
           "task_id": "c01",
           "status": "completed",
           "missing": [],
-          "duration_ms": 513.7,
-          "success": true
+          "duration_ms": 240.77,
+          "success": true,
+          "groundedness": 0.4601,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c04",
           "status": "completed",
           "missing": [],
-          "duration_ms": 130.12,
-          "success": true
+          "duration_ms": 75.59,
+          "success": true,
+          "groundedness": 0.4701,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c05",
           "status": "completed",
           "missing": [],
-          "duration_ms": 131.62,
-          "success": true
+          "duration_ms": 69.19,
+          "success": true,
+          "groundedness": 0.5,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c06",
           "status": "completed",
           "missing": [],
-          "duration_ms": 142.19,
-          "success": true
+          "duration_ms": 77.33,
+          "success": true,
+          "groundedness": 0.6298,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c07",
           "status": "completed",
           "missing": [],
-          "duration_ms": 83.44,
-          "success": true
+          "duration_ms": 40.39,
+          "success": true,
+          "groundedness": 0.4224,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c08",
           "status": "completed",
-          "missing": [
-            "document-qa"
-          ],
-          "duration_ms": 93.31,
-          "success": false
+          "missing": [],
+          "duration_ms": 42.47,
+          "success": true,
+          "groundedness": 0.7556,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c09",
           "status": "completed",
           "missing": [],
-          "duration_ms": 257.36,
-          "success": true
+          "duration_ms": 132.08,
+          "success": true,
+          "groundedness": 0.723,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c13",
           "status": "completed",
           "missing": [
-            "document-qa"
+            "nominatim-geocode",
+            "open-meteo-forecast"
           ],
-          "duration_ms": 365.97,
-          "success": false
+          "duration_ms": 42.24,
+          "success": false,
+          "groundedness": 0.6,
+          "groundedness_supported": 0.5
         }
       ]
     },
@@ -173,71 +210,88 @@
         "use_auditor": false
       },
       "tasks": 8,
-      "success_rate": 0.75,
+      "success_rate": 0.875,
       "recovered_from_failure": true,
       "substitution_used": true,
       "failure_status": "completed",
-      "avg_latency_ms": 126.4412,
+      "avg_latency_ms": 54.32,
+      "groundedness": 0.5701,
+      "groundedness_supported": 0.5208,
       "rows": [
         {
           "task_id": "c01",
           "status": "completed",
           "missing": [],
-          "duration_ms": 240.13,
-          "success": true
+          "duration_ms": 125.72,
+          "success": true,
+          "groundedness": 0.4601,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c04",
           "status": "completed",
           "missing": [],
-          "duration_ms": 72.66,
-          "success": true
+          "duration_ms": 33.97,
+          "success": true,
+          "groundedness": 0.4701,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c05",
           "status": "completed",
           "missing": [],
-          "duration_ms": 68.16,
-          "success": true
+          "duration_ms": 35.49,
+          "success": true,
+          "groundedness": 0.5,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c06",
           "status": "completed",
           "missing": [],
-          "duration_ms": 74.56,
-          "success": true
+          "duration_ms": 41.74,
+          "success": true,
+          "groundedness": 0.6298,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c07",
           "status": "completed",
           "missing": [],
-          "duration_ms": 70.74,
-          "success": true
+          "duration_ms": 44.04,
+          "success": true,
+          "groundedness": 0.4224,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c08",
           "status": "completed",
-          "missing": [
-            "document-qa"
-          ],
-          "duration_ms": 81.45,
-          "success": false
+          "missing": [],
+          "duration_ms": 39.0,
+          "success": true,
+          "groundedness": 0.7556,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c09",
           "status": "completed",
           "missing": [],
-          "duration_ms": 153.93,
-          "success": true
+          "duration_ms": 76.53,
+          "success": true,
+          "groundedness": 0.723,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c13",
           "status": "completed",
           "missing": [
-            "document-qa"
+            "nominatim-geocode",
+            "open-meteo-forecast"
           ],
-          "duration_ms": 249.9,
-          "success": false
+          "duration_ms": 38.07,
+          "success": false,
+          "groundedness": 0.6,
+          "groundedness_supported": 0.5
         }
       ]
     },
@@ -247,71 +301,88 @@
         "use_trust": false
       },
       "tasks": 8,
-      "success_rate": 0.75,
+      "success_rate": 0.875,
       "recovered_from_failure": true,
       "substitution_used": true,
       "failure_status": "completed",
-      "avg_latency_ms": 212.0013,
+      "avg_latency_ms": 93.2825,
+      "groundedness": 0.5701,
+      "groundedness_supported": 0.5208,
       "rows": [
         {
           "task_id": "c01",
           "status": "completed",
           "missing": [],
-          "duration_ms": 396.26,
-          "success": true
+          "duration_ms": 239.86,
+          "success": true,
+          "groundedness": 0.4601,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c04",
           "status": "completed",
           "missing": [],
-          "duration_ms": 122.93,
-          "success": true
+          "duration_ms": 98.31,
+          "success": true,
+          "groundedness": 0.4701,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c05",
           "status": "completed",
           "missing": [],
-          "duration_ms": 149.75,
-          "success": true
+          "duration_ms": 75.08,
+          "success": true,
+          "groundedness": 0.5,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c06",
           "status": "completed",
           "missing": [],
-          "duration_ms": 149.52,
-          "success": true
+          "duration_ms": 76.04,
+          "success": true,
+          "groundedness": 0.6298,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c07",
           "status": "completed",
           "missing": [],
-          "duration_ms": 58.94,
-          "success": true
+          "duration_ms": 39.43,
+          "success": true,
+          "groundedness": 0.4224,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c08",
           "status": "completed",
-          "missing": [
-            "document-qa"
-          ],
-          "duration_ms": 86.73,
-          "success": false
+          "missing": [],
+          "duration_ms": 44.89,
+          "success": true,
+          "groundedness": 0.7556,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c09",
           "status": "completed",
           "missing": [],
-          "duration_ms": 282.36,
-          "success": true
+          "duration_ms": 127.89,
+          "success": true,
+          "groundedness": 0.723,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c13",
           "status": "completed",
           "missing": [
-            "document-qa"
+            "nominatim-geocode",
+            "open-meteo-forecast"
           ],
-          "duration_ms": 449.52,
-          "success": false
+          "duration_ms": 44.76,
+          "success": false,
+          "groundedness": 0.6,
+          "groundedness_supported": 0.5
         }
       ]
     },
@@ -321,71 +392,88 @@
         "use_feedback": false
       },
       "tasks": 8,
-      "success_rate": 0.75,
+      "success_rate": 0.875,
       "recovered_from_failure": true,
       "substitution_used": true,
       "failure_status": "completed",
-      "avg_latency_ms": 191.2537,
+      "avg_latency_ms": 86.14,
+      "groundedness": 0.5701,
+      "groundedness_supported": 0.5208,
       "rows": [
         {
           "task_id": "c01",
           "status": "completed",
           "missing": [],
-          "duration_ms": 382.17,
-          "success": true
+          "duration_ms": 250.55,
+          "success": true,
+          "groundedness": 0.4601,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c04",
           "status": "completed",
           "missing": [],
-          "duration_ms": 116.39,
-          "success": true
+          "duration_ms": 64.71,
+          "success": true,
+          "groundedness": 0.4701,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c05",
           "status": "completed",
           "missing": [],
-          "duration_ms": 130.63,
-          "success": true
+          "duration_ms": 72.07,
+          "success": true,
+          "groundedness": 0.5,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c06",
           "status": "completed",
           "missing": [],
-          "duration_ms": 144.48,
-          "success": true
+          "duration_ms": 71.54,
+          "success": true,
+          "groundedness": 0.6298,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c07",
           "status": "completed",
           "missing": [],
-          "duration_ms": 73.02,
-          "success": true
+          "duration_ms": 38.55,
+          "success": true,
+          "groundedness": 0.4224,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c08",
           "status": "completed",
-          "missing": [
-            "document-qa"
-          ],
-          "duration_ms": 72.83,
-          "success": false
+          "missing": [],
+          "duration_ms": 34.63,
+          "success": true,
+          "groundedness": 0.7556,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c09",
           "status": "completed",
           "missing": [],
-          "duration_ms": 305.71,
-          "success": true
+          "duration_ms": 120.09,
+          "success": true,
+          "groundedness": 0.723,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c13",
           "status": "completed",
           "missing": [
-            "document-qa"
+            "nominatim-geocode",
+            "open-meteo-forecast"
           ],
-          "duration_ms": 304.8,
-          "success": false
+          "duration_ms": 36.98,
+          "success": false,
+          "groundedness": 0.6,
+          "groundedness_supported": 0.5
         }
       ]
     },
@@ -395,71 +483,88 @@
         "use_substitution": false
       },
       "tasks": 8,
-      "success_rate": 0.75,
+      "success_rate": 0.875,
       "recovered_from_failure": false,
       "substitution_used": false,
       "failure_status": "partial",
-      "avg_latency_ms": 180.3675,
+      "avg_latency_ms": 93.98,
+      "groundedness": 0.5701,
+      "groundedness_supported": 0.5208,
       "rows": [
         {
           "task_id": "c01",
           "status": "completed",
           "missing": [],
-          "duration_ms": 368.58,
-          "success": true
+          "duration_ms": 222.49,
+          "success": true,
+          "groundedness": 0.4601,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c04",
           "status": "completed",
           "missing": [],
-          "duration_ms": 133.39,
-          "success": true
+          "duration_ms": 67.21,
+          "success": true,
+          "groundedness": 0.4701,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c05",
           "status": "completed",
           "missing": [],
-          "duration_ms": 130.1,
-          "success": true
+          "duration_ms": 73.08,
+          "success": true,
+          "groundedness": 0.5,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c06",
           "status": "completed",
           "missing": [],
-          "duration_ms": 124.35,
-          "success": true
+          "duration_ms": 73.2,
+          "success": true,
+          "groundedness": 0.6298,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c07",
           "status": "completed",
           "missing": [],
-          "duration_ms": 57.32,
-          "success": true
+          "duration_ms": 42.72,
+          "success": true,
+          "groundedness": 0.4224,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c08",
           "status": "completed",
-          "missing": [
-            "document-qa"
-          ],
-          "duration_ms": 75.14,
-          "success": false
+          "missing": [],
+          "duration_ms": 46.09,
+          "success": true,
+          "groundedness": 0.7556,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c09",
           "status": "completed",
           "missing": [],
-          "duration_ms": 245.88,
-          "success": true
+          "duration_ms": 156.63,
+          "success": true,
+          "groundedness": 0.723,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c13",
           "status": "completed",
           "missing": [
-            "document-qa"
+            "nominatim-geocode",
+            "open-meteo-forecast"
           ],
-          "duration_ms": 308.18,
-          "success": false
+          "duration_ms": 70.42,
+          "success": false,
+          "groundedness": 0.6,
+          "groundedness_supported": 0.5
         }
       ]
     },
@@ -469,71 +574,88 @@
         "use_circuit_breaker": false
       },
       "tasks": 8,
-      "success_rate": 0.75,
+      "success_rate": 0.875,
       "recovered_from_failure": true,
       "substitution_used": true,
       "failure_status": "completed",
-      "avg_latency_ms": 202.86,
+      "avg_latency_ms": 88.0687,
+      "groundedness": 0.5701,
+      "groundedness_supported": 0.5208,
       "rows": [
         {
           "task_id": "c01",
           "status": "completed",
           "missing": [],
-          "duration_ms": 409.21,
-          "success": true
+          "duration_ms": 208.28,
+          "success": true,
+          "groundedness": 0.4601,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c04",
           "status": "completed",
           "missing": [],
-          "duration_ms": 130.54,
-          "success": true
+          "duration_ms": 64.8,
+          "success": true,
+          "groundedness": 0.4701,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c05",
           "status": "completed",
           "missing": [],
-          "duration_ms": 120.97,
-          "success": true
+          "duration_ms": 67.7,
+          "success": true,
+          "groundedness": 0.5,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c06",
           "status": "completed",
           "missing": [],
-          "duration_ms": 147.54,
-          "success": true
+          "duration_ms": 81.83,
+          "success": true,
+          "groundedness": 0.6298,
+          "groundedness_supported": 0.5
         },
         {
           "task_id": "c07",
           "status": "completed",
           "missing": [],
-          "duration_ms": 85.94,
-          "success": true
+          "duration_ms": 38.55,
+          "success": true,
+          "groundedness": 0.4224,
+          "groundedness_supported": 0.3333
         },
         {
           "task_id": "c08",
           "status": "completed",
-          "missing": [
-            "document-qa"
-          ],
-          "duration_ms": 95.78,
-          "success": false
+          "missing": [],
+          "duration_ms": 41.07,
+          "success": true,
+          "groundedness": 0.7556,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c09",
           "status": "completed",
           "missing": [],
-          "duration_ms": 290.55,
-          "success": true
+          "duration_ms": 160.13,
+          "success": true,
+          "groundedness": 0.723,
+          "groundedness_supported": 0.6667
         },
         {
           "task_id": "c13",
           "status": "completed",
           "missing": [
-            "document-qa"
+            "nominatim-geocode",
+            "open-meteo-forecast"
           ],
-          "duration_ms": 342.35,
-          "success": false
+          "duration_ms": 42.19,
+          "success": false,
+          "groundedness": 0.6,
+          "groundedness_supported": 0.5
         }
       ]
     }
