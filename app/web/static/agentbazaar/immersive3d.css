@@ -14,7 +14,10 @@
   content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);
   border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #f4efe2;
 }
+.sim3d-bubble-name{display:block;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:#5d7a66;margin-bottom:2px}
+.sim3d-bubble-text{display:block;overflow-wrap:anywhere}
 .sim3d-bubble-error{background:#f6e3da;color:#6e2f22}
+.sim3d-bubble-error .sim3d-bubble-name{color:#8d4c3d}
 .sim3d-bubble-error::after{border-top-color:#f6e3da}
 .sim3d-empty{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;

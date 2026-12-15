@@ -33,6 +33,17 @@
   var SVGNS = 'http://www.w3.org/2000/svg';
   var editor = null, area = null, connPlugin = null, containerEl = null, hooks = null;
   var socketEls = new Map();   /* "nodeId|key" -> socket element */
+
+  /* Socket wiring.
+   *
+   * The vendored connection plugin binds its socket listener to the raw DOM
+   * event and then calls pick(event, 'down'), while its state machine reads
+   * `payload.socket` and `payload.event === 'down'`. A raw event carries
+   * neither, so the pick was dropped and no connection could ever be made by
+   * drag or by click. The socket elements are ours, so this module starts and
+   * finishes the pick itself and creates a real editor connection, which then
+   * runs through the same onConnect hook as before. */
+  var picking = null;
   var labelSigs = new Map();   /* nodeId -> last rendered label signature */
   var disposables = [];
   var rafPending = false;
@@ -147,8 +158,10 @@
     /* Socket pointerdown must not start a node drag; the connection plugin
      * adds its own listener to the same element and still receives the event
      * (same-element listeners are unaffected by stopPropagation). */
-    inEl.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
-    outEl.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    var inData = { element: inEl, type: 'socket', nodeId: node.id, key: 'in', side: 'input' };
+    var outData = { element: outEl, type: 'socket', nodeId: node.id, key: 'out', side: 'output' };
+    inEl.addEventListener('pointerdown', function (e) { e.stopPropagation(); picking = { data: inData, x: e.clientX, y: e.clientY }; });
+    outEl.addEventListener('pointerdown', function (e) { e.stopPropagation(); picking = { data: outData, x: e.clientX, y: e.clientY }; });
     card.appendChild(inEl);
     card.appendChild(outEl);
     element.appendChild(card);
@@ -241,6 +254,52 @@
     return false;
   }
 
+  /* Socket data for an element in the canvas socket registry. */
+  function socketDataAt(el) {
+    var found = null;
+    socketEls.forEach(function (socketEl, key) {
+      if (found || socketEl !== el) return;
+      var parts = key.split('|');
+      found = {
+        element: socketEl, type: 'socket', nodeId: parts[0], key: parts[1],
+        side: parts[1] === 'in' ? 'input' : 'output'
+      };
+    });
+    return found;
+  }
+
+  /* Finish the socket pick started on pointerdown: create the connection when
+   * the pointer is released over a compatible socket of another node. */
+  function finishPick(event) {
+    if (!picking) return;
+    var from = picking.data;
+    picking = null;
+    var target = document.elementFromPoint(event.clientX, event.clientY);
+    var socketEl = target && target.closest ? target.closest('.ab-socket') : null;
+    if (!socketEl) return;
+    var to = socketDataAt(socketEl);
+    if (!to) return;
+    var src = from, tgt = to;
+    if (src.side === 'input' && tgt.side === 'output') { src = to; tgt = from; }
+    if (src.side !== 'output' || tgt.side !== 'input' || src.nodeId === tgt.nodeId) return;
+    if (reaches(tgt.nodeId, src.nodeId)) {
+      if (hooks && hooks.onCycle) hooks.onCycle();
+      return;
+    }
+    var CP = window.Rete && window.Rete.ClassicPreset;
+    var sourceNode = editor && editor.getNode(src.nodeId);
+    var targetNode = editor && editor.getNode(tgt.nodeId);
+    if (!CP || !sourceNode || !targetNode) return;
+    var alreadyLinked = editor.getConnections().some(function (c) {
+      return c.source === src.nodeId && c.target === tgt.nodeId;
+    });
+    if (alreadyLinked) return;
+    editor.addConnection(new CP.Connection(sourceNode, 'out', targetNode, 'in')).then(function () {
+      if (hooks && hooks.onConnect) hooks.onConnect(src.nodeId, tgt.nodeId);
+      scheduleRedraw();
+    }).catch(function () { /* duplicate or rejected connection */ });
+  }
+
   function teardown() {
     if (area && typeof area.destroy === 'function') { try { area.destroy(); } catch (e) { /* already gone */ } }
     while (disposables.length) { try { disposables.pop()(); } catch (e) { /* noop */ } }
@@ -309,6 +368,12 @@
       };
       container.addEventListener('pointerdown', onCapDown, true);
       disposables.push(function () { container.removeEventListener('pointerdown', onCapDown, true); });
+      /* Capture phase: the area plugin stops pointerup propagation on the
+       * canvas, so a bubbling listener on document never runs. */
+      var onSocketUp = function (e) { finishPick(e); };
+      document.addEventListener('pointerup', onSocketUp, true);
+      disposables.push(function () { document.removeEventListener('pointerup', onSocketUp, true); });
+      picking = null;
       containerEl = container;
       var canvas = container.closest ? container.closest('.studio-canvas') : null;
       if (canvas) canvas.classList.add('has-rete');

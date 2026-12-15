@@ -197,7 +197,11 @@ class UniversitySQLProvider(BaseProvider):
     # v2: unknown-column guard added; stale cached grouped-stats responses
     # for questions naming nonexistent columns must not be replayed.
     # v3: the same unknown-column guard now covers the sales dataset branch.
-    cache_version = 3
+    # v4: plural product wording and "top N" now reach the ranked product query,
+    # so stale totals answers for those questions must not be replayed.
+    # v5: open-ended analysis wording ("analyze performance", "find problems")
+    # now returns the product and month breakdowns instead of a single totals row.
+    cache_version = 6
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -226,14 +230,36 @@ class UniversitySQLProvider(BaseProvider):
                     "(sales: product, month, units, revenue). No statistics were substituted."
                 )
         queries: list[tuple[str, str]] = []
-        if re.search(r"\b(product|highest|lowest|best-selling|top[- ]selling)\b", lowered):
+        analysis = bool(
+            re.search(r"\b(performance|analy[sz]e|analysis|problems?|issues?|declin\w*|improv\w*)\b", lowered)
+        ) and not re.search(
+            # A request for totals keeps the single aggregate row.
+            r"\b(total|totals|overall|record count|count of|sum of|average revenue|how many)\b",
+            lowered,
+        )
+        if re.search(r"\b(products?|highest|lowest|best-selling|top[- ]selling|performers?)\b", lowered) or analysis:
+            # "top five products" asks for a ranked list of five, so honour the
+            # requested count instead of returning every group.
+            limit = ""
+            wanted: int | None = None
+            count_match = re.search(r"\btop\s+(\d{1,2})\b", lowered)
+            if count_match:
+                wanted = int(count_match.group(1))
+            else:
+                words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+                         "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+                word_match = re.search(r"\btop\s+(" + "|".join(words) + r")\b", lowered)
+                if word_match:
+                    wanted = words[word_match.group(1)]
+            if wanted:
+                limit = f" LIMIT {max(1, min(50, wanted))}"
             queries.append((
                 "product",
                 "SELECT product, COUNT(*) AS records, SUM(units) AS units, "
                 "SUM(revenue) AS total_revenue, ROUND(AVG(revenue), 2) AS avg_revenue "
-                "FROM sales GROUP BY product ORDER BY total_revenue DESC",
+                "FROM sales GROUP BY product ORDER BY total_revenue DESC" + limit,
             ))
-        if re.search(r"\b(monthly|trend|over time|per month|by month|each month)\b", lowered):
+        if re.search(r"\b(monthly|trend|over time|per month|by month|each month)\b", lowered) or analysis:
             queries.append((
                 "month",
                 "SELECT month, COUNT(*) AS records, SUM(units) AS units, "

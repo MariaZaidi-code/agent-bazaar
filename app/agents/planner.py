@@ -575,7 +575,11 @@ class TaskPlanner:
         multi_part_document = bool(
             doc_compare
             or (
-                RESEARCH_WORDS.search(task)
+                # A document clause joined to a research or database clause
+                # ("use the uploaded report and the sales database") asks for
+                # two evidence sources, so neither branch may be dropped just
+                # because the document wording is present.
+                (RESEARCH_WORDS.search(task) or SQL_WORDS.search(task))
                 and DOCUMENT_WORDS.search(task)
                 and re.search(r"\band\b|[,;]", task)
             )

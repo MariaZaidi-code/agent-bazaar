@@ -143,6 +143,47 @@ class ClientAgent:
             require_known_licence=self.settings.require_known_licence,
         )
 
+    _QUESTION_STOP = {
+        "what", "when", "where", "which", "with", "from", "that", "this", "these", "those",
+        "have", "does", "did", "will", "would", "could", "should", "about", "into", "over",
+        "your", "their", "there", "they", "them", "than", "then", "also", "just", "more",
+        "most", "some", "such", "only", "main", "give", "tell", "show", "explain", "please",
+    }
+
+    def _selected_document_names(self, document_ids: Sequence[str]) -> list[str]:
+        names: list[str] = []
+        for document_id in document_ids:
+            document = None
+            try:
+                document = self.providers.document_store.get(str(document_id))
+            except Exception:
+                document = None
+            names.append(str((document or {}).get("name") or document_id))
+        return names
+
+    def _documents_match_question(
+        self, task: str, chunks: list[dict[str, Any]]
+    ) -> tuple[bool, float]:
+        """Does the selected knowledge source actually cover this question?
+
+        Uses the retrieval that already happened for this request: TF-IDF score
+        of the best chunk, plus how many distinct question words the top
+        chunks contain. No keyword guessing and no forced document lookup.
+        """
+        if not chunks:
+            return False, 0.0
+        best = max(float(chunk.get("score") or 0.0) for chunk in chunks)
+        words = {
+            word
+            for word in re.findall(r"[a-z][a-z0-9]{3,}", task.lower())
+            if word not in self._QUESTION_STOP
+        }
+        overlap = 0
+        for chunk in chunks[:3]:
+            text = str(chunk.get("snippet") or chunk.get("text") or "").lower()
+            overlap = max(overlap, len(words & set(re.findall(r"[a-z][a-z0-9]{3,}", text))))
+        return (best >= 0.12 or overlap >= 2), round(best, 4)
+
     async def run(
         self,
         task: str,
@@ -356,9 +397,36 @@ class ClientAgent:
                     return discovery
                 raise
         if selected_document_ids:
+            document_names = self._selected_document_names(selected_document_ids)
             document_goals = [item for item in subgoals if item.capability == "AnswerFromDocument"]
             if not document_goals:
-                if re.search(r"\b(document|uploaded|file|pdf|docx|according to)\b", task, re.I):
+                # A selected knowledge source is context, not a command: add a
+                # document sub-goal only when this question actually relates to
+                # the selected text. Relevance comes from real retrieval (the
+                # chunks fetched above), never from a keyword guess.
+                relevant, best_score = self._documents_match_question(task, document_chunks)
+                explicit = re.search(r"\b(document|uploaded|file|pdf|docx|according to)\b", task, re.I)
+                # A bounded run (installed agent, workflow node, coordinator
+                # specialist) can only use capabilities in its allowlist. If the
+                # document tool is out of scope, a document sub-goal would empty
+                # the plan and fail a run that the agent's own tools can answer.
+                allowed_caps: set[str] | None = None
+                if allowed_tool_ids is not None:
+                    allowed_caps = {
+                        tool.capability
+                        for tool in (self.graph.get(tool_id) for tool_id in allowed_tool_ids)
+                        if tool is not None
+                    }
+                doc_in_scope = allowed_caps is None or "AnswerFromDocument" in allowed_caps
+                if (relevant or explicit) and not doc_in_scope:
+                    self._trace(
+                        task_id,
+                        "document_out_of_scope",
+                        "planner",
+                        "The selected knowledge source is relevant, but this agent has no document tool.",
+                        {"document_ids": selected_document_ids},
+                    )
+                if (relevant or explicit) and doc_in_scope:
                     document_goals = [
                         SubGoal(
                             id=f"g{len(subgoals) + 1}",
@@ -369,10 +437,58 @@ class ClientAgent:
                             branch="workspace-knowledge",
                         )
                     ]
-                    subgoals = [document_goals[0]]
+                    # Keep genuine multi-source intent (database/API/research),
+                    # drop branches that only matched loosely.
+                    unrelated = {
+                        "weather", "holidays", "country", "crypto", "tv", "books",
+                        "translation", "time", "sun", "recipes", "quotes", "sports",
+                        "developer", "indicator", "stocks", "news", "productivity", "knowledge",
+                    }
+                    kept = [
+                        item
+                        for item in subgoals
+                        if item.branch not in unrelated
+                        or (allowed_caps is not None and item.capability in allowed_caps)
+                    ]
+                    subgoals = [document_goals[0], *kept]
+                    self._trace(
+                        task_id,
+                        "document_goal_added",
+                        "planner",
+                        f"Selected knowledge source is relevant to the question (best chunk score {best_score:.3f}); asked the document specialist too.",
+                        {
+                            "document_ids": selected_document_ids,
+                            "document_names": document_names,
+                            "best_chunk_score": best_score,
+                            "kept_branches": [item.branch for item in kept],
+                        },
+                    )
+                else:
+                    self._trace(
+                        task_id,
+                        "document_not_relevant",
+                        "planner",
+                        "No selected knowledge source matched this question; it was not forced into the plan.",
+                        {"document_ids": selected_document_ids, "document_names": document_names},
+                    )
+                    warnings.append(
+                        "The selected knowledge source has no content that matches this question, "
+                        "so it was not used: " + ", ".join(document_names or selected_document_ids)
+                    )
             for subgoal in document_goals:
                 subgoal.slots["document_id"] = selected_document_ids[0]
                 subgoal.slots["document_ids"] = selected_document_ids
+            if document_goals and document_names:
+                warnings.append(
+                    "Knowledge source in use: " + ", ".join(document_names)
+                )
+                self._trace(
+                    task_id,
+                    "document_source_selected",
+                    "planner",
+                    "Using selected knowledge source(s): " + ", ".join(document_names),
+                    {"document_ids": selected_document_ids, "document_names": document_names},
+                )
         if allowed_tool_ids is not None:
             # Bounded execution (installed-agent runs, workflow agent nodes,
             # coordinator specialists): sub-goals whose capability has no
@@ -2109,6 +2225,14 @@ class ClientAgent:
                                 f"Average sales per record: {(total_rev / total_records if total_records else 0):.2f}."
                             )
                         if product_rows:
+                            sales_lines.append("Top products by revenue:")
+                            for index, prow in enumerate(product_rows[:5], start=1):
+                                prev = float(prow.get("total_revenue") or 0)
+                                sales_lines.append(
+                                    f"  {index}. {str(prow.get('label'))[9:]}: {prev:,.2f} "
+                                    f"({int(prow.get('units') or 0)} unit(s), "
+                                    f"average line value {float(prow.get('avg_revenue') or 0):,.2f})"
+                                )
                             top = product_rows[0]
                             bottom = product_rows[-1]
                             sales_lines.append(
@@ -2132,6 +2256,44 @@ class ClientAgent:
                                 f"({str(month_rows[-1].get('label'))[7:]}) ({last_rev - first_rev:+.2f})."
                             )
                         parts.append("\n".join(sales_lines))
+                        parts.append(
+                            "Dataset provenance: sample sales database (table sales: product, month, units, revenue)."
+                        )
+                    elif rows and "product" in rows[0] and "total_revenue" in rows[0]:
+                        # Ranked product rows straight from the sales table: report
+                        # the ranking, each product's contribution and the spread
+                        # between the best and the worst performer.
+                        ranked = sorted(rows, key=lambda r: float(r.get("total_revenue") or 0), reverse=True)
+                        grand_total = sum(float(r.get("total_revenue") or 0) for r in ranked)
+                        lines = [
+                            "Sales analysis (sample sales database, table sales: product, month, units, revenue):"
+                        ]
+                        lines.append("Top products by revenue:")
+                        for index, row in enumerate(ranked[:10], start=1):
+                            rev = float(row.get("total_revenue") or 0)
+                            share = (rev / grand_total * 100) if grand_total else 0.0
+                            lines.append(
+                                f"{index}. {row.get('product')}: revenue {rev:,.2f} "
+                                f"({share:.1f}% of the returned total), units {int(row.get('units') or 0)}, "
+                                f"average line value {float(row.get('avg_revenue') or 0):,.2f}, "
+                                f"{int(row.get('records') or 0)} record(s)."
+                            )
+                        top, bottom = ranked[0], ranked[-1]
+                        top_rev = float(top.get("total_revenue") or 0)
+                        bottom_rev = float(bottom.get("total_revenue") or 0)
+                        lines.append(
+                            f"Comparison: {top.get('product')} leads with {top_rev:,.2f}; "
+                            f"{bottom.get('product')} is last with {bottom_rev:,.2f} "
+                            f"({top_rev - bottom_rev:,.2f} difference, "
+                            f"{(top_rev / bottom_rev if bottom_rev else 0):.2f}x)."
+                        )
+                        if len(ranked) > 1:
+                            leader_units = int(top.get("units") or 0)
+                            lines.append(
+                                f"Units comparison: {top.get('product')} sold {leader_units} unit(s) at an "
+                                f"average line value of {float(top.get('avg_revenue') or 0):,.2f}."
+                            )
+                        parts.append("\n".join(lines))
                         parts.append(
                             "Dataset provenance: sample sales database (table sales: product, month, units, revenue)."
                         )

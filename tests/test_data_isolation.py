@@ -20,8 +20,12 @@ def test_guest_tasks_are_isolated_by_browser(tmp_path) -> None:
         assert owner_cookie
 
         stranger_cookie = secrets.token_urlsafe(32)
-        assert owner.get(f"/api/tasks/{task_id}", cookies={"ab_guest": stranger_cookie}).status_code == 404
-        recent = owner.get("/api/tasks/recent", cookies={"ab_guest": stranger_cookie}).json()
+        # Send the stranger's cookie as the only Cookie header: httpx merges a
+        # per-request ``cookies=`` argument with the client jar, so the owner's
+        # own guest cookie would still win and this would not test isolation.
+        stranger = {"Cookie": f"ab_guest={stranger_cookie}"}
+        assert owner.get(f"/api/tasks/{task_id}", headers=stranger).status_code == 404
+        recent = owner.get("/api/tasks/recent", headers=stranger).json()
         assert task_id not in {item["task_id"] for item in recent["tasks"]}
 
         assert owner.get(f"/api/tasks/{task_id}", cookies={"ab_guest": owner_cookie}).status_code == 200

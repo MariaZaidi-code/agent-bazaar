@@ -526,7 +526,10 @@ class DocumentStore:
 class DocumentQAProvider(BaseProvider):
     # v2: fact-bearing sentences outrank title-like matches, and the
     # "according to X," attribution clause is excluded from scoring.
-    cache_version = 5
+    # v6: headings and short labels can no longer be returned as the answer,
+    # so cached heading-only answers must not be replayed.
+    # v7: candidate sentences come from every chunk of the selected documents.
+    cache_version = 12
     def __init__(self, *args: Any, document_store: DocumentStore, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.document_store = document_store
@@ -610,9 +613,30 @@ class DocumentQAProvider(BaseProvider):
             question,
         ).strip()
         query_tokens = set(tokenize(focus or question))
-        candidates: list[tuple[float, float, str, set[str]]] = []
-        seen_sentences: set[str] = set()
+        # Section headings score highest on term overlap but hold no evidence.
+        # Pool every chunk of the selected documents (not only the top 5 hits)
+        # so the fact-bearing sentences under those headings can be selected.
+        pooled: dict[tuple[str, Any], dict[str, Any]] = {}
         for hit in hits:
+            pooled[(str(hit["document_id"]), hit.get("chunk_index"))] = hit
+        for document in documents:
+            for chunk in self.document_store.get_chunks(str(document["document_id"])):
+                pooled.setdefault(
+                    (str(document["document_id"]), chunk.get("chunk_index")),
+                    {
+                        **chunk,
+                        "document_id": document["document_id"],
+                        "name": document["name"],
+                        "score": 0.0,
+                    },
+                )
+        pooled_hits = list(pooled.values())
+        # A heading such as "2. Main financial risks" matches almost every
+        # question word but carries no evidence. Fact-bearing sentences win,
+        # then headings, then short labels; retrieval rank breaks ties.
+        candidates: list[tuple[int, int, float, float, str, set[str]]] = []
+        seen_sentences: set[str] = set()
+        for hit in pooled_hits:
             chunk = str(hit["text"])
             score = float(hit.get("score") or 0.0)
             for sentence in SENTENCE_SPLIT.split(chunk):
@@ -620,15 +644,40 @@ class DocumentQAProvider(BaseProvider):
                 if not clean or clean in seen_sentences:
                     continue
                 seen_sentences.add(clean)
-                overlap = query_tokens & set(tokenize(clean))
-                if not overlap:
-                    continue
+                sentence_tokens = set(tokenize(clean))
+                overlap = query_tokens & sentence_tokens
                 coverage = len(overlap) / max(1, len(query_tokens))
-                # Retrieve rank is useful as a tie-breaker, but a title-like
-                # sentence that merely repeats the question wording must not
-                # outrank a sentence that actually contains the facts.
-                candidates.append((coverage, score, clean, overlap))
-        candidates.sort(key=lambda item: (-item[0], -item[1], len(item[2])))
+                new_tokens = sentence_tokens - query_tokens
+                # A title or section heading ends without sentence punctuation
+                # ("2. Main financial risks", "… Quarterly Report (internal draft)").
+                # Digits alone do not make a line a fact, so they no longer
+                # exempt a title from this test.
+                heading_like = len(clean) < 90 and not re.search(r"[.!?]\s*$", clean)
+                informative = len(clean) >= 40 and len(new_tokens) >= 2 and not heading_like
+                # Keep informative sentences that share no query term: a request
+                # such as "analyze performance and recommend improvements" uses
+                # none of the report's words, and a title must not be the answer
+                # when real evidence exists.
+                if not overlap and not informative:
+                    continue
+                # Bias towards language that actually describes the request:
+                # risks, recommendations and other explanatory wording.
+                intent_bonus = 1 if re.search(
+                    r"\b(risk|risks|recommend\w*|should|would|could|cost|costs|increase\w*|decrease\w*|margin\w*|revenue|overdue|hedg\w*|supplier\w*)\b",
+                    clean,
+                    re.I,
+                ) else 0
+                candidates.append(
+                    (
+                        1 if informative else 0,
+                        1 if not heading_like else 0,
+                        coverage,
+                        (score, intent_bonus),
+                        clean,
+                        overlap,
+                    )
+                )
+        candidates.sort(key=lambda item: (-item[0], -item[1], -item[2], -item[3][1], -item[3][0], len(item[4])))
         # Summary intent ("summarize this document, main objectives, key
         # conclusions") has almost no vocabulary overlap with fact-bearing
         # sentences, so coverage ranking returns the title. For summaries,
@@ -672,20 +721,54 @@ class DocumentQAProvider(BaseProvider):
                     break
         selected: list[str] = []
         covered: set[str] = set()
-        for coverage, score, sentence, overlap in candidates:
-            if not (overlap - covered):
+        sentence_limit = 3 if re.search(
+            r"\b(explain|describe|compare|why|how|analyz\w*|recommend\w*|detail\w*)\b", question, re.I
+        ) else 2
+        # Evidence-bearing sentences only, unless the document holds none.
+        usable = [item for item in candidates if item[0] == 1] or candidates
+        for _informative, _not_heading, _coverage, _rank, sentence, _overlap in usable:
+            toks = set(tokenize(sentence))
+            if not (toks - covered):
                 continue
             selected.append(sentence)
-            covered |= overlap
-            if len(selected) >= 2:
+            covered |= toks
+            if len(selected) >= sentence_limit:
                 break
+        # An explanatory request ("explain the main risks and recommendations")
+        # needs more than one line of evidence. Add distinct informative
+        # sentences in rank order until the limit is reached; never repeat.
+        if len(selected) < sentence_limit:
+            for _informative, _not_heading, _coverage, _rank, sentence, _overlap in usable:
+                if sentence in selected:
+                    continue
+                toks = set(tokenize(sentence))
+                if any(
+                    len(toks & set(tokenize(other))) / max(1, min(len(toks), len(tokenize(other)))) > 0.6
+                    for other in selected
+                ):
+                    continue
+                selected.append(sentence)
+                if len(selected) >= sentence_limit:
+                    break
         best = " ".join(selected)
-        best_score = coverage if candidates else 0.0
+        best_score = candidates[0][2] if candidates else 0.0
         if summary_selected:
             answer = " ".join(summary_selected)
-        elif not best or best_score <= 0.0:
+        elif not best:
             best = " ".join(str(hit["text"]) for hit in hits[:3])
             answer = f"The document does not directly answer that question. The closest passage is: {best}"
+        elif best_score <= 0.0:
+            # No sentence repeats the question's words. When the question's own
+            # vocabulary does not occur in the document at all, say that the
+            # document does not answer it; otherwise offer the closest evidence.
+            document_tokens: set[str] = set()
+            for pooled_hit in pooled_hits:
+                document_tokens |= set(tokenize(str(pooled_hit.get("text") or "")))
+            if query_tokens & document_tokens:
+                answer = f"Closest evidence in the document: {best}"
+            else:
+                best = " ".join(str(hit["text"]) for hit in hits[:3])
+                answer = f"The document does not directly answer that question. The closest passage is: {best}"
         else:
             answer = best
         answer = answer.lstrip("\ufeff \t\r\n")

@@ -557,6 +557,8 @@ async def _run_merge(
 ) -> dict[str, Any]:
     merged = {dep: outputs.get(dep, {}) for dep in deps}
     answers = [str((outputs.get(dep) or {}).get("answer", "")) for dep in deps]
+    if config.get("synthesize"):
+        return _synthesize(state, node, task, outputs, deps, config, merged)
     answer = " | ".join(item for item in answers if item) or "No upstream answers to merge."
     return {
         "status": "completed",
@@ -564,6 +566,92 @@ async def _run_merge(
         "error": "",
         "input": {"depends_on": list(deps)},
         "output": {"node_type": "merge", "count": len(merged), "merged": merged, "answer": answer},
+        "attempts": 1,
+        "max_attempts": 1,
+        "task_id": "",
+    }
+
+
+def _synthesis_llm(state: Any) -> Any | None:
+    return getattr(getattr(getattr(state, "client", None), "planner", None), "llm", None)
+
+
+def _document_names(state: Any, document_ids: list[str]) -> list[str]:
+    names: list[str] = []
+    store = getattr(getattr(state, "providers", None), "document_store", None)
+    if store is None:
+        return names
+    for document_id in document_ids:
+        document = store.get(document_id) if hasattr(store, "get") else None
+        name = str((document or {}).get("name") or "")
+        if name:
+            names.append(name)
+    return names
+
+
+def _synthesize(
+    state: Any,
+    node: dict[str, Any],
+    task: str,
+    outputs: dict[str, Any],
+    deps: list[str],
+    config: dict[str, Any],
+    merged: dict[str, Any],
+) -> dict[str, Any]:
+    """Final-answer synthesis over the upstream specialist outputs.
+
+    ``config.roles`` maps a dependency node id to ``document`` / ``database`` /
+    ``external`` so the composer can place each finding in the right section.
+    Nothing is invented: see ``app.agents.synthesis``.
+    """
+    from app.agents.synthesis import build_synthesis
+
+    roles = config.get("roles") if isinstance(config.get("roles"), dict) else {}
+    labels = config.get("labels") if isinstance(config.get("labels"), dict) else {}
+    document_ids = [str(item) for item in (config.get("document_ids") or [])]
+    document_names = _document_names(state, document_ids)
+    contributions: list[dict[str, Any]] = []
+    for dep in deps:
+        output = outputs.get(dep) or {}
+        node_type = str(output.get("node_type") or "")
+        role = str(roles.get(dep) or ("document" if node_type == "knowledge" else "other"))
+        answer = str(output.get("answer") or "")
+        data = output.get("data")
+        if role == "document" and document_names:
+            data = {**(data if isinstance(data, dict) else {}), "document_names": document_names}
+        if not answer and role == "document" and document_names:
+            answer = ""
+        contributions.append(
+            {
+                "node_id": dep,
+                "role": role,
+                "label": str(labels.get(dep) or ""),
+                "agent": str((merged.get(dep) or {}).get("node_type") or dep),
+                "answer": answer,
+                "status": "completed" if answer or data else "failed",
+                "data": data,
+                "error": "" if answer or data else "No output from this specialist.",
+            }
+        )
+    missing = [f"Upstream step {dep} is not part of this merge." for dep in config.get("expected_deps") or [] if dep not in deps]
+    synthesis = build_synthesis(task, contributions, llm=_synthesis_llm(state), missing=missing)
+    return {
+        "status": "completed" if any(item["answer"] for item in contributions) else "failed",
+        "answer": str(synthesis["answer"]),
+        "error": "" if any(item["answer"] for item in contributions) else "No specialist output to synthesize.",
+        "input": {"depends_on": list(deps), "roles": roles, "synthesize": True},
+        "output": {
+            "node_type": "merge",
+            "synthesized": True,
+            "mode": synthesis["mode"],
+            "count": len(merged),
+            "sections": synthesis["sections"],
+            "sources": synthesis["sources"],
+            "limitations": synthesis["limitations"],
+            "contributions": contributions,
+            "merged": merged,
+            "answer": str(synthesis["answer"]),
+        },
         "attempts": 1,
         "max_attempts": 1,
         "task_id": "",
@@ -685,7 +773,6 @@ async def execute_node(
 ) -> dict[str, Any]:
     """Execute one workflow node and return its step record (never raises)."""
     node_type = str(node.get("type") or "agent")
-    node_id = str(node.get("id", ""))
     deps = [str(dep) for dep in (node.get("depends_on") or [])]
     config = node.get("config") if isinstance(node.get("config"), dict) else {}
     retries = max(0, min(3, int(node.get("retries", 0) or 0)))

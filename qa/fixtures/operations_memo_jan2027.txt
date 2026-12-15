@@ -1,0 +1,24 @@
+AgentBazaar Retail Group - Operations Memo (January 2027, internal)
+
+Subject: Product mix, supplier lead times and stock policy review
+
+1. Product portfolio
+The company sells four product lines: Beta Gadget, Gamma Sensor, Delta Module and Alpha Kit.
+Beta Gadget is the highest-volume line in units but has the lowest unit price.
+Gamma Sensor has the highest unit price and the slowest turnover.
+Delta Module carries the highest gross margin percentage of the portfolio.
+Alpha Kit is the smallest line by revenue and is sold only in the D2C channel.
+
+2. Supplier and lead-time position
+Average supplier lead time rose from 28 days to 41 days during 2026.
+Two suppliers (Northwind and Calder) deliver 61% of total units.
+A single-source component in the Gamma Sensor comes only from Calder, with a 9-week lead time.
+
+3. Inventory policy
+Stock cover is 92 days against a target of 70 days.
+Slow-moving stock is concentrated in Gamma Sensor and Alpha Kit.
+The warehouse expects 610,000 USD of working capital to stay tied up unless reorder quantities change.
+
+4. Channel note
+Direct-to-consumer revenue grew 19.6% and carries a 47.3% gross margin.
+Wholesale revenue grew 8.2% and carries a 37.9% gross margin.

@@ -4249,36 +4249,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             final_status = TaskStatus.partial
         else:
             final_status = TaskStatus.failed
-        # Combined synthesis: per-specialist sections (evidence kept apart by
-        # source), an evidence-bound recommendation when repository metadata
-        # was collected, and explicit disclosure of any failed handoffs.
-        combined_sections: list[str] = []
-        for handoff in handoffs:
-            body = handoff.get("answer") or handoff.get("error") or "No usable answer returned."
-            combined_sections.append(
-                f"[{handoff['recipient']} · {handoff['capability']} · {handoff['status']}]\n{body}"
-            )
+        # Combined synthesis over the real specialist outputs: one merged
+        # eight-section answer (see ``app.agents.synthesis``).  Repository
+        # metadata collected from the plans is added as one more contribution,
+        # so the combined recommendation is bound to evidence.
+        from app.agents.synthesis import build_synthesis, contributions_from_handoffs
+
+        contributions = contributions_from_handoffs(handoffs)
         if repo_candidates and re.search(r"\b(recommend|suitable|best|compare|comparison)\b", task, re.I):
             rec = state.client._recommend_repository(repo_candidates, task)
             if rec:
-                combined_sections.append(rec)
-        if re.search(r"\b(missing requirements|contradictions|compare)\b", task, re.I):
-            combined_sections.append(
-                "Caveat: contradictions or missing requirements cannot be verified beyond the "
-                "retrieved evidence above; compare the per-specialist sections directly before acting on them."
-            )
-        failed_handoffs = [h for h in handoffs if h.get("kind") == "error" or h.get("status") not in {"completed", "success"}]
-        if failed_handoffs:
-            names = ", ".join(str(h.get("recipient")) for h in failed_handoffs)
-            combined_sections.append(
-                f"Incomplete: {names} did not produce a usable result. "
-                "Completed findings above are preserved; nothing was fabricated for the missing parts."
-            )
-        combined_answer = (
-            "\n\n".join(dict.fromkeys(combined_sections))
-            if combined_sections
-            else "No specialist produced a usable answer."
-        )
+                contributions.append(
+                    {"role": "external", "agent": "repository comparison", "answer": rec, "status": "completed"}
+                )
+        synthesis_llm = getattr(getattr(state.client, "planner", None), "llm", None)
+        synthesis = build_synthesis(task, contributions, llm=synthesis_llm)
+        combined_answer = str(synthesis["answer"]) or "No specialist produced a usable answer."
         state.traces.save_result(
             TaskResult(
                 task_id=task_id,
@@ -4286,7 +4272,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status=final_status,
                 answer=combined_answer,
                 subgoals=subgoals,
-                warnings=[],
+                warnings=[
+                    f"Final answer synthesized over {len(handoffs)} specialist handoff(s) "
+                    f"({synthesis['mode']})."
+                ],
                 mode="live",
                 reasoning_mode="a2a",
             )
@@ -4314,6 +4303,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "team_name": (team or {}).get("name"),
             "status": final_status.value,
             "answer": combined_answer,
+            "final_answer": combined_answer,
+            "synthesis": {
+                "mode": synthesis["mode"],
+                "sections": synthesis["sections"],
+                "sources": synthesis["sources"],
+                "limitations": synthesis["limitations"],
+            },
             "subgoals": [item.model_dump(mode="json") for item in subgoals],
             "handoffs": handoffs,
             "messages": [

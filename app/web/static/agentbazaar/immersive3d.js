@@ -308,12 +308,15 @@
       c.mouthOpen.visible = false; c.mouth.visible = true;
     } else if (st === "listening") {
       lookYaw = 0; headPitch = -0.06 + (reduced ? 0 : Math.sin(t * 1.8 + ph) * 0.045);
+      torsoPitch = -0.03;
       shLx = 0.05; shRx = 0.05; elLx = -0.3; elRx = -0.3;
       c.browL.position.y = 0.125; c.browR.position.y = 0.125;
       c.browL.rotation.z = 0.06; c.browR.rotation.z = -0.06;
       c.mouthOpen.visible = false; c.mouth.visible = true;
     } else if (st === "speaking") {
       headPitch = reduced ? 0 : Math.sin(t * 3.1 + ph) * 0.06;
+      // lean slightly toward the listener while the message is delivered
+      torsoPitch = 0.05;
       var talk = reduced ? 0.5 : Math.abs(Math.sin(t * 11 + ph));
       c.mouthOpen.visible = true; c.mouth.visible = false;
       c.mouthOpen.scale.set(1.1, 0.25 + talk * 0.75, 0.4);
@@ -479,9 +482,17 @@
       c.bubbleEl.style.opacity = v.z < 1 ? "1" : "0";
     });
   }
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
   function showBubble(c, text, kind) {
     if (!c.bubbleEl) return;
-    c.bubbleEl.textContent = text;
+    // The speaker's name stays visible above the message so a screenshot shows
+    // which agent said what, straight from the persisted A2A message.
+    c.bubbleEl.innerHTML = '<b class="sim3d-bubble-name">' + escapeHtml(c.name) + "</b>" +
+      '<span class="sim3d-bubble-text">' + escapeHtml(text) + "</span>";
     c.bubbleEl.className = "sim3d-bubble" + (kind === "error" ? " sim3d-bubble-error" : "");
     c.bubbleEl.style.display = "block";
   }
@@ -579,12 +590,23 @@
     }
     function finishAll() {
       self.phase = "done"; self.playing = false;
+      // End state comes from the recorded messages themselves: an agent whose
+      // last message failed slumps, agents that took part finish with a wave,
+      // and agents that never took part stay idle. No invented outcomes.
+      var participated = {}, outcome = {};
+      (self.messages || []).forEach(function (m) {
+        participated[m.sender] = 1; participated[m.recipient] = 1;
+        var bad = m.kind === "error" || (m.payload && m.payload.error);
+        if (m.sender) outcome[m.sender] = bad ? "failed" : "completed";
+        if (m.recipient && !(m.recipient in outcome)) outcome[m.recipient] = "completed";
+      });
       self.list.forEach(function (c) {
         hideBubble(c);
-        if (c.state === "failed") return;
-        // agents that actually sent/received stay completed-marked; others idle
-        if (c._participated) setCharacterState(c, "completed", self.transitions, self.reduced);
-        else setCharacterState(c, "idle", self.transitions, self.reduced);
+        if (participated[c.name]) {
+          setCharacterState(c, outcome[c.name] === "failed" ? "failed" : "completed", self.transitions, self.reduced);
+        } else {
+          setCharacterState(c, "idle", self.transitions, self.reduced);
+        }
       });
       if (self.onState) self.onState(self);
     }
@@ -639,11 +661,26 @@
     self.debug = function () {
       var states = {};
       self.list.forEach(function (c) { states[c.name] = c.state; });
+      var animation = {};
+      self.list.forEach(function (c) {
+        animation[c.name] = {
+          state: c.state,
+          blinking: c.blinkT > 0,
+          eyeY: Math.round((c.eyeL.pupil.position.y || 0) * 1000) / 1000,
+          headYaw: Math.round((c.headG.rotation.y || 0) * 1000) / 1000,
+          headPitch: Math.round((c.headG.rotation.x || 0) * 1000) / 1000,
+          mouthOpen: !!c.mouthOpen.visible,
+          armR: Math.round((c.armR.shoulder.rotation.x || 0) * 1000) / 1000,
+          armL: Math.round((c.armL.shoulder.rotation.x || 0) * 1000) / 1000,
+          bodyLean: Math.round((c.body.rotation.x || 0) * 1000) / 1000
+        };
+      });
       return {
         mode: "collab", playing: self.playing, phase: self.phase, index: self.index,
         messageCount: (self.messages || []).length, states: states,
         packets: self.packets.filter(function (p) { return !p.done; }).map(function (p) { return { from: p.from.name, to: p.to.name }; }),
         bubbles: self.list.filter(function (c) { return c.bubbleEl && c.bubbleEl.style.display !== "none"; }).map(function (c) { return { agent: c.name, text: c.bubbleEl.textContent }; }),
+        animation: animation,
         transitions: self.transitions.slice(-30)
       };
     };
