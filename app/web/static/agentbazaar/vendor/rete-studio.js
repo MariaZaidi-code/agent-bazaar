@@ -47,6 +47,8 @@
   var labelSigs = new Map();   /* nodeId -> last rendered label signature */
   var disposables = [];
   var rafPending = false;
+  var syncPromise = null;   /* last in-flight syncNodes(), awaited by fit() */
+  var pendingFit = false;   /* fit once after a fresh attach's first sync */
 
   function available() {
     return !!(window.Rete && window.ReteAreaPlugin && window.ReteConnectionPlugin && window.ReteRenderUtils);
@@ -377,6 +379,7 @@
       containerEl = container;
       var canvas = container.closest ? container.closest('.studio-canvas') : null;
       if (canvas) canvas.classList.add('has-rete');
+      pendingFit = true;
       return true;
     } catch (e) {
       teardown();
@@ -388,6 +391,9 @@
     if (!editor || !hooks || !hooks.getNodes) return;
     try {
       await syncNodesInner();
+      /* A freshly attached canvas has no view transform yet: fit the graph
+         once the nodes exist so a re-render never leaves it off-screen. */
+      if (pendingFit) { pendingFit = false; fit(); }
     } catch (e) {
       /* Loud, not fatal: the studio state stays authoritative and the next
        * renderStudio() retries the full reconciliation. */
@@ -477,18 +483,33 @@
     } catch (e) { return false; }
   }
 
+  /* Fit the view to the graph. A fit requested right after sync() must wait
+     for the async reconciliation to finish, otherwise zoomAt runs against an
+     empty or stale node set and the loaded graph lands off-screen. */
   function fit() {
     if (!editor || !area) return;
-    try {
-      var ext = window.ReteAreaPlugin.AreaExtensions;
-      if (ext && ext.zoomAt) void ext.zoomAt(area, editor.getNodes());
-    } catch (e) { /* noop */ }
+    var run = function () {
+      requestAnimationFrame(function () {
+        try {
+          if (!editor || !area) return;
+          var nodes = editor.getNodes();
+          if (!nodes.length) return;
+          var ext = window.ReteAreaPlugin.AreaExtensions;
+          if (ext && ext.zoomAt) {
+            var p = ext.zoomAt(area, nodes);
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+          }
+        } catch (e) { /* noop */ }
+      });
+    };
+    if (syncPromise && typeof syncPromise.then === 'function') syncPromise.then(run, run);
+    else run();
   }
 
   window.ABRete = {
     available: available,
     attach: attach,
-    sync: function () { void syncNodes(); },
+    sync: function () { syncPromise = syncNodes(); return syncPromise; },
     zoomBy: zoomBy,
     fit: fit,
     destroy: teardown,
