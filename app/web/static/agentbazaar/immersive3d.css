@@ -1,33 +1,53 @@
 /* Immersive 3D scenes (collaboration + workflow run detail). Loaded lazily
    by immersive3d.js only when an immersive view mounts. */
 .sim3d-stage{position:relative;border-radius:14px;overflow:hidden;background:#243b2e}
-.sim3d-mount{width:100%;height:440px}
+.sim3d-mount{width:100%;height:470px;position:relative}
 .sim3d-mount canvas{display:block}
-.sim3d-bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+/* cinematic vignette over the canvas only (never over the controls bar) */
+.sim3d-mount::after{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:
+    radial-gradient(120% 95% at 50% 42%, transparent 48%, rgba(9,20,14,.46) 100%),
+    linear-gradient(to bottom, rgba(9,20,14,.3) 0%, transparent 20%);
+}
+.sim3d-bubbles{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
 .sim3d-bubble{
   position:absolute;transform:translate(-50%,-100%);
-  max-width:230px;background:#f4efe2;color:#22392c;
-  border-radius:12px;padding:7px 10px;font-size:12px;line-height:1.35;font-weight:550;
-  box-shadow:0 6px 18px rgba(10,22,16,.38);pointer-events:none;
+  max-width:250px;background:#f4efe2;color:#22392c;
+  border:1px solid rgba(34,57,44,.14);
+  border-radius:14px;padding:8px 11px;font-size:12px;line-height:1.4;font-weight:550;
+  box-shadow:0 10px 26px rgba(6,16,11,.45), 0 2px 6px rgba(6,16,11,.3);
+  pointer-events:none;
+  animation:sim3d-pop .34s cubic-bezier(.2,.9,.28,1.28) both;
+  will-change:transform,opacity;
+}
+@keyframes sim3d-pop{
+  from{opacity:0;transform:translate(-50%,-84%) scale(.72)}
+  60%{opacity:1;transform:translate(-50%,-104%) scale(1.05)}
+  to{opacity:1;transform:translate(-50%,-100%) scale(1)}
 }
 .sim3d-bubble::after{
-  content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);
-  border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #f4efe2;
+  content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);
+  border-left:7px solid transparent;border-right:7px solid transparent;border-top:8px solid #f4efe2;
 }
 .sim3d-bubble-name{display:block;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:#5d7a66;margin-bottom:2px}
 .sim3d-bubble-text{display:block;overflow-wrap:anywhere}
-.sim3d-bubble-error{background:#f6e3da;color:#6e2f22}
+.sim3d-bubble-error{background:#f6e3da;color:#6e2f22;border-color:rgba(110,47,34,.2)}
 .sim3d-bubble-error .sim3d-bubble-name{color:#8d4c3d}
 .sim3d-bubble-error::after{border-top-color:#f6e3da}
 .sim3d-empty{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  color:#cfe0cf;font-size:13px;text-align:center;padding:24px;pointer-events:none;
+  color:#cfe0cf;font-size:13px;text-align:center;padding:24px;pointer-events:none;z-index:2;
 }
 .sim3d-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
-.sim3d-btn{font-size:12.5px;padding:6px 12px;border-radius:999px}
+.sim3d-btn{font-size:12.5px;padding:6px 12px;border-radius:999px;transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
+.sim3d-btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(10,22,16,.22)}
+.sim3d-btn:active{transform:translateY(0) scale(.97)}
 .sim3d-note{color:#9db8a4;font-size:12px;margin-left:auto}
 .sim3d-viewbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
 .sim3d-viewbar .sim3d-note{margin-left:auto}
 @media (prefers-reduced-motion: reduce){
-  .sim3d-bubble{transition:none}
+  .sim3d-bubble{animation:none;transition:none}
+  .sim3d-btn{transition:none}
+  .sim3d-btn:hover{transform:none;box-shadow:none}
 }
