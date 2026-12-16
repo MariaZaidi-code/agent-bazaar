@@ -50,8 +50,23 @@
     [/market|finance|price/i, "Markets", 0x6b7f59, "cap"],
     [/weather/i, "Weather", 0x7490a8, "bun"]
   ];
+  // Named demonstration personas (dashboard demo scenario). Exact first-token
+  // match wins over the keyword hints so each persona keeps a stable identity.
+  var DEMO_PERSONAS = {
+    Atlas: { label: "Coordinator", color: 0xc9a24b, accessory: "crown" },
+    Nova: { label: "Research", color: 0x4fae9b, accessory: "antenna" },
+    Orion: { label: "Data", color: 0xb07d4f, accessory: "glasses" },
+    Sage: { label: "Documents", color: 0x6b7f8c, accessory: "bun" },
+    Echo: { label: "APIs & Code", color: 0x3e6b6b, accessory: "headphones" },
+    Vera: { label: "Quality", color: 0x8a7f5c, accessory: "cap" },
+    Pixel: { label: "APIs & Code", color: 0xb0614f, accessory: "antenna" },
+    Athena: { label: "Knowledge", color: 0x74906b, accessory: "bun" },
+    Nexus: { label: "Coordinator", color: 0x2f5d46, accessory: "headphones" }
+  };
   function roleFor(name) {
     var n = String(name || "agent");
+    var persona = DEMO_PERSONAS[n.trim().split(/[\s—-]/)[0]];
+    if (persona) return persona;
     for (var i = 0; i < ROLE_HINTS.length; i++) {
       if (ROLE_HINTS[i][0].test(n)) return { label: ROLE_HINTS[i][1], color: ROLE_HINTS[i][2], accessory: ROLE_HINTS[i][3] };
     }
@@ -93,6 +108,164 @@
     sp.scale.set(sub ? 1.55 : 1.3, sub ? 0.47 : 0.26, 1);
     sp.position.y = 2.62;
     return sp;
+  }
+
+  /* ---------------- shared textures / easing ---------------- */
+  var _softCircle = null;
+  function softCircle(THREE) {
+    if (_softCircle) return _softCircle;
+    var c = document.createElement("canvas"); c.width = c.height = 64;
+    var g = c.getContext("2d");
+    var grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, "rgba(255,255,255,1)");
+    grd.addColorStop(0.32, "rgba(255,255,255,0.72)");
+    grd.addColorStop(0.68, "rgba(255,255,255,0.22)");
+    grd.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+    _softCircle = new THREE.CanvasTexture(c);
+    return _softCircle;
+  }
+  function skyTexture(THREE, variant) {
+    var c = document.createElement("canvas"); c.width = 8; c.height = 256;
+    var g = c.getContext("2d");
+    var grd = g.createLinearGradient(0, 0, 0, 256);
+    if (variant === "dash") {
+      // Dashboard deck: cool indigo night gradient, deliberately different
+      // from the collaboration page's forest clearing sky.
+      grd.addColorStop(0.0, "#0d1220");
+      grd.addColorStop(0.34, "#141d33");
+      grd.addColorStop(0.62, "#1b2a44");
+      grd.addColorStop(0.85, "#233a55");
+      grd.addColorStop(1.0, "#2c4a63");
+    } else {
+      grd.addColorStop(0.0, "#14231d");
+      grd.addColorStop(0.34, "#1e3329");
+      grd.addColorStop(0.62, "#2b4739");
+      grd.addColorStop(0.85, "#3a5d49");
+      grd.addColorStop(1.0, "#4b7059");
+    }
+    g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
+    var t = new THREE.CanvasTexture(c);
+    try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
+    return t;
+  }
+  function groundTexture(THREE) {
+    var c = document.createElement("canvas"); c.width = c.height = 512;
+    var g = c.getContext("2d");
+    g.fillStyle = "#2e4a3a"; g.fillRect(0, 0, 512, 512);
+    var grd = g.createRadialGradient(256, 256, 30, 256, 256, 256);
+    grd.addColorStop(0, "rgba(128,176,146,0.38)");
+    grd.addColorStop(0.5, "rgba(74,116,92,0.14)");
+    grd.addColorStop(1, "rgba(12,26,18,0.6)");
+    g.fillStyle = grd; g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = "rgba(168,206,176,0.09)"; g.lineWidth = 1;
+    for (var r = 36; r <= 250; r += 38) { g.beginPath(); g.arc(256, 256, r, 0, Math.PI * 2); g.stroke(); }
+    var t = new THREE.CanvasTexture(c);
+    try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
+    return t;
+  }
+  function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
+  function easeOutBack(x) {
+    var c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  }
+  function easeInOutSine(x) { return -(Math.cos(Math.PI * x) - 1) / 2; }
+
+  /* ---------------- packet + burst helpers ---------------- */
+  var _packetGeo = null;
+  function packetGeo(THREE) {
+    if (!_packetGeo) _packetGeo = new THREE.SphereGeometry(0.095, 14, 12);
+    return _packetGeo;
+  }
+  // A travelling message packet: bright core, additive halo, soft trail.
+  // The trail is fed by real path positions, so it never implies motion
+  // that did not happen.
+  function makePacket(THREE, stage, colorHex, reduced) {
+    var color = colorHex == null ? 0xd9e6c3 : colorHex;
+    var g = new THREE.Group();
+    var core = new THREE.Mesh(packetGeo(THREE), new THREE.MeshStandardMaterial({
+      color: 0xf4f9ef, emissive: color, emissiveIntensity: 1.7, roughness: 0.25
+    }));
+    core.castShadow = true;
+    g.add(core);
+    var halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: softCircle(THREE), color: color, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    halo.scale.set(0.72, 0.72, 1);
+    g.add(halo);
+    stage.scene.add(g);
+
+    var trail = [];
+    if (!reduced) {
+      for (var i = 0; i < 9; i++) {
+        var s = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: softCircle(THREE), color: color, transparent: true, opacity: 0,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        }));
+        var sc = 0.46 * (1 - i / 9) + 0.1;
+        s.scale.set(sc, sc, 1);
+        stage.scene.add(s);
+        trail.push(s);
+      }
+    }
+    var hist = [];
+    return {
+      group: g, core: core, halo: halo, trail: trail,
+      update: function (pos, t) {
+        hist.push(pos.clone());
+        if (hist.length > 48) hist.shift();
+        g.position.copy(pos);
+        var pulse = reduced ? 1 : 1 + Math.sin(t * 13) * 0.17;
+        core.scale.setScalar(pulse);
+        halo.scale.set(0.7 * pulse, 0.7 * pulse, 1);
+        for (var i = 0; i < trail.length; i++) {
+          var idx = hist.length - 1 - (i + 1) * 3;
+          var s = trail[i];
+          if (idx < 0) { s.material.opacity = 0; continue; }
+          s.position.copy(hist[idx]);
+          s.material.opacity = 0.5 * (1 - i / trail.length);
+        }
+      },
+      dispose: function () {
+        stage.scene.remove(g);
+        for (var i = 0; i < trail.length; i++) stage.scene.remove(trail[i]);
+      }
+    };
+  }
+  // Brief expanding ring + flash where a packet lands (visual only; the
+  // underlying arrival is the real event that triggers it).
+  function makeBurst(THREE, stage, pos, colorHex) {
+    var color = colorHex == null ? 0xd9e6c3 : colorHex;
+    var ring = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.11, 30),
+      new THREE.MeshBasicMaterial({
+        color: color, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+    ring.position.copy(pos);
+    stage.scene.add(ring);
+    var flash = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: softCircle(THREE), color: color, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    flash.position.copy(pos);
+    flash.scale.set(0.4, 0.4, 1);
+    stage.scene.add(flash);
+    var age = 0;
+    return {
+      tick: function (dt, camera) {
+        age += dt;
+        var k = clamp(age / 0.55, 0, 1);
+        var e = easeOutCubic(k);
+        ring.scale.setScalar(1 + e * 4.5);
+        if (camera) ring.lookAt(camera.position);
+        ring.material.opacity = 0.9 * (1 - k);
+        flash.scale.setScalar(0.4 + e * 1.0);
+        flash.material.opacity = 0.85 * (1 - k) * (1 - k);
+        return k < 1;
+      },
+      dispose: function () { stage.scene.remove(ring); stage.scene.remove(flash); }
+    };
   }
 
   /* ---------------- character factory ---------------- */
@@ -251,7 +424,8 @@
       state: "idle", prevState: "", targetYaw: 0, yaw: 0, focusPos: null,
       walkTarget: null, walking: false, walkSpeed: 1.9, _returnHome: false,
       phase: ph, nextBlink: 1 + hash01(name + "b") * 3, blinkT: 0,
-      stateT: 0, celebrateT: 0, bubbleEl: null, basePos: new THREE.Vector3(), stepT: 0
+      stateT: 0, celebrateT: 0, bubbleEl: null, basePos: new THREE.Vector3(), stepT: 0,
+      energy: 0.82 + hash01(name + "energy") * 0.45, sacT: 0, sacYaw: 0, sacPitch: 0
     };
   }
 
@@ -287,95 +461,168 @@
       } else { c.root.position.x = c.walkTarget.x; c.root.position.z = c.walkTarget.z; c.walkTarget = null; }
     }
     c.walking = walking;
-    var br = reduced ? 0 : Math.sin(t * 1.35 + ph) * 0.018;
-    c.body.scale.set(1, 1 + br, 1);
-    var bobY = reduced ? 0 : Math.sin(t * 1.35 + ph) * 0.012;
+    var st = c.state;
+    var energy = c.energy || 1;
+    var stE = reduced ? 0 : 1;   // state-motion scale
+    var ambE = reduced ? 0 : 1;  // ambient-motion scale
+
+    /* --- breathing + idle weight shift (never fully still) --- */
+    var breath = Math.sin(t * 1.35 + ph) * 0.5 + Math.sin(t * 0.63 + ph * 1.7) * 0.5;
+    var br = ambE * breath * 0.02 * energy;
+    c.body.scale.set(1 + ambE * breath * 0.006, 1 + br, 1);
+    var bobY = ambE * breath * 0.014 * energy;
+    var swayX = ambE * (Math.sin(t * 0.47 + ph) * 0.016 + Math.sin(t * 0.31 + ph * 2.1) * 0.01) * energy;
+    var hipRoll = ambE * Math.sin(t * 0.47 + ph) * 0.026 * energy;
+
     // celebrate bounce decays
     var cel = 0;
     if (c.celebrateT > 0) {
-      c.celebrateT = Math.max(0, c.celebrateT - dt * 0.5);
-      cel = Math.abs(Math.sin((1 - c.celebrateT) * 9)) * 0.09 * c.celebrateT;
+      c.celebrateT = Math.max(0, c.celebrateT - dt * 0.55);
+      var celK = 1 - c.celebrateT;
+      cel = (Math.abs(Math.sin(celK * 11)) * 0.1 + Math.sin(celK * Math.PI) * 0.16) * c.celebrateT;
       if (!reduced) bobY += cel;
     }
     if (walking && !reduced) bobY += Math.abs(Math.sin(t * 9.5 + ph)) * 0.03;
     c.body.position.y = bobY;
-    c.body.rotation.z = reduced ? 0 : Math.sin(t * 0.5 + ph) * 0.015;
+    c.body.position.x = swayX;
+    c.body.rotation.z = hipRoll;
     // leg stride
     var stride = walking && !reduced ? Math.sin(t * 9.5 + ph) * 0.62 : 0;
     c.legL.rotation.x = lerp(c.legL.rotation.x, stride, clamp(dt * 12, 0, 1));
     c.legR.rotation.x = lerp(c.legR.rotation.x, -stride, clamp(dt * 12, 0, 1));
 
-    // blink (desynced per character)
+    /* --- blink + occasional double blink (desynced per character) --- */
     c.nextBlink -= dt;
     var eyeScale = 1;
     if (!reduced) {
-      if (c.nextBlink <= 0) { c.blinkT = 0.16; c.nextBlink = 1.7 + hash01(c.name + t.toFixed(1)) * 3.4; }
-      if (c.blinkT > 0) { c.blinkT -= dt; eyeScale = 0.12; }
+      if (c.nextBlink <= 0) {
+        c.blinkT = 0.15;
+        // ~28% of blinks come in pairs — reads far more alive than a metronome
+        c.nextBlink = 1.5 + hash01(c.name + Math.floor(t)) * 3.6;
+        if (hash01(c.name + "d" + Math.floor(t)) < 0.28) c.blinkT = 0.3;
+      }
+      if (c.blinkT > 0) { c.blinkT -= dt; eyeScale = c.blinkT < 0.075 ? 0.35 : 0.1; }
     }
     c.eyeL.g.scale.y = eyeScale; c.eyeR.g.scale.y = eyeScale;
 
+    /* --- eye saccades: pupils jump between fixations, not smooth drift --- */
+    if (!reduced) {
+      if (t > (c.sacT || 0)) {
+        c.sacT = t + 0.7 + hash01(c.name + "s" + Math.floor(t * 2)) * 2.1;
+        c.sacYaw = (hash01(c.name + "sy" + Math.floor(t * 2)) - 0.5) * 0.028;
+        c.sacPitch = (hash01(c.name + "sp" + Math.floor(t * 2)) - 0.5) * 0.016;
+      }
+    } else { c.sacYaw = 0; c.sacPitch = 0; }
+
     var targetYaw = c.targetYaw;
-    var headPitch = 0, lookYaw = 0, lookPitch = 0;
+    var headPitch = 0, headRoll = 0, lookYaw = 0, lookPitch = 0;
     var shLx = 0, shLz = -0.12, elLx = -0.15, shRx = 0, shRz = 0.12, elRx = -0.15;
-    var torsoPitch = 0;
-    var st = c.state;
+    var torsoPitch = 0, torsoTwist = 0;
+
     if (st === "idle") {
       if (!reduced) {
-        lookYaw = Math.sin(t * 0.24 + ph * 2) * 0.38;
-        lookPitch = Math.sin(t * 0.31 + ph) * 0.07;
-        shLx = Math.sin(t * 0.9 + ph) * 0.07; shRx = Math.sin(t * 0.9 + ph + 1.3) * 0.07;
-        elLx = -0.18 + (reduced ? 0 : Math.sin(t * 0.7 + ph) * 0.05);
-        elRx = -0.18 + (reduced ? 0 : Math.sin(t * 0.7 + ph + 1) * 0.05);
+        // slow scanning gaze + periodic "notices something" look-up
+        lookYaw = Math.sin(t * 0.24 + ph * 2) * 0.42 + Math.sin(t * 0.11 + ph) * 0.16;
+        lookPitch = Math.sin(t * 0.31 + ph) * 0.08;
+        var perk = Math.max(0, Math.sin(t * 0.21 + ph * 3) - 0.86) * 6; // brief alertness
+        lookPitch += perk * 0.12; lookYaw += perk * 0.2 * (ph > Math.PI ? 1 : -1);
+        // arms swing gently, weight shifts side to side
+        shLx = Math.sin(t * 0.9 + ph) * 0.09; shRx = Math.sin(t * 0.9 + ph + 1.3) * 0.09;
+        shLz = -0.12 + Math.sin(t * 0.6 + ph) * 0.05;
+        shRz = 0.12 + Math.sin(t * 0.6 + ph + 2.2) * 0.05;
+        elLx = -0.2 + Math.sin(t * 0.7 + ph) * 0.07;
+        elRx = -0.2 + Math.sin(t * 0.7 + ph + 1) * 0.07;
+        headRoll = Math.sin(t * 0.33 + ph) * 0.05;
+        torsoTwist = Math.sin(t * 0.47 + ph) * 0.04;
       }
       c.browL.position.y = 0.115; c.browR.position.y = 0.115;
       c.browL.rotation.z = 0; c.browR.rotation.z = 0;
       c.mouthOpen.visible = false; c.mouth.visible = true;
     } else if (st === "listening") {
-      lookYaw = 0; headPitch = -0.06 + (reduced ? 0 : Math.sin(t * 1.8 + ph) * 0.045);
-      torsoPitch = -0.03;
-      shLx = 0.05; shRx = 0.05; elLx = -0.3; elRx = -0.3;
-      c.browL.position.y = 0.125; c.browR.position.y = 0.125;
-      c.browL.rotation.z = 0.06; c.browR.rotation.z = -0.06;
+      lookYaw = 0;
+      // head tilt toward the speaker + occasional agreeing nod
+      headPitch = -0.06 + stE * Math.sin(t * 1.8 + ph) * 0.05;
+      headRoll = -0.07 + stE * Math.sin(t * 0.9 + ph) * 0.03;
+      var nod = stE * Math.max(0, Math.sin(t * 0.75 + ph * 1.4) - 0.72) * 1.6;
+      headPitch += nod * 0.1;
+      shLx = 0.06; shRx = 0.06; elLx = -0.32; elRx = -0.32;
+      shLz = -0.16; shRz = 0.16;
+      torsoPitch = -0.03 - nod * 0.02; // leans in slightly
+      c.browL.position.y = 0.126; c.browR.position.y = 0.126;
+      c.browL.rotation.z = 0.05; c.browR.rotation.z = -0.05;
       c.mouthOpen.visible = false; c.mouth.visible = true;
+      c.eyeL.pupil.position.y = 0.004; c.eyeR.pupil.position.y = 0.004;
     } else if (st === "speaking") {
-      headPitch = reduced ? 0 : Math.sin(t * 3.1 + ph) * 0.06;
+      // emphatic head motion on a speech rhythm, plus deliberate gestures
+      var beat = stE * Math.sin(t * 3.1 + ph);
+      headPitch = beat * 0.075;
+      headRoll = stE * Math.sin(t * 1.5 + ph) * 0.05;
+      var talk = reduced ? 0.5 : Math.abs(Math.sin(t * 11 + ph));
+      var emph = stE * Math.max(0, Math.sin(t * 2.1 + ph * 0.7)); // gesture emphasis envelope
+      c.mouthOpen.visible = true; c.mouth.visible = false;
+      c.mouthOpen.scale.set(1.1, 0.25 + talk * 0.78, 0.4);
+      shRx = -0.5 - emph * 0.55 + stE * Math.sin(t * 2.3 + ph) * 0.3;
+      elRx = -0.75 - emph * 0.4 + stE * Math.sin(t * 2.9 + ph) * 0.3;
+      shLx = -0.25 + stE * Math.sin(t * 1.9 + ph + 2) * 0.2;
+      elLx = -0.5 - emph * 0.25;
+      shLz = -0.14 - emph * 0.14;
+      shRz = 0.14 + emph * 0.2;
+      torsoTwist = emph * 0.08;
       // lean slightly toward the listener while the message is delivered
       torsoPitch = 0.05;
-      var talk = reduced ? 0.5 : Math.abs(Math.sin(t * 11 + ph));
-      c.mouthOpen.visible = true; c.mouth.visible = false;
-      c.mouthOpen.scale.set(1.1, 0.25 + talk * 0.75, 0.4);
-      shRx = -0.55 + (reduced ? 0 : Math.sin(t * 2.3 + ph) * 0.35);
-      elRx = -0.7 + (reduced ? 0 : Math.sin(t * 2.9 + ph) * 0.3);
-      shLx = -0.25 + (reduced ? 0 : Math.sin(t * 1.9 + ph + 2) * 0.18);
-      elLx = -0.5;
-      c.browL.position.y = 0.12; c.browR.position.y = 0.12;
+      c.browL.position.y = 0.12 + emph * 0.018;
+      c.browR.position.y = 0.12 + emph * 0.018;
+      c.browL.rotation.z = emph * 0.06; c.browR.rotation.z = -emph * 0.06;
       c.eyeL.pupil.position.y = 0.008; c.eyeR.pupil.position.y = 0.008;
     } else if (st === "working") {
+      // rapid typing with rhythm changes + periodic reach to the screen
       torsoPitch = 0.16;
-      headPitch = 0.3 + (reduced ? 0 : Math.sin(t * 0.8 + ph) * 0.08);
-      shLx = -0.85 + (reduced ? 0 : Math.sin(t * 9 + ph) * 0.13);
-      shRx = -0.85 + (reduced ? 0 : Math.sin(t * 9 + ph + 1.9) * 0.13);
-      elLx = -0.55; elRx = -0.55;
+      var typeRate = 9 + Math.sin(t * 0.5 + ph) * 3.5;
+      headPitch = 0.3 + stE * Math.sin(t * 0.8 + ph) * 0.09;
+      var reach = stE * Math.max(0, Math.sin(t * 0.42 + ph * 2) - 0.9) * 5; // occasional reach
+      shLx = -0.85 + stE * Math.sin(t * typeRate + ph) * 0.15;
+      shRx = -0.85 + stE * Math.sin(t * typeRate + ph + 1.9) * 0.15 - reach * 0.5;
+      elLx = -0.55 - reach * 0.3; elRx = -0.55 - reach * 0.2;
+      shLz = -0.12; shRz = 0.12 + reach * 0.25;
+      headRoll = stE * Math.sin(t * 0.6 + ph) * 0.04;
+      torsoTwist = reach * 0.1;
       c.mouthOpen.visible = false; c.mouth.visible = true;
       c.eyeL.pupil.position.y = -0.012; c.eyeR.pupil.position.y = -0.012;
+      c.browL.position.y = 0.118; c.browR.position.y = 0.118;
+      c.browL.rotation.z = 0; c.browR.rotation.z = 0;
     } else if (st === "thinking") {
-      headPitch = -0.14 + (reduced ? 0 : Math.sin(t * 0.9 + ph) * 0.05);
-      lookYaw = (reduced ? 0 : Math.sin(t * 0.4 + ph) * 0.2);
+      // hand to chin, gaze drifting up/side while reasoning
+      headPitch = -0.14 + stE * Math.sin(t * 0.9 + ph) * 0.06;
+      lookYaw = stE * (Math.sin(t * 0.4 + ph) * 0.26 + Math.sin(t * 0.17 + ph) * 0.12);
+      lookPitch = -0.05 + stE * Math.sin(t * 0.3 + ph) * 0.05;
       shRx = -0.45; elRx = -2.05;
       shLx = 0.1; elLx = -0.25;
-      c.browL.position.y = 0.125; c.browR.position.y = 0.125;
+      shLz = -0.1; shRz = 0.2;
+      headRoll = stE * Math.sin(t * 0.5 + ph) * 0.06;
+      torsoTwist = -0.05;
+      c.browL.position.y = 0.126; c.browR.position.y = 0.126;
+      c.browL.rotation.z = 0.04; c.browR.rotation.z = -0.04;
       c.eyeL.pupil.position.y = 0.016; c.eyeR.pupil.position.y = 0.016;
       c.mouthOpen.visible = false; c.mouth.visible = true;
     } else if (st === "completed") {
       c.mouthOpen.visible = false; c.mouth.visible = true;
-      c.browL.position.y = 0.135; c.browR.position.y = 0.135;
-      shLz = -0.55 - c.celebrateT * 0.5; shRz = 0.55 + c.celebrateT * 0.5;
-      shLx = -0.2; shRx = -0.2; elLx = -0.35; elRx = -0.35;
-      headPitch = -0.08;
+      c.browL.position.y = 0.138; c.browR.position.y = 0.138;
+      c.browL.rotation.z = 0; c.browR.rotation.z = 0;
+      var celA = 0.55 + c.celebrateT * 0.65;
+      shLz = -celA; shRz = celA;
+      shLx = -0.2 - c.celebrateT * 0.3; shRx = -0.2 - c.celebrateT * 0.3;
+      elLx = -0.35; elRx = -0.35;
+      headPitch = -0.08 - c.celebrateT * 0.14;
+      headRoll = stE * Math.sin(t * 1.6 + ph) * 0.05;
+      torsoPitch = -0.04;
       c.eyeL.pupil.position.y = 0.004; c.eyeR.pupil.position.y = 0.004;
     } else if (st === "failed") {
-      headPitch = 0.28; torsoPitch = 0.08;
+      // slump + a small disappointed head shake
+      headPitch = 0.28;
+      headRoll = stE * Math.sin(t * 2.2 + ph) * 0.05;
+      torsoPitch = 0.08;
       shLx = 0.18; shRx = 0.18; elLx = -0.08; elRx = -0.08;
+      shLz = -0.04; shRz = 0.04;
       c.browL.position.y = 0.1; c.browR.position.y = 0.1;
       c.browL.rotation.z = -0.45; c.browR.rotation.z = 0.45;
       c.mouthOpen.visible = false; c.mouth.visible = true;
@@ -388,18 +635,39 @@
     }
     if (st === "idle") { c.eyeL.pupil.position.y = lookPitch * 0.05; c.eyeR.pupil.position.y = lookPitch * 0.05; }
 
+    /* --- apply with saccades layered on the gaze --- */
+    var sy = c.sacYaw || 0, sp2 = c.sacPitch || 0;
+    var headYawTarget = lookYaw + (st === "idle" || st === "thinking" ? sy * 3.2 : 0);
     c.yaw = angLerp(c.yaw, targetYaw, clamp(dt * 3.2, 0, 1));
     c.root.rotation.y = c.yaw;
-    c.headG.rotation.y = lerp(c.headG.rotation.y, lookYaw, clamp(dt * 5, 0, 1));
-    c.headG.rotation.x = lerp(c.headG.rotation.x, headPitch, clamp(dt * 5, 0, 1));
+    c.headG.rotation.y = lerp(c.headG.rotation.y, headYawTarget, clamp(dt * (reduced ? 5 : 7), 0, 1));
+    c.headG.rotation.x = lerp(c.headG.rotation.x, headPitch, clamp(dt * (reduced ? 5 : 7), 0, 1));
+    c.headG.rotation.z = lerp(c.headG.rotation.z, headRoll, clamp(dt * 6, 0, 1));
     c.body.rotation.x = lerp(c.body.rotation.x, torsoPitch, clamp(dt * 4, 0, 1));
+    c.body.rotation.y = lerp(c.body.rotation.y, torsoTwist, clamp(dt * 4.5, 0, 1));
     c.armL.shoulder.rotation.x = lerp(c.armL.shoulder.rotation.x, shLx, clamp(dt * 7, 0, 1));
     c.armL.shoulder.rotation.z = lerp(c.armL.shoulder.rotation.z, shLz, clamp(dt * 7, 0, 1));
     c.armL.elbow.rotation.x = lerp(c.armL.elbow.rotation.x, elLx, clamp(dt * 7, 0, 1));
     c.armR.shoulder.rotation.x = lerp(c.armR.shoulder.rotation.x, shRx, clamp(dt * 7, 0, 1));
     c.armR.shoulder.rotation.z = lerp(c.armR.shoulder.rotation.z, shRz, clamp(dt * 7, 0, 1));
     c.armR.elbow.rotation.x = lerp(c.armR.elbow.rotation.x, elRx, clamp(dt * 7, 0, 1));
-    if (st !== "speaking") { c.eyeL.pupil.position.x = clamp(lookYaw * 0.02, -0.015, 0.015); c.eyeR.pupil.position.x = c.eyeL.pupil.position.x; }
+    if (st !== "speaking") {
+      var px = clamp((lookYaw + sy) * 0.02, -0.016, 0.016);
+      c.eyeL.pupil.position.x = px; c.eyeR.pupil.position.x = px;
+    }
+    // status ring pulses with state energy so the stage never looks frozen
+    if (c.ring) {
+      var pulse = 0;
+      if (!reduced) {
+        if (st === "speaking" || st === "working") pulse = (Math.sin(t * 4.5 + ph) * 0.5 + 0.5) * 0.45;
+        else if (st === "thinking") pulse = (Math.sin(t * 2.2 + ph) * 0.5 + 0.5) * 0.25;
+        else if (st === "completed") pulse = (Math.sin(t * 3 + ph) * 0.5 + 0.5) * 0.3;
+      }
+      var baseOp = (st === "working" || st === "speaking") ? 0.9 : 0.55;
+      c.ring.material.opacity = clamp(baseOp + pulse, 0, 1);
+      var rs = 1 + (reduced ? 0 : pulse * 0.07);
+      c.ring.scale.set(rs, rs, 1);
+    }
   }
 
   function yawToward(fromPos, toPos) {
@@ -407,7 +675,8 @@
   }
 
   /* ---------------- generic stage ---------------- */
-  function createStage(host, THREE) {
+  function createStage(host, THREE, variant) {
+    var isDash = variant === "dash";
     host.innerHTML = "";
     host.classList.add("sim3d-stage");
     var mount = document.createElement("div"); mount.className = "sim3d-mount"; host.appendChild(mount);
@@ -419,64 +688,197 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
     mount.appendChild(renderer.domElement);
 
     var scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x243b2e);
-    scene.fog = new THREE.Fog(0x243b2e, 14, 30);
-    var camera = new THREE.PerspectiveCamera(42, 1.6, 0.1, 100);
+    scene.background = skyTexture(THREE, variant);
+    scene.fog = isDash ? new THREE.Fog(0x1d3340, 14, 40) : new THREE.Fog(0x2b4739, 16, 42);
+    var camera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 140);
 
-    var hemi = new THREE.HemisphereLight(0xf3ead9, 0x33503f, 0.85); scene.add(hemi);
-    var key = new THREE.DirectionalLight(0xfff1d6, 1.05);
-    key.position.set(5, 9, 4); key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.left = -8; key.shadow.camera.right = 8; key.shadow.camera.top = 8; key.shadow.camera.bottom = -8;
+    // lighting: warm key + cool sky fill + soft bounce + rim for silhouette
+    // (the dashboard deck swaps the forest palette for cooler indigo tones)
+    var hemi = new THREE.HemisphereLight(isDash ? 0xcfdaf7 : 0xe9f2e4, isDash ? 0x16241f : 0x2b4739, 0.78); scene.add(hemi);
+    var key = new THREE.DirectionalLight(isDash ? 0xeef2ff : 0xfff2d9, 1.35);
+    key.position.set(5.5, 9, 4.5); key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.left = -9; key.shadow.camera.right = 9; key.shadow.camera.top = 9; key.shadow.camera.bottom = -9;
+    key.shadow.bias = -0.0006;
     scene.add(key);
-    var fill = new THREE.PointLight(0xbcd4be, 0.35, 30); fill.position.set(-5, 4, -3); scene.add(fill);
+    var fill = new THREE.PointLight(isDash ? 0x8fa8e8 : 0xbcd4be, 0.4, 34); fill.position.set(-6, 4.5, -3.5); scene.add(fill);
+    var rimL = new THREE.DirectionalLight(isDash ? 0x5f73c9 : 0x9fd4b4, 0.55); rimL.position.set(-4, 3.5, -7); scene.add(rimL);
+    var bounce = new THREE.PointLight(isDash ? 0x46598f : 0xd9c98a, 0.3, 16); bounce.position.set(0, 1.1, 4); scene.add(bounce);
 
-    var floor = new THREE.Mesh(new THREE.CircleGeometry(5.2, 48), mat(0x2e4a3a, 0.95));
-    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-    var rim = new THREE.Mesh(new THREE.TorusGeometry(5.2, 0.045, 10, 72), mat(0x7fa68c, 0.6));
-    rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; scene.add(rim);
-    // a few miniature trees / props for the collaborative workspace feel
-    [[-4.2, -2.6], [4.3, -2.2], [-3.6, 3.1], [3.9, 3.0]].forEach(function (p, idx) {
-      var g = new THREE.Group();
-      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.5, 8), mat(0x6d5843, 0.9));
-      trunk.position.y = 0.25; trunk.castShadow = true; g.add(trunk);
-      var top = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (idx % 2) * 0.08, 14, 12), mat(idx % 2 ? 0x4a7257 : 0x5d8463, 0.9));
-      top.position.y = 0.85; top.castShadow = true; g.add(top);
-      g.position.set(p[0], 0, p[1]); scene.add(g);
-    });
-    // central shared table
+    var floor, rim;
+    if (isDash) {
+      // dark deck floor with emissive indigo guide rings — no grass texture
+      floor = new THREE.Mesh(new THREE.CircleGeometry(7.4, 64),
+        new THREE.MeshStandardMaterial({ color: 0x16241f, roughness: 0.86, metalness: 0.14 }));
+      floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+      rim = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.05, 10, 110),
+        new THREE.MeshStandardMaterial({ color: 0x5f73c9, emissive: 0x5f73c9, emissiveIntensity: 0.5, roughness: 0.6 }));
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; scene.add(rim);
+      // concentric emissive rings — the shared-workspace boundary reads as light
+      [2.4, 4.6].forEach(function (rr, i) {
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.016, 8, 96),
+          new THREE.MeshBasicMaterial({ color: 0x5f73c9, transparent: true, opacity: i ? 0.3 : 0.42 }));
+        ring.rotation.x = Math.PI / 2; ring.position.y = 0.014; scene.add(ring);
+      });
+    } else {
+      floor = new THREE.Mesh(new THREE.CircleGeometry(7.4, 64),
+        new THREE.MeshStandardMaterial({ map: groundTexture(THREE), color: 0xffffff, roughness: 0.96, metalness: 0.02 }));
+      floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+      rim = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.05, 10, 110),
+        new THREE.MeshStandardMaterial({ color: 0x8fb69b, emissive: 0x557d64, emissiveIntensity: 0.5, roughness: 0.6 }));
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; scene.add(rim);
+      // faint inner guide ring — reads as a shared workspace boundary
+      var innerRing = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.016, 8, 96),
+        new THREE.MeshBasicMaterial({ color: 0x7fa68c, transparent: true, opacity: 0.3 }));
+      innerRing.rotation.x = Math.PI / 2; innerRing.position.y = 0.014; scene.add(innerRing);
+    }
+
+    // distant treeline mounds for parallax depth (collab clearing only —
+    // the dashboard deck stays an open platform with a flat horizon)
+    if (!isDash) {
+      [[-13, -15], [2, -17], [14, -12], [17, 5], [9, 16], [-9, 17], [-17, 6], [-18, -7]].forEach(function (p, i) {
+        var hill = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (i % 3) * 1.3, 16, 10),
+          mat(i % 2 ? 0x274034 : 0x2c4a3a, 1));
+        hill.scale.set(1, 0.34 + (i % 2) * 0.1, 1);
+        hill.position.set(p[0], -0.5, p[1]);
+        scene.add(hill);
+      });
+    }
+
+    // props around the workspace edge: swaying trees (collab) or fixed
+    // light pylons (dashboard deck, no sway so swayers stays empty)
+    var swayers = [];
+    if (isDash) {
+      for (var pyl = 0; pyl < 5; pyl++) {
+        var pa = (pyl / 5) * Math.PI * 2 + 0.35;
+        var pg = new THREE.Group();
+        var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.2, 8), mat(0x2a3a4d, 0.8));
+        pole.position.y = 1.1; pole.castShadow = true; pg.add(pole);
+        var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10),
+          new THREE.MeshStandardMaterial({ color: 0xc7d4ff, emissive: 0x7d90e0, emissiveIntensity: 1.5, roughness: 0.3 }));
+        lamp.position.y = 2.25; pg.add(lamp);
+        var lampHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: softCircle(THREE), color: 0x7d90e0, transparent: true, opacity: 0.5,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        }));
+        lampHalo.position.y = 2.25; lampHalo.scale.set(1.0, 1.0, 1); pg.add(lampHalo);
+        pg.position.set(Math.cos(pa) * 6.6, 0, Math.sin(pa) * 6.6);
+        scene.add(pg);
+      }
+    } else {
+      [[-4.6, -2.9], [4.7, -2.5], [-3.9, 3.4], [4.2, 3.3], [-5.4, 0.6], [5.4, 0.9]].forEach(function (p, idx) {
+        var g = new THREE.Group();
+        var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.5, 8), mat(0x6d5843, 0.9));
+        trunk.position.y = 0.25; trunk.castShadow = true; g.add(trunk);
+        var top = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (idx % 2) * 0.1, 14, 12), mat(idx % 2 ? 0x4a7257 : 0x5d8463, 0.9));
+        top.position.y = 0.85; top.castShadow = true; g.add(top);
+        var top2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), mat(idx % 2 ? 0x5d8463 : 0x4a7257, 0.9));
+        top2.position.set(0.2, 1.12, 0.06); top2.castShadow = true; g.add(top2);
+        g.position.set(p[0], 0, p[1]);
+        g.rotation.y = hash01("tree" + idx) * Math.PI;
+        scene.add(g);
+        swayers.push({ g: g, ph: hash01("sw" + idx) * Math.PI * 2, amp: 0.014 + hash01("sa" + idx) * 0.012 });
+      });
+    }
+
+    // central shared "core": hex pedestal + wireframe cage (dashboard) or the
+    // classic wooden table — both carry the living orb so ambience() is shared
     var table = new THREE.Group();
-    var ttop = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.09, 28), mat(0x8a6f4d, 0.75));
-    ttop.position.y = 0.62; ttop.castShadow = true; ttop.receiveShadow = true; table.add(ttop);
-    var tleg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 12), mat(0x54432f, 0.85));
-    tleg.position.y = 0.3; table.add(tleg);
-    var orb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12),
-      new THREE.MeshStandardMaterial({ color: 0x9db8a4, emissive: 0x6d8a72, emissiveIntensity: 0.7, roughness: 0.3 }));
-    orb.position.y = 0.85; table.add(orb);
+    if (isDash) {
+      var pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.08, 0.6, 6), mat(0x22344a, 0.7));
+      pedestal.position.y = 0.3; pedestal.castShadow = true; pedestal.receiveShadow = true; table.add(pedestal);
+      var cage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0),
+        new THREE.MeshStandardMaterial({ color: 0x5f73c9, emissive: 0x5f73c9, emissiveIntensity: 0.9, wireframe: true, roughness: 0.4 }));
+      cage.position.y = 0.87; table.add(cage);
+    } else {
+      var ttop = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.09, 28), mat(0x8a6f4d, 0.75));
+      ttop.position.y = 0.62; ttop.castShadow = true; ttop.receiveShadow = true; table.add(ttop);
+      var tleg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 12), mat(0x54432f, 0.85));
+      tleg.position.y = 0.3; table.add(tleg);
+    }
+    var orb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14),
+      new THREE.MeshStandardMaterial({
+        color: isDash ? 0xc7d4ff : 0xbcd9c2, emissive: isDash ? 0x7d90e0 : 0x7fae8a,
+        emissiveIntensity: 1.05, roughness: 0.22, metalness: 0.1
+      }));
+    orb.position.y = 0.87; table.add(orb);
+    var orbHalo = new THREE.Mesh(new THREE.SphereGeometry(isDash ? 0.52 : 0.26, 18, 12),
+      new THREE.MeshBasicMaterial({
+        color: isDash ? 0x7d90e0 : 0x9fd4b4, transparent: true,
+        opacity: isDash ? 0.1 : 0.14, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+    orbHalo.position.y = 0.87; table.add(orbHalo);
+    var coreLight = new THREE.PointLight(isDash ? 0x6f83d6 : 0x9fd4b4, 0.65, 7);
+    coreLight.position.set(0, 1.0, 0); table.add(coreLight);
+    var orbRings = [];
+    [isDash ? 0.46 : 0.3, isDash ? 0.56 : 0.38].forEach(function (rr, i) {
+      var rg = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 8, 48),
+        new THREE.MeshBasicMaterial({
+          color: i ? (isDash ? 0x8fa8e8 : 0xd9c98a) : (isDash ? 0x5f73c9 : 0x9fd4b4),
+          transparent: true, opacity: 0.55
+        }));
+      rg.position.y = 0.87; rg.rotation.x = Math.PI / 2 + (i ? 0.5 : -0.35);
+      table.add(rg); orbRings.push(rg);
+    });
     table.position.set(0, 0, 0); scene.add(table);
 
-    var cam = { az: 0.0, pol: 1.12, radius: 8.6, target: new THREE.Vector3(0, 0.9, 0) };
+    // ambient dust motes — pure atmosphere, no fabricated agent activity
+    var moteCount = 130;
+    var moteGeo = new THREE.BufferGeometry();
+    var motePos = new Float32Array(moteCount * 3);
+    var moteSeed = [];
+    for (var mi = 0; mi < moteCount; mi++) {
+      var mr = 1.5 + hash01("mr" + mi) * 6.4;
+      var ma = hash01("ma" + mi) * Math.PI * 2;
+      motePos[mi * 3] = Math.cos(ma) * mr;
+      motePos[mi * 3 + 1] = 0.3 + hash01("my" + mi) * 4.4;
+      motePos[mi * 3 + 2] = Math.sin(ma) * mr;
+      moteSeed.push({ ph: hash01("mp" + mi) * Math.PI * 2, sp: 0.25 + hash01("ms" + mi) * 0.5, amp: 0.12 + hash01("ma2" + mi) * 0.3 });
+    }
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+    var motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
+      size: 0.06, map: softCircle(THREE), transparent: true, opacity: 0.55,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+      color: isDash ? 0xc7d4ff : 0xd6ecd8, sizeAttenuation: true
+    }));
+    motes.frustumCulled = false;
+    scene.add(motes);
+
+    // camera: starts pulled back + slightly high, eases into the workspace
+    var cam = { az: -0.55, pol: 0.95, radius: 13.5, target: new THREE.Vector3(0, isDash ? 1.05 : 0.95, 0), idleT: 0, intro: 0 };
+    var camHome = isDash ? { az: -0.38, pol: 1.0, radius: 7.2 } : { az: 0.0, pol: 1.1, radius: 8.8 };
+    var userTouched = false;
     function applyCam() {
       var sp = Math.sin(cam.pol), x = cam.radius * sp * Math.sin(cam.az), y = cam.radius * Math.cos(cam.pol), z = cam.radius * sp * Math.cos(cam.az);
       camera.position.set(cam.target.x + x, cam.target.y + y, cam.target.z + z);
       camera.lookAt(cam.target);
     }
-    // drag orbit + wheel zoom
-    var dragging = false, lastX = 0, lastY = 0;
-    renderer.domElement.addEventListener("pointerdown", function (e) { dragging = true; lastX = e.clientX; lastY = e.clientY; renderer.domElement.setPointerCapture(e.pointerId); });
+    // drag orbit + wheel zoom (inertia after release)
+    var dragging = false, lastX = 0, lastY = 0, velAz = 0, velPol = 0;
+    renderer.domElement.addEventListener("pointerdown", function (e) {
+      dragging = true; userTouched = true; cam.idleT = 0;
+      lastX = e.clientX; lastY = e.clientY; velAz = 0; velPol = 0;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    });
     renderer.domElement.addEventListener("pointermove", function (e) {
       if (!dragging) return;
-      cam.az -= (e.clientX - lastX) * 0.006;
-      cam.pol = clamp(cam.pol - (e.clientY - lastY) * 0.005, 0.55, 1.45);
-      lastX = e.clientX; lastY = e.clientY;
+      var dx = e.clientX - lastX, dy = e.clientY - lastY;
+      cam.az -= dx * 0.006;
+      cam.pol = clamp(cam.pol - dy * 0.005, 0.5, 1.45);
+      velAz = -dx * 0.006; velPol = -dy * 0.005;
+      lastX = e.clientX; lastY = e.clientY; cam.idleT = 0;
     });
     renderer.domElement.addEventListener("pointerup", function () { dragging = false; });
+    renderer.domElement.addEventListener("pointercancel", function () { dragging = false; });
     renderer.domElement.addEventListener("wheel", function (e) {
       e.preventDefault();
-      cam.radius = clamp(cam.radius + (e.deltaY > 0 ? 0.7 : -0.7), 5.2, 13);
+      userTouched = true; cam.idleT = 0;
+      cam.radius = clamp(cam.radius + (e.deltaY > 0 ? 0.7 : -0.7), 5.4, 15);
     }, { passive: false });
 
     function resize() {
@@ -486,7 +888,67 @@
     resize();
     applyCam();
 
-    return { host: host, mount: mount, bubbles: bubbles, overlay: overlay, renderer: renderer, scene: scene, camera: camera, cam: cam, applyCam: applyCam, resize: resize, orb: orb, floor: floor };
+    // per-frame ambience: intro sweep, idle drift, motes, swaying props
+    function ambience(t, dt, reduced) {
+      if (cam.intro < 1) {
+        cam.intro = Math.min(1, cam.intro + dt / (reduced ? 0.001 : 1.7));
+        var e = easeOutCubic(cam.intro);
+        if (!userTouched) {
+          cam.az = lerp(-0.55, camHome.az, e);
+          cam.pol = lerp(0.95, camHome.pol, e);
+          cam.radius = lerp(13.5, camHome.radius, e);
+        }
+      } else if (!dragging && !reduced) {
+        // inertia, then a very slow breathing drift while the user is idle
+        if (Math.abs(velAz) > 0.00002 || Math.abs(velPol) > 0.00002) {
+          cam.az += velAz; cam.pol = clamp(cam.pol + velPol, 0.5, 1.45);
+          velAz *= 0.94; velPol *= 0.94;
+        } else {
+          velAz = 0; velPol = 0;
+          cam.idleT += dt;
+          if (!userTouched || cam.idleT > 6) {
+            cam.az += dt * 0.045;
+            cam.pol = clamp(cam.pol + Math.sin(t * 0.19) * dt * 0.03, 0.5, 1.45);
+            cam.radius = clamp(cam.radius + Math.sin(t * 0.13) * dt * 0.16, 6.6, 13);
+          }
+        }
+      }
+      if (!reduced) {
+        var mp = motes.geometry.attributes.position;
+        for (var i = 0; i < moteCount; i++) {
+          var s = moteSeed[i];
+          mp.array[i * 3 + 1] += dt * 0.16 * s.sp;
+          if (mp.array[i * 3 + 1] > 5.0) mp.array[i * 3 + 1] = 0.25;
+          mp.array[i * 3] += Math.sin(t * 0.4 + s.ph) * dt * s.amp;
+          mp.array[i * 3 + 2] += Math.cos(t * 0.35 + s.ph) * dt * s.amp;
+        }
+        mp.needsUpdate = true;
+        motes.material.opacity = 0.4 + Math.sin(t * 0.6) * 0.14;
+        for (var k = 0; k < swayers.length; k++) {
+          var sw = swayers[k];
+          sw.g.rotation.z = Math.sin(t * 0.7 + sw.ph) * sw.amp;
+          sw.g.rotation.x = Math.cos(t * 0.55 + sw.ph) * sw.amp * 0.7;
+        }
+      } else {
+        motes.material.opacity = 0.28;
+      }
+      orb.position.y = 0.87 + (reduced ? 0 : Math.sin(t * 1.5) * 0.035);
+      orbHalo.position.y = orb.position.y;
+      orbHalo.scale.setScalar(1 + (reduced ? 0 : Math.sin(t * 1.5) * 0.12));
+      orb.material.emissiveIntensity = reduced ? 0.9 : 0.95 + Math.sin(t * 1.7) * 0.3;
+      for (var r = 0; r < orbRings.length; r++) {
+        orbRings[r].rotation.z += dt * (r ? -0.5 : 0.36);
+        orbRings[r].position.y = orb.position.y;
+      }
+      coreLight.intensity = reduced ? 0.55 : 0.6 + Math.sin(t * 1.7) * 0.18;
+      if (reduced) { cam.az = cam.az; }
+    }
+
+    return {
+      host: host, mount: mount, bubbles: bubbles, overlay: overlay, renderer: renderer,
+      scene: scene, camera: camera, cam: cam, applyCam: applyCam, resize: resize,
+      ambience: ambience, orb: orb, floor: floor, renderer_: renderer
+    };
   }
 
   function makeBubble(stage, c) {
@@ -536,7 +998,36 @@
   }
   function msgId(m, i) { return String(m.id || m.message_id || (m.timestamp || "") + ":" + i + ":" + (m.sender || "") + "->" + (m.recipient || "")); }
 
-  function buildCollab(THREE, stage, messages) {
+  // Labelled demonstration scenario for the dashboard stage. These messages
+  // are illustrative simulation only (demo: 1); they are never mixed into
+  // recorded A2A history or live execution metrics.
+  var DEMO_TITLE = "Demonstration: Prepare a technology market research report";
+  var DEMO_MESSAGES = [
+    ["Atlas", "Nova", "Research recent developments in autonomous AI agents."],
+    ["Nova", "Atlas", "I have gathered the configured demonstration sources and identified three major development areas."],
+    ["Atlas", "Orion", "Quantify the sample sales trend behind the market claims."],
+    ["Orion", "Atlas", "In the sample dataset, Q2 2026 revenue was 71,370.00 versus 48,055.00 in Q1 2026, growth of 23,315.00."],
+    ["Atlas", "Sage", "Compare these findings against the uploaded reference material."],
+    ["Sage", "Atlas", "The reference documents support two of the findings. One claim needs further verification."],
+    ["Atlas", "Echo", "Check the integration points in the example API responses."],
+    ["Echo", "Atlas", "The example endpoints respond as documented; one returns a partial payload that Vera should flag."],
+    ["Atlas", "Pixel", "Review the example troubleshooting notes for the failed job."],
+    ["Pixel", "Atlas", "The likely cause is a timeout in the example log; a retry with back-off is the suggested resolution."],
+    ["Atlas", "Vera", "Validate the evidence and flag unsupported conclusions."],
+    ["Vera", "Atlas", "Two findings are supported by the available evidence. One remains unverified."],
+    ["Atlas", "Nexus", "Package this into a repeatable workflow."],
+    ["Nexus", "Atlas", "Workflow drafted: research, data, documents, verification, then synthesis, with an approval gate before publishing."],
+    ["Atlas", "Athena", "Synthesize the findings into the final report."],
+    ["Athena", "Atlas", "The demonstration report is ready with findings, source references and limitations."]
+  ].map(function (r, i) {
+    return {
+      sender: r[0], recipient: r[1], content: r[2], kind: "message", demo: 1,
+      message_id: "demo-" + (i + 1),
+      timestamp: "2026-01-01T09:00:" + ("0" + (i * 3)).slice(-2)
+    };
+  });
+
+  function buildCollab(THREE, stage, messages, variant) {
     var participants = [];
     var seen = {};
     messages.forEach(function (m) {
@@ -552,8 +1043,20 @@
     participants.forEach(function (name, i) {
       var role = roleFor(name);
       var c = makeCharacter(THREE, name, role.label, role.color, role.accessory, i);
-      var ang = (i / total) * Math.PI * 2 - Math.PI / 2;
-      var radius = total === 1 ? 0 : 3.1;
+      var ang, radius;
+      if (variant === "dash") {
+        // Briefing arc on the far side of the deck, facing the core: the
+        // camera home azimuth is -0.38, so in (cos, sin) space the arc
+        // centre sits at pi/2 - az + pi (directly opposite the camera).
+        var phi = Math.PI / 2 - (-0.38) + Math.PI;
+        var spread = Math.min(Math.PI * 0.9, 0.62 * total + 0.5);
+        var frac = total === 1 ? 0.5 : i / (total - 1);
+        ang = phi - spread / 2 + frac * spread;
+        radius = 2.9 + (i % 3) * 0.5;
+      } else {
+        ang = (i / total) * Math.PI * 2 - Math.PI / 2;
+        radius = total === 1 ? 0 : 3.1;
+      }
       c.basePos.set(Math.cos(ang) * radius, 0, Math.sin(ang) * radius);
       c.root.position.copy(c.basePos);
       c.targetYaw = yawToward(c.basePos, new THREE.Vector3(0, 0, 0));
@@ -569,13 +1072,11 @@
   function CollabController(THREE, stage, built, opts) {
     var self = {
       mode: "collab", stage: stage, chars: built.chars, list: built.list,
-      packets: [], transitions: [], playing: false, index: -1, phase: "idle",
+      packets: [], bursts: [], transitions: [], playing: false, index: -1, phase: "idle",
       phaseT: 0, current: null, reduced: opts.reduced != null ? opts.reduced : prefersReduced(),
-      seenLive: {}, disposed: false, live: !!opts.live, onState: opts.onState || null,
+      seenLive: {}, disposed: false, live: !!opts.live, demo: !!opts.demo, onState: opts.onState || null,
       lastDebug: null
     };
-    var packetMeshGeo = new THREE.SphereGeometry(0.09, 12, 10);
-    var packetMat = new THREE.MeshStandardMaterial({ color: 0xd9e6c3, emissive: 0x8fae97, emissiveIntensity: 0.9, roughness: 0.3 });
 
     function speakDuration(text) {
       var words = String(text || "").split(/\s+/).filter(Boolean).length;
@@ -624,11 +1125,9 @@
       }
       // packet along the real sender->receiver edge
       if (sender && receiver && sender !== receiver) {
-        var mesh = new THREE.Mesh(packetMeshGeo, packetMat);
-        mesh.castShadow = true;
-        stage.scene.add(mesh);
+        var pk = makePacket(THREE, stage, isError ? 0xd98a72 : 0xd9e6c3, self.reduced);
         self.packets.push({
-          mesh: mesh, from: sender, to: receiver, t: 0,
+          packet: pk, from: sender, to: receiver, t: 0,
           dur: self.reduced ? 0.05 : clamp(self.speakDur * 0.7, 0.45, 2.4), done: false
         });
       } else if (receiver) {
@@ -660,6 +1159,13 @@
           setCharacterState(c, "idle", self.transitions, self.reduced);
         }
       });
+      if (self.demo && !self.reduced && !self.disposed) {
+        // The labelled demonstration scenario loops so the stage keeps
+        // feeling alive; switching to a recorded execution disposes this
+        // controller and stops the loop.
+        if (self._demoTimer) clearTimeout(self._demoTimer);
+        self._demoTimer = setTimeout(function () { if (!self.disposed) self.replay(); }, 3500);
+      }
       if (self.onState) self.onState(self);
     }
     function advance() {
@@ -672,7 +1178,8 @@
     self.step = function () { setPlaying(false); advance(); };
     self.replay = function () {
       self.list.forEach(function (c) { hideBubble(c); c._participated = false; c._returnHome = false; c.walkTarget = null; c.walking = false; c.root.position.copy(c.basePos); c.yaw = yawToward(c.basePos, new THREE.Vector3(0, 0, 0)); c.targetYaw = c.yaw; setCharacterState(c, "idle", self.transitions, self.reduced); });
-      self.packets.forEach(function (p) { stage.scene.remove(p.mesh); }); self.packets = [];
+      self.packets.forEach(function (p) { try { if (p.packet) p.packet.dispose(); } catch (e) {} }); self.packets = [];
+      self.bursts.forEach(function (b) { try { b.dispose(); } catch (e) {} }); self.bursts = [];
       self.index = -1; self.phase = "idle"; self.phaseT = 0;
       if (self.messages.length) { setPlaying(true); advance(); }
     };
@@ -732,7 +1239,8 @@
         };
       });
       return {
-        mode: "collab", playing: self.playing, phase: self.phase, index: self.index,
+        mode: "collab", variant: self.variant || "collab", host: stage.host, demo: !!self.demo,
+        playing: self.playing, phase: self.phase, index: self.index,
         messageCount: (self.messages || []).length, states: states,
         messages: (self.messages || []).slice(0, 40).map(function (m) { return { sender: m.sender, recipient: m.recipient, kind: m.kind || "" }; }),
         packets: self.packets.filter(function (p) { return !p.done; }).map(function (p) { return { from: p.from.name, to: p.to.name }; }),
@@ -751,10 +1259,12 @@
         var b = p.to.root.position.clone(); b.y = 1.55;
         var mid = a.clone().add(b).multiplyScalar(0.5); mid.y = 2.3;
         var p1 = a.clone().lerp(mid, k), p2 = mid.clone().lerp(b, k);
-        p.mesh.position.copy(p1.lerp(p2, k));
+        var at = p1.lerp(p2, k);
+        p.packet.update(at, t);
         if (k >= 1 && !p.done) {
           p.done = true;
-          stage.scene.remove(p.mesh);
+          if (!self.reduced) self.bursts.push(makeBurst(THREE, stage, at.clone(), self.currentError ? 0xd98a72 : 0xd9e6c3));
+          p.packet.dispose();
           self.packets.splice(i, 1);
           if (p.to.state === "listening") {
             setCharacterState(p.to, self.currentError ? "failed" : "working", self.transitions, self.reduced);
@@ -778,12 +1288,15 @@
           advance();
         }
       }
+      for (var bi = self.bursts.length - 1; bi >= 0; bi--) {
+        if (!self.bursts[bi].tick(dt, stage.camera)) { self.bursts[bi].dispose(); self.bursts.splice(bi, 1); }
+      }
       self.list.forEach(function (c) { poseCharacter(c, t, self.reduced, dt); });
-      if (stage.orb) stage.orb.position.y = 0.85 + (self.reduced ? 0 : Math.sin(t * 1.6) * 0.03);
     };
     self.dispose = function () {
       self.disposed = true;
-      self.packets.forEach(function (p) { try { stage.scene.remove(p.mesh); } catch (e) {} });
+      self.packets.forEach(function (p) { try { p.packet.dispose(); } catch (e) {} });
+      self.bursts.forEach(function (b) { try { b.dispose(); } catch (e) {} });
     };
     return self;
   }
@@ -807,28 +1320,40 @@
   function makeProp(THREE, node, step) {
     var g = new THREE.Group();
     var kind = node.type || "agent";
+    var glowParts = [];
     if (kind === "tool" || kind === "api") {
       var desk = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.5), mat(0x6d5843, 0.8));
       desk.position.y = 0.45; desk.castShadow = true; g.add(desk);
-      var scr = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.04),
-        new THREE.MeshStandardMaterial({ color: 0x39503f, emissive: 0x51765c, emissiveIntensity: 0.7, roughness: 0.4 }));
+      var scrMat = new THREE.MeshStandardMaterial({ color: 0x39503f, emissive: 0x6d9a7c, emissiveIntensity: 0.7, roughness: 0.4 });
+      var scr = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.04), scrMat);
       scr.position.set(0, 0.85, -0.1); scr.rotation.x = -0.15; g.add(scr);
+      glowParts.push(scrMat);
+      // keyboard hint
+      var kb = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.02, 0.14), mat(0x3f4f44, 0.7));
+      kb.position.set(0, 0.54, 0.12); g.add(kb);
     } else if (kind === "input") {
       var ped = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.7, 14), mat(0x8a6f4d, 0.8));
       ped.position.y = 0.35; ped.castShadow = true; g.add(ped);
-      var orb2 = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12),
-        new THREE.MeshStandardMaterial({ color: 0xd9e6c3, emissive: 0x8fae97, emissiveIntensity: 0.8, roughness: 0.3 }));
+      var orbMat = new THREE.MeshStandardMaterial({ color: 0xd9e6c3, emissive: 0x8fae97, emissiveIntensity: 0.8, roughness: 0.3 });
+      var orb2 = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), orbMat);
       orb2.position.y = 0.9; g.add(orb2);
+      glowParts.push(orbMat);
     } else if (kind === "output") {
       var pod = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 0.55, 16), mat(0x2f5d46, 0.7));
       pod.position.y = 0.28; pod.castShadow = true; g.add(pod);
-      var top2 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), mat(0xe8d9ae, 0.35));
+      var topMat = new THREE.MeshStandardMaterial({ color: 0xe8d9ae, emissive: 0xd9c98a, emissiveIntensity: 0.55, roughness: 0.35 });
+      var top2 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), topMat);
       top2.position.y = 0.72; g.add(top2);
+      glowParts.push(topMat);
     } else if (kind === "knowledge") {
       [0, 1, 2].forEach(function (i) {
         var book = new THREE.Mesh(new THREE.BoxGeometry(0.55 - i * 0.06, 0.11, 0.4), mat([0x8a6f4d, 0x5b6b73, 0x7fa68c][i], 0.85));
         book.position.y = 0.12 + i * 0.12; book.rotation.y = i * 0.3; book.castShadow = true; g.add(book);
       });
+      var holoMat = new THREE.MeshBasicMaterial({ color: 0x9fd4b4, transparent: true, opacity: 0.5 });
+      var holo = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.2, 24), holoMat);
+      holo.position.y = 0.72; holo.rotation.x = -Math.PI / 2 + 0.3; g.add(holo);
+      glowParts.push(holoMat);
     } else if (kind === "condition" || kind === "merge") {
       [-0.4, 0.4].forEach(function (x) {
         var post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.05, 0.1), mat(0x6d5843, 0.85));
@@ -836,6 +1361,10 @@
       });
       var beam = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.1, 0.12), mat(0x8a6f4d, 0.8));
       beam.position.y = 1.05; g.add(beam);
+      var lampMat = new THREE.MeshStandardMaterial({ color: 0xd9c98a, emissive: 0xd9c98a, emissiveIntensity: 0.7 });
+      var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), lampMat);
+      lamp.position.y = 1.16; g.add(lamp);
+      glowParts.push(lampMat);
     } else {
       var base = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 0.6), mat(0x647d68, 0.85));
       base.position.y = 0.2; base.castShadow = true; g.add(base);
@@ -843,7 +1372,18 @@
     var ring = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.48, 36),
       new THREE.MeshBasicMaterial({ color: 0x8fae97, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012; g.add(ring);
-    return { group: g, ring: ring };
+    return { group: g, ring: ring, glow: glowParts };
+  }
+
+  // Glowing tube along a dependency — reads as a real data conduit rather
+  // than a hairline. Opacity is still driven by execution state.
+  function makeEdge(THREE, curve) {
+    var geo = new THREE.TubeGeometry(curve, 26, 0.035, 7, false);
+    var mtl = new THREE.MeshStandardMaterial({
+      color: 0x5f8570, emissive: 0x4f7a62, emissiveIntensity: 0.6,
+      transparent: true, opacity: 0.3, roughness: 0.5, metalness: 0.1
+    });
+    return new THREE.Mesh(geo, mtl);
   }
 
   function WorkflowController(THREE, stage, data, opts) {
@@ -907,11 +1447,9 @@
     var self = {
       mode: "workflow", stage: stage, playing: false, clock: 0, duration: 40,
       reduced: opts.reduced != null ? opts.reduced : prefersReduced(),
-      transitions: [], packets: [], firedStarts: {}, disposed: false,
+      transitions: [], packets: [], bursts: [], firedStarts: {}, disposed: false,
       onState: opts.onState || null, finalStatus: data.status || ""
     };
-    var packetGeo = new THREE.SphereGeometry(0.09, 12, 10);
-    var packetMat = new THREE.MeshStandardMaterial({ color: 0xd9e6c3, emissive: 0x8fae97, emissiveIntensity: 0.9, roughness: 0.3 });
     // edge lines along actual dependencies (faint until traversed)
     var edgeLines = [];
     nodes.forEach(function (n) {
@@ -921,11 +1459,9 @@
         var mid = a.clone().add(b).multiplyScalar(0.5); mid.y = 1.5;
         var curve = new THREE.QuadraticBezierCurve3(
           new THREE.Vector3(a.x, 1.3, a.z), mid, new THREE.Vector3(b.x, 1.3, b.z));
-        var pts = curve.getPoints(24);
-        var geo = new THREE.BufferGeometry().setFromPoints(pts);
-        var line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x7fa68c, transparent: true, opacity: 0.22 }));
-        stage.scene.add(line);
-        edgeLines.push({ from: dep, to: n.id, line: line, curve: curve });
+        var tube = makeEdge(THREE, curve);
+        stage.scene.add(tube);
+        edgeLines.push({ from: dep, to: n.id, line: tube, curve: curve, active: false });
       });
     });
     function entityPos(id) {
@@ -974,13 +1510,20 @@
             (n.depends_on || []).forEach(function (dep) {
               var edge = edgeLines.find(function (e) { return e.from === dep && e.to === n.id; });
               if (!edge) return;
-              edge.line.material.opacity = 0.85;
+              edge.line.material.opacity = 0.95;
+              edge.line.material.emissiveIntensity = 1.3;
+              edge.active = true;
               sendPacket(edge);
             });
           }
         } else if (doneAt) {
           var failedSt = status === "failed" || status === "blocked";
-          edgeLines.forEach(function (e) { if (e.to === n.id) e.line.material.opacity = failedSt ? 0.5 : 0.75; });
+          edgeLines.forEach(function (e) {
+            if (e.to !== n.id) return;
+            e.line.material.opacity = failedSt ? 0.55 : 0.85;
+            e.line.material.emissive.setHex(failedSt ? 0x8a4a3e : 0x5f9a76);
+            e.line.material.emissiveIntensity = failedSt ? 0.7 : 1.0;
+          });
           if (ring) { ring.material.color.setHex(failedSt ? 0xc07a6a : status === "skipped" ? 0x8b938c : 0x7fae7a); ring.material.opacity = 0.8; }
           if (c) {
             setCharacterState(c, failedSt ? "failed" : status === "skipped" ? "idle" : "completed", self.transitions, self.reduced);
@@ -994,10 +1537,8 @@
       });
     }
     function sendPacket(edge) {
-      var mesh = new THREE.Mesh(packetGeo, packetMat);
-      mesh.castShadow = true;
-      stage.scene.add(mesh);
-      self.packets.push({ mesh: mesh, curve: edge.curve, t: 0, dur: self.reduced ? 0.05 : 0.9, edge: edge, done: false });
+      var pk = makePacket(THREE, stage, 0xd9e6c3, self.reduced);
+      self.packets.push({ packet: pk, curve: edge.curve, t: 0, dur: self.reduced ? 0.05 : 0.9, edge: edge, done: false });
     }
     self.debug = function () {
       var states = {};
@@ -1021,15 +1562,47 @@
         var p = self.packets[i];
         p.t += dt;
         var k = clamp(p.t / p.dur, 0, 1);
-        p.mesh.position.copy(p.curve.getPoint(k));
-        if (k >= 1 && !p.done) { p.done = true; stage.scene.remove(p.mesh); self.packets.splice(i, 1); }
+        var at = p.curve.getPoint(k);
+        p.packet.update(at, t);
+        if (k >= 1 && !p.done) {
+          p.done = true;
+          if (!self.reduced) self.bursts.push(makeBurst(THREE, stage, at.clone(), 0xd9e6c3));
+          p.packet.dispose();
+          self.packets.splice(i, 1);
+        }
+      }
+      for (var bi = self.bursts.length - 1; bi >= 0; bi--) {
+        if (!self.bursts[bi].tick(dt, stage.camera)) { self.bursts[bi].dispose(); self.bursts.splice(bi, 1); }
+      }
+      // active edges breathe with light while data is flowing through them
+      if (!self.reduced) {
+        for (var ei = 0; ei < edgeLines.length; ei++) {
+          var ed = edgeLines[ei];
+          if (!ed.active) continue;
+          var s2 = Math.sin(t * 5 + ei) * 0.5 + 0.5;
+          ed.line.material.emissiveIntensity = 0.9 + s2 * 0.7;
+          ed.line.material.opacity = 0.8 + s2 * 0.18;
+        }
+      }
+      // prop glow subtly pulses so static nodes still feel alive
+      if (!self.reduced) {
+        Object.keys(props).forEach(function (id, i2) {
+          var gl = props[id].glow || [];
+          for (var gi = 0; gi < gl.length; gi++) {
+            var mm = gl[gi];
+            if (mm.emissiveIntensity != null) mm.emissiveIntensity = 0.6 + (Math.sin(t * 1.6 + i2 + gi) * 0.5 + 0.5) * 0.5;
+            else if (mm.opacity != null) mm.opacity = 0.35 + (Math.sin(t * 1.6 + i2 + gi) * 0.5 + 0.5) * 0.3;
+          }
+          var rg = props[id].ring;
+          if (rg && rg.material.opacity < 0.6) rg.scale.setScalar(1 + Math.sin(t * 1.4 + i2) * 0.03);
+        });
       }
       entities.forEach(function (c) { poseCharacter(c, t, self.reduced, dt); });
-      if (stage.orb) stage.orb.position.y = 0.85 + (self.reduced ? 0 : Math.sin(t * 1.6) * 0.03);
     };
     self.dispose = function () {
       self.disposed = true;
-      self.packets.forEach(function (p) { try { stage.scene.remove(p.mesh); } catch (e) {} });
+      self.packets.forEach(function (p) { try { p.packet.dispose(); } catch (e) {} });
+      self.bursts.forEach(function (b) { try { b.dispose(); } catch (e) {} });
     };
     self.entities = entities;
     // initial state: settled end positions when not autoplaying
@@ -1049,6 +1622,7 @@
       var dt = Math.min((now - last) / 1000, 0.05); last = now;
       var t = now / 1000;
       stage.resize(); stage.applyCam();
+      if (stage.ambience) stage.ambience(t, dt, !!ctrl.reduced);
       ctrl.tick(t, dt);
       stage.renderer.render(stage.scene, stage.camera);
       positionBubbles(stage, ctrl.list || (ctrl.mode === "workflow" ? [] : []));
@@ -1057,7 +1631,7 @@
     raf = requestAnimationFrame(frame);
     ctrl._raf = raf;
   }
-  function controlsBar(host, ctrl, kindLabel) {
+  function controlsBar(host, ctrl, kindLabel, noteSuffix) {
     var bar = document.createElement("div");
     bar.className = "sim3d-controls";
     var playBtn = document.createElement("button"); playBtn.type = "button"; playBtn.className = "btn subtle sim3d-btn"; playBtn.textContent = "▶ Play";
@@ -1074,9 +1648,15 @@
     motionBtn.addEventListener("click", function () { ctrl.reduced = !ctrl.reduced; sync(); });
     ctrl.onState = function () { sync(); };
     sync();
+    if (ctrl.demo) {
+      var chip = document.createElement("span");
+      chip.className = "sim3d-demo-chip";
+      chip.textContent = "SIMULATED DEMONSTRATION";
+      bar.appendChild(chip);
+    }
     bar.appendChild(playBtn); bar.appendChild(stepBtn); bar.appendChild(replayBtn); bar.appendChild(motionBtn);
     var note = document.createElement("span"); note.className = "sim3d-note";
-    note.textContent = kindLabel + " — drag to orbit, scroll to zoom. All motion follows recorded execution events.";
+    note.textContent = kindLabel + " — drag to orbit, scroll to zoom. " + (noteSuffix || "All motion follows recorded execution events.");
     bar.appendChild(note);
     return bar;
   }
@@ -1085,36 +1665,46 @@
     renderCollab: function (host, messages, opts) {
       if (!host) return null;
       opts = opts || {};
+      var variant = opts.variant === "dash" ? "dash" : "collab";
+      var demo = !!opts.demo;
+      var effective = demo ? DEMO_MESSAGES : (messages || []);
       return ensureThree().then(function (THREE) {
         ensureCss();
         var existing = active.collab;
-        if (existing && !existing.disposed && existing.stage && existing.stage.host === host && existing.participantsKey === participantsKey(messages)) {
-          existing.syncMessages(messages);
+        if (existing && !existing.disposed && existing.stage && existing.stage.host === host &&
+            existing.variant === variant && !!existing.demo === demo && existing.participantsKey === participantsKey(effective)) {
+          existing.syncMessages(effective);
           return existing;
         }
         if (existing) { existing.dispose(); disposeStage(existing.stage); }
-        var stage = createStage(host, THREE);
-        var built = buildCollab(THREE, stage, messages || []);
-        var ctrl = CollabController(THREE, stage, built, { messages: messages || [], live: opts.live, reduced: opts.reduced });
-        ctrl.participantsKey = participantsKey(messages || []);
+        var stage = createStage(host, THREE, variant === "dash" ? "dash" : null);
+        var built = buildCollab(THREE, stage, effective, variant);
+        var ctrl = CollabController(THREE, stage, built, { messages: effective, live: opts.live, demo: demo, reduced: opts.reduced });
+        ctrl.participantsKey = participantsKey(effective);
+        ctrl.variant = variant;
+        ctrl.demo = demo;
         ctrl.stage = stage;
-        var bar = controlsBar(host, ctrl, "Live A2A replay");
+        var bar = controlsBar(host, ctrl,
+          demo ? DEMO_TITLE : (variant === "dash" ? "Dashboard collaboration stage" : "Live A2A replay"),
+          demo ? "Labelled simulation — not a live execution. Run any task to switch to recorded events." : undefined);
         host.insertBefore(bar, host.firstChild);
         active.collab = ctrl;
         runLoop(ctrl, stage);
-        // bubble positioning also needs workflow chars list; patch via ctrl.list
         return ctrl;
       }).catch(function () { return null; });
     },
     syncCollab: function (messages, opts) {
       var ctrl = active.collab;
       if (!ctrl || ctrl.disposed) return null;
-      if (participantsKey(messages || []) !== ctrl.participantsKey) {
+      var variant = opts && opts.variant === "dash" ? "dash" : "collab";
+      var demo = !!(opts && opts.demo);
+      var effective = demo ? DEMO_MESSAGES : (messages || []);
+      if (participantsKey(effective) !== ctrl.participantsKey || variant !== (ctrl.variant || "collab") || demo !== !!ctrl.demo) {
         var host = ctrl.stage.host;
         return window.ABScene.renderCollab(host, messages, opts);
       }
       ctrl.live = !!(opts && opts.live) || ctrl.live;
-      ctrl.syncMessages(messages || []);
+      ctrl.syncMessages(effective);
       return ctrl;
     },
     renderWorkflow: function (host, data, opts) {
@@ -1148,6 +1738,10 @@
         workflow: active.workflow && !active.workflow.disposed ? active.workflow.debug() : null
       };
     },
+    demoMessages: function () {
+      return DEMO_MESSAGES.map(function (m) { return Object.assign({}, m); });
+    },
+    demoTitle: DEMO_TITLE,
     disposeAll: function () {
       ["collab", "workflow"].forEach(function (k) {
         var c = active[k];

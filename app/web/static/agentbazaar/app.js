@@ -58,6 +58,7 @@
   }
   function dashboard(){
     const runs=arr(state.runs);
+    const dashTech=state.dashView==='tech';
     const docs=state.data.documents||[];
     const installations=state.data.installations||[];
     const agentsById={};[...(state.myAgents||[]),...(state.agents||[])].forEach(a=>{if(a&&a.agent_id)agentsById[a.agent_id]=a});
@@ -91,13 +92,14 @@
       return `<div class="dash-result-row" data-dash-result="${esc(r.task_id||'')}"><span class="dash-result-icon">${icon}</span><div class="dash-result-main"><b title="${esc(title)}">${esc(title.length>72?title.slice(0,72)+'…':title)}</b><p data-dash-result-summary>Loading actual output…</p><span class="dash-result-meta"><span class="status ${statusClass}">${esc(r.status||'')}</span><span>${esc(fmtDate(r.created_at||r.started_at))}</span></span></div><button class="btn subtle" data-action="nav-exec" data-id="${esc(r.task_id||'')}">View Result</button></div>`;
     }).join('');
     const resultEmpty=`<div class="dash2-empty"><b>No results yet</b><p>Completed executions will appear here with their actual answers.</p><div class="tag-row"><button class="btn subtle" data-page="executions">Execution Center</button></div></div>`;
-    const examples=['Research the latest developments in AI.','Analyze my sales database.','Find a GitHub repository and explain its architecture.','Compare two technologies using multiple agents.','Summarize my uploaded documents.'];
+    const examples=['Research a technical topic and report findings with citations.','Analyze my sales database and explain the revenue drivers.','Summarize my uploaded documents and extract the key requirements.','Inspect the available APIs and explain how to call them.','Classify an incoming support ticket and draft a grounded reply.','Plan a product launch as a step-by-step task breakdown.'];
+    if(state.dashDemo===undefined)state.dashDemo=true;
     const selOpts=runs.map(x=>`<option value="${esc(x.task_id)}">${esc(String(x.task||'').slice(0,52))} · ${esc(x.status||'')}</option>`).join('');
     const docSelect=docs.length?`<select name="documents" class="dash2-doc-select" multiple size="1" title="Knowledge sources for document questions (hold Ctrl/Cmd for several)" aria-label="Knowledge sources"><option value="" selected>Documents</option>${docs.map(d=>`<option value="${esc(d.document_id)}">${esc(d.name||d.document_id)}</option>`).join('')}</select>`:`<select name="documents" class="dash2-doc-select" disabled aria-label="Knowledge sources"><option>No documents</option></select>`;
     return `<div class="dash2">
       <section class="dash2-hero">
         <h1>Your agents. Your workflows.<br>One workspace.</h1>
-        <p>Create intelligent agents, connect tools and turn complex tasks into executable workflows.</p>
+        <p>AgentBazaar is an ontology-driven multi-agent ecosystem: discover specialist agents in the marketplace, install and configure them, connect real tools and APIs, ground answers in your documents, then coordinate real executions — every result carries its evidence and trace.</p>
         <form class="dash2-composer" id="task-form"><span class="dash2-spark" aria-hidden="true">✧</span><textarea name="task" required rows="2" aria-label="Describe the outcome you need" placeholder='Try: "Research the latest developments in AI"'></textarea><div class="dash2-composer-controls">${docSelect}<button class="dash2-send" type="submit" aria-label="Run task">➤</button></div></form>
         <div class="dash2-examples"><span>Try:</span>${examples.map(p=>`<button type="button" class="dash2-example" data-action="dash-example" data-prompt="${esc(p)}">${esc(p)}</button>`).join('')}</div>
         <div class="dash2-quick"><span>Quick Actions:</span><button type="button" class="dash2-quick-btn" data-action="dash-create-agent">+ Create an Agent</button><button type="button" class="dash2-quick-btn" data-page="marketplace">◈ Explore Agents</button><button type="button" class="dash2-quick-btn" data-page="providers">⌘ Connect an API</button><button type="button" class="dash2-quick-btn" data-page="workflows">⇢ Build a Workflow</button></div>
@@ -108,13 +110,18 @@
         <section class="panel dash2-panel"><div class="panel-head dash2-head"><h3>Recent Workflows</h3><button class="btn subtle" data-page="workflows">View All →</button></div><div class="panel-body">${workflows.length?workflowRows:workflowEmpty}</div></section>
       </div>
       <div class="dash2-grid">
-        <section class="panel dash2-panel dash-live-panel"><div class="panel-head dash2-head"><h3>Live Agent Activity</h3><span id="dash-mode" class="live-label mode-hist">HISTORICAL</span></div><div class="panel-body">
-          <div class="dash-live-grid"><div id="dash-comm-host" class="comm-host dash-graph-host"><p class="small-note">Loading communication…</p></div><div id="dash-timeline-host" class="dash-timeline"><p class="small-note">Collaboration events will appear here when an execution runs.</p></div></div>
+        <section class="panel dash2-panel dash-live-panel"><div class="panel-head dash2-head"><h3>Live Agent Collaboration</h3><span id="dash-mode" class="live-label mode-hist">HISTORICAL</span></div><div class="panel-body">
+          <p class="small-note dash-collab-blurb" id="dash-collab-blurb">A labelled demonstration plays here until you run a task or pick a recorded execution. Demonstration messages are simulated; recorded executions replay real persisted A2A events.</p>
+          <div id="dash-collab-peers" class="tag-row dash-peers" hidden></div>
+          <div class="sim3d-viewbar dash-viewbar"><span class="pill">View</span><button class="btn subtle ${dashTech?'':'primary'}" data-action="dash-view" data-view="3d">Immersive 3D</button><button class="btn subtle ${dashTech?'primary':''}" data-action="dash-view" data-view="tech">Technical graph</button><button class="btn subtle ${state.dashDemo?'primary':''}" data-action="dash-source" data-source="demo">Demonstration</button><button class="btn subtle ${state.dashDemo?'':'primary'}" data-action="dash-source" data-source="recorded">Recorded execution</button><span class="dash3d-note">Labelled simulation in demo mode; recorded view uses persisted A2A events only.</span></div>
+          <div id="dash-3d-panel" class="dash-3d-panel"${dashTech?' hidden':''}><div id="dash-3d-host" class="dash-3d-host"><p class="small-note">Preparing the 3D collaboration stage…</p></div></div>
+          <div class="dash-live-grid${dashTech?'':' no-graph'}"><div id="dash-comm-host" class="comm-host dash-graph-host"${dashTech?'':' hidden'}><p class="small-note">Loading communication…</p></div><div id="dash-timeline-host" class="dash-timeline"><p class="small-note">Collaboration events will appear here when an execution runs.</p></div></div>
           <div class="dash-live-controls"><label class="dash-live-select"><span>Execution</span><select id="dash-task-select" aria-label="Execution to visualize">${selOpts||'<option value="">No executions yet</option>'}</select></label><button class="btn subtle" data-action="dash-replay">Replay</button><button class="btn subtle" id="dash-open-trace" data-action="nav-exec" data-id="">Open execution</button><button class="btn subtle" data-page="collaboration">Full collaboration</button><span class="status stream-status-text">connecting…</span></div>
           <div id="dash-comm-inspector"><p class="small-note">Select a node, connection, or timeline event to inspect messages.</p></div>
         </div></section>
         <section class="panel dash2-panel"><div class="panel-head dash2-head"><h3>Latest Results</h3><button class="btn subtle" data-page="executions">View All →</button></div><div class="panel-body">${results.length?resultRows:resultEmpty}</div></section>
       </div>
+      ${dashScenariosPanel()}
     </div>`;
   }
   function agentCards(items,mode){if(!items.length)return `<div class="panel empty"><b>No agent records available</b>Connect the marketplace endpoint to populate this catalogue. No sample agents are being presented as real listings.</div>`;return `<div class="agent-grid">${items.map((a,i)=>`<article class="agent-card"><div class="agent-top"><div class="agent-icon">${['◈','✧','▤','◎','⬡'][i%5]}</div><div><h3>${esc(a.name||a.title||a.id||'Unnamed agent')}</h3><small>${esc(a.category||a.type||a.provider||'Agent')}</small></div></div><p>${esc(a.summary||a.description||'No description supplied by the backend.')}</p><div class="tag-row">${(a.capabilities||a.tags||[]).slice(0,3).map(t=>`<span class="tag">${esc(typeof t==='string'?t:t.name)}</span>`).join('')}</div><div class="agent-foot"><span class="rating">${esc(a.version_status||'Capability listing')}${(state.data.installations||[]).some(i=>i.agent_id===a.agent_id)?' · Installed':''}</span>${mode==='manage'?(a.version_status==='published'?`<span class="status">Published</span>`:`<button class="btn subtle" data-action="publish-agent" data-id="${esc(a.agent_id||a.id||a.name||'')}">Publish</button>`):`<button class="btn subtle" data-action="install-agent" data-id="${esc(a.agent_id||a.id||a.name||'')}">Install</button>`}<button class="btn subtle" data-action="nav-agent" data-id="${esc(a.agent_id||a.id||a.name||'')}">View details</button></div></article>`).join('')}</div>`}
@@ -1701,7 +1708,7 @@
   async function replayComm(key,taskId){
     const msgs=(state.commData[key]||{}).messages||[];
     if(!msgs.length)return;
-    const badge=document.querySelector('#'+key+'-mode')||$('#dash-mode');if(badge){badge.textContent='REPLAY';badge.className='live-label mode-replay'}
+    const demoDash=key==='dash'&&state.dashDemo;const badge=document.querySelector('#'+key+'-mode')||$('#dash-mode');if(badge&&!demoDash){badge.textContent='REPLAY';badge.className='live-label mode-replay'}
     const btn=document.querySelector('[data-action="dash-replay"]');if(btn)btn.disabled=true;
     const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
     let prev=msgs[0].timestamp?Date.parse(msgs[0].timestamp):0;
@@ -1713,7 +1720,7 @@
       if(m.sender&&m.recipient&&m.sender!==m.recipient)commPacket(key,m.sender,m.recipient);
       if(delta)await new Promise(r=>setTimeout(r,delta));
     }
-    if(badge&&(key==='collab'?state.collabTaskId===taskId:state.dashTaskId===taskId)){const live=key==='collab'?state.collabTaskId===state.dashLiveTaskId:state.dashLiveTaskId===taskId;badge.textContent=live?'● LIVE':'HISTORICAL';badge.className='live-label '+(live?'mode-live':'mode-hist')}
+    if(badge&&!demoDash&&(key==='collab'?state.collabTaskId===taskId:state.dashTaskId===taskId)){const live=key==='collab'?state.collabTaskId===state.dashLiveTaskId:state.dashLiveTaskId===taskId;badge.textContent=live?'● LIVE':'HISTORICAL';badge.className='live-label '+(live?'mode-live':'mode-hist')}
     if(btn)btn.disabled=false;
   }
   function feedAppend(item){
@@ -1740,13 +1747,16 @@
     const handleData=d=>{state._lastLiveAt=Date.now();
       if(d.type==='workflow_step')applyWorkflowStepEvent(d);
       feedAppend({source:'task',title:d.type||d.kind||'event',sub:[d.sender,d.recipient].filter(Boolean).join(' → '),time:String(d.timestamp||'').slice(11,19),taskId:d.task_id||'',agent:d.sender||'',excerpt:d.excerpt||''});
-      if(d.task_id&&d.type==='task_received'&&state.page==='dashboard'&&state.dashTaskId!==d.task_id){state.dashFollowLive=false;state.dashTaskId=d.task_id;loadDashComm(d.task_id)}
-      if(d.task_id&&d.task_id===state.dashTaskId&&d.sender&&d.recipient){
+      if(d.task_id&&d.type==='task_received'&&state.page==='dashboard'&&state.dashTaskId!==d.task_id){if(state.dashFollowLive)state.dashDemo=false;state.dashFollowLive=false;state.dashTaskId=d.task_id;loadDashComm(d.task_id)}
+      if(d.task_id&&d.task_id===state.dashTaskId&&d.sender&&d.recipient&&(!state.dashDemo||state.dashFollowLive||state.dashLiveTaskId===d.task_id)){
         state.dashLiveTaskId=d.task_id;
+        state.dashDemo=false;
         state.dashMessages=state.dashMessages||[];
         state.dashMessages.push({sender:d.sender,recipient:d.recipient,kind:d.kind||d.type,timestamp:d.timestamp,content:d.excerpt||'',task:d.excerpt||''});
         const host=$('#dash-comm-host');
         if(host){host.innerHTML=dashCommGraphHtml(state.dashMessages);const tl=$('#dash-timeline-host');if(tl)tl.innerHTML=dashTimelineHtml(state.dashMessages);commPacket('dash',d.sender,d.recipient)}
+        dashUpdateCollabHeader(state.dashMessages,state.dashTaskId);
+        dashSync3d(state.dashMessages,true);
         const badge=$('#dash-mode');if(badge){badge.textContent='● LIVE';badge.className='live-label mode-live'}
       }
       if(state.page==='collaboration'&&state.collabPending&&d.task_id&&d.sender&&d.recipient&&!state.collabTaskId){
@@ -1809,6 +1819,9 @@
       const host=$('#dash-comm-host');if(host)host.innerHTML=dashCommGraphHtml([]);
       const tl=$('#dash-timeline-host');if(tl)tl.innerHTML=dashTimelineHtml([]);
       const badge=$('#dash-mode');if(badge){badge.textContent='IDLE';badge.className='live-label mode-hist'}
+      const blurb=$('#dash-collab-blurb');if(blurb)blurb.textContent='No executions yet. Start a task from the composer above and the real agent handoffs will appear here — live while they run, and replayable afterwards from the persisted trace.';
+      const peersEl=$('#dash-collab-peers');if(peersEl){peersEl.innerHTML='';peersEl.hidden=true}
+      dashIdle3d('No executions yet');
     }
     const agentHosts=[...document.querySelectorAll('[data-dash-agent-last]')];
     if(agentHosts.length){
@@ -1865,6 +1878,74 @@
       }));
     }
   }
+  function demoScenariosData(){return [
+    {id:"market-research",title:"Technology market research report",desc:"Atlas coordinates Nova, Orion, Sage, Echo, Pixel, Vera and Athena through a simulated research cycle — the scenario playing on the stage above.",agents:["Atlas","Nova","Orion","Sage","Echo","Pixel","Vera","Athena","Nexus"],duration:"~45 sec replay",state:"Completed (simulated)",request:"Prepare a technology market research report on autonomous AI agents.",liveTask:"Research recent developments in autonomous AI agents and prepare a technology market research report with sources and limitations.",output:"Executive summary: three development areas are supported by the demonstration sources. Findings: tool-using agent frameworks, multi-agent coordination, and verification layers. One claim remains unverified and needs a stronger source. Recommendation: adopt verification before synthesis for customer-facing reports.",limits:"Simulated conversation with illustrative findings. A live run retrieves real sources and may reach different conclusions."},
+    {id:"revenue-quarter",title:"Quarterly revenue comparison",desc:"Orion queries the sample sales database and the difference between Q1 and Q2 2026 is reported in plain language.",agents:["Atlas","Orion","Athena"],duration:"Live sample query",state:"Completed (simulated walkthrough)",request:"Compare Q1 and Q2 2026 revenue using specialist agents and report the differences with evidence.",liveTask:"Compare Q1 and Q2 2026 revenue using your specialist agents and report the differences with evidence",output:"Q1 2026 revenue was 48,055.00 across 101 sales records. Q2 2026 revenue was 71,370.00 across 139 sales records. Revenue grew by 23,315.00 from Q1 2026 to Q2 2026 (48.5% higher in Q2 2026).",limits:"Figures come from the labelled sample sales database in this demo workspace, not from customer records. Run it live to execute the same query yourself."},
+    {id:"document-comparison",title:"Document comparison",desc:"Sage compares two uploaded documents and Vera flags contradictions before Athena summarizes the differences.",agents:["Sage","Vera","Athena"],duration:"~30 sec replay",state:"Completed (simulated)",request:"Compare the quarterly report and the operations memo: agreements, differences and contradictions.",liveTask:"Compare the uploaded quarterly report and operations memo. Report agreements, differences and any contradictions, citing the document sections used.",output:"Both documents agree on the Q2 growth direction. They differ on the support backlog: the memo reports three unresolved tickets while the report implies none. That contradiction is flagged for human review; section references are attached in the live evidence panel.",limits:"Sample comparison text. A live run grounds every statement in the actual uploaded documents."},
+    {id:"api-integration",title:"API integration example",desc:"Echo exercises a catalogue operation and shows the request, the response shape and error handling.",agents:["Echo","Vera"],duration:"Live catalogue call",state:"Completed (simulated)",request:"Prepare an API integration example with a real call, parameters and response handling.",liveTask:"Prepare an API integration example: execute one catalogue operation live and report the parameters used, the actual response, and how errors should be handled.",output:"Example request: fetch the USD to EUR rate. Example response: a single rate value with the source operation named. Error handling: surface provider errors verbatim, and retry with back-off after timeouts.",limits:"Example payloads are illustrative. Live runs call the real catalogue operations and report raw responses."},
+    {id:"support-triage",title:"Customer support triage",desc:"A ticket is classified against the support handbook and a grounded reply is drafted.",agents:["Atlas","Sage","Vera"],duration:"~25 sec replay",state:"Partial (simulated)",request:"Classify this ticket and draft a reply: nightly workflow timeouts on an enterprise plan, needs a fix today.",liveTask:"Classify and respond to this ticket using the support handbook: our nightly workflow times out after about 30 seconds for the third day running; we are on the enterprise plan and need this fixed today. Give the category, the priority with the handbook criterion, and a drafted reply.",output:"Category: platform incident. Priority: high, because repeated failure affects an enterprise customer. Draft reply acknowledges the outage window, states the current workaround, and commits to an update time.",limits:"Simulated triage. Live runs classify strictly from the uploaded Customer Support Handbook."},
+    {id:"code-troubleshooting",title:"Technical troubleshooting",desc:"Pixel reviews an example failure log and Vera checks the suggested resolution before Athena reports it.",agents:["Pixel","Vera","Athena"],duration:"~30 sec replay",state:"Completed (simulated)",request:"Diagnose the failing nightly job from the example log.",liveTask:"Review this supplied error log and suggest fixes with line references: a nightly workflow job times out after about 30 seconds with a stack trace. Explain the impact of each finding and mark every fix as a suggestion only; nothing should be executed.",output:"Finding: the job times out at the default limit (see the example log). Impact: three consecutive nightly failures. Suggested resolution: raise the timeout for this step and add a retry with back-off. Validation: monitor the next nightly run.",limits:"Example log and findings are illustrative; nothing was executed or modified."},
+    {id:"academic-research",title:"Academic research brief",desc:"Nova finds recent papers and Athena writes a sourced brief with unverified claims called out.",agents:["Nova","Athena"],duration:"Live paper search",state:"Completed (simulated)",request:"Summarize recent research on knowledge graphs with citations.",liveTask:"Find recent research papers on knowledge graphs and summarize the main findings with citations and limitations.",output:"Brief: recent work clusters around graph retrieval augmentation and evaluation of groundedness. Two claims are backed by the retrieved papers; one widely repeated claim could not be verified from the retrieved set.",limits:"Simulated brief. Live runs search arXiv and report only papers actually retrieved."},
+    {id:"dataset-analysis",title:"Sales dataset analysis",desc:"Orion summarizes the sample sales dataset — totals, averages and the top product — with evidence.",agents:["Orion","Athena"],duration:"Live sample query",state:"Completed (simulated walkthrough)",request:"Analyze the sample sales dataset: totals, averages and top product, with evidence.",liveTask:"Analyze the sample sales database: report total records, total revenue, average revenue per record, units sold and the top product by revenue, with evidence.",output:"240 records; 2,485 units sold; total revenue 119,425.00; average 497.60 per record. Top product: Epsilon Pump with 39,040.00 revenue.",limits:"Figures describe the labelled sample sales database seeded for demonstration, not live business data."}
+  ]}
+  function dashScenariosPanel(){
+    const items=demoScenariosData();
+    return `<section class="panel dash2-panel"><div class="panel-head dash2-head"><h3>Demonstration scenarios</h3><span class="pill">simulated · run any of them live</span></div><div class="panel-body"><p class="small-note">Curated introductions to what AgentBazaar can do. Each card is a simulated walkthrough — inspect the sample result, play it on the stage, or run the same task live and compare it against real backend events.</p><div class="dash-scen-grid">${items.map(sc=>`<article class="dash-scen-card"><h4>${esc(sc.title)}</h4><p>${esc(sc.desc)}</p><div class="tag-row">${sc.agents.map(a=>`<span class="tag">${esc(a)}</span>`).join('')}<span class="status warn">Simulated</span></div><p class="small-note">${esc(sc.duration)} · ${esc(sc.state)}</p><div class="tag-row mt8"><button class="btn subtle" data-action="dash-scenario-open" data-id="${esc(sc.id)}">Inspect sample</button><button class="btn subtle" data-action="dash-scenario-preview" data-id="${esc(sc.id)}">Play demo</button><button class="btn primary" data-action="dash-scenario-run" data-id="${esc(sc.id)}">Run live</button></div></article>`).join('')}</div></div></section>`;
+  }
+  function dashShowDemo(){
+    const demoMsgs=(window.ABScene&&window.ABScene.demoMessages)?window.ABScene.demoMessages():[];
+    const host=$('#dash-comm-host');if(host)host.innerHTML=dashCommGraphHtml(demoMsgs);
+    const tl=$('#dash-timeline-host');if(tl)tl.innerHTML=dashTimelineHtml(demoMsgs);
+    const badge=$('#dash-mode');if(badge){badge.textContent='DEMO · SIMULATED';badge.className='live-label mode-demo'}
+    const insp=$('#dash-comm-inspector');if(insp)insp.innerHTML='<p class="small-note">Demonstration messages are simulated. Select a recorded execution or run a task to inspect live events.</p>';
+    const open=$('#dash-open-trace');if(open)open.dataset.id='';
+    dashUpdateCollabHeader(demoMsgs,'');
+    dashMount3d([],false);
+  }
+  function dashIdle3d(text){
+    const h3=$('#dash-3d-host');if(!h3)return;
+    h3.innerHTML=`<div class="dash-3d-idle"><b>${esc(text)}</b><p class="small-note">Start a multi-agent task or pick an execution that has recorded A2A messages — every character, bubble and packet is driven by those persisted events.</p></div>`;
+  }
+  function dashUpdateCollabHeader(msgs,taskId){
+    const run=arr(state.runs||[]).find(t=>t.task_id===taskId)||null;
+    const name=String((run&&run.task)||'this execution');
+    const status=String((run&&run.status)||'');
+    const peers=[...new Set(msgs.flatMap(m=>[m.sender,m.recipient]).filter(Boolean))];
+    const peersEl=$('#dash-collab-peers');
+    if(peersEl){peersEl.innerHTML=peers.map(p=>`<span class="tag">${esc(p)}</span>`).join('');peersEl.hidden=!peers.length}
+    const blurb=$('#dash-collab-blurb');
+    if(blurb)blurb.textContent=state.dashDemo
+      ?`Demonstration scenario (simulated): Atlas coordinates Nova, Orion, Sage, Echo, Pixel, Vera, Nexus and Athena through a technology market research report. These messages are illustrative — run any task above to switch to live recorded events.`
+      :(!msgs.length?`No A2A messages are recorded for “${name}” yet — the stage stays idle rather than inventing activity.`:`${msgs.length} persisted A2A message(s) between ${peers.length} agent(s) for “${name}”${status?` (${status})`:''}. Characters speak, listen and move only from these recorded events.`);
+  }
+  function dashMount3d(msgs,live){
+    const h3=$('#dash-3d-host');if(!h3||state.dashView==='tech')return;
+    if(state.dashDemo){
+      if(!window.ABScene){h3.innerHTML='<p class="small-note">3D rendering is unavailable here — switch to the technical graph to inspect the same messages.</p>';return}
+      Promise.resolve(window.ABScene.renderCollab(h3,[],{live:false,variant:'dash',demo:true})).then(ctrl=>{
+        if(!ctrl&&!state._dash3dFailed){state._dash3dFailed=true;state.dashView='tech';if(state.page==='dashboard')render('dashboard')}
+      }).catch(()=>{});
+      return;
+    }
+    if(!msgs.length){dashIdle3d('No A2A messages recorded for this execution');return}
+    if(!window.ABScene){h3.innerHTML='<p class="small-note">3D rendering is unavailable here — switch to the technical graph to inspect the same messages.</p>';return}
+    Promise.resolve(window.ABScene.renderCollab(h3,msgs,{live:!!live,variant:'dash'})).then(ctrl=>{
+      if(!ctrl&&!state._dash3dFailed){state._dash3dFailed=true;state.dashView='tech';if(state.page==='dashboard')render('dashboard')}
+    }).catch(()=>{});
+  }
+  function dashSync3d(msgs,live){
+    try{
+      if(state.page!=='dashboard'||state.dashView==='tech'||!window.ABScene)return;
+      const h3=$('#dash-3d-host');if(!h3||!h3.isConnected)return;
+      const d=window.ABScene.debugAll&&window.ABScene.debugAll().collab;
+      // Only reuse the live controller when it is the dashboard's own variant
+      // mounted on this exact host; otherwise remount (renderCollab disposes a
+      // stale stage from the collaboration page).
+      const wantDemo=!!state.dashDemo;
+      if(d&&d.variant==='dash'&&d.host===h3&&wantDemo===!!d.demo)window.ABScene.syncCollab(msgs,{live:!!live,variant:'dash',demo:wantDemo});
+      else dashMount3d(msgs,live);
+    }catch(e){}
+  }
   async function loadDashComm(taskId){
     state.dashTaskId=taskId;
     const host=$('#dash-comm-host');if(!host)return;
@@ -1873,11 +1954,18 @@
       const r=await fetch(API+'/api/tasks/'+encodeURIComponent(taskId)+'/messages',{credentials:'same-origin',headers:{Accept:'application/json'}});
       const msgs=r.ok?arr(await r.json()):[];
       state.dashMessages=msgs;
+      const liveNow=state.dashLiveTaskId===taskId;
+      if(state.dashDemo&&!liveNow){
+        dashShowDemo();
+        return;
+      }
       host.innerHTML=dashCommGraphHtml(msgs);
       const tl=$('#dash-timeline-host');if(tl)tl.innerHTML=dashTimelineHtml(msgs);
-      const badge=$('#dash-mode');if(badge){const live=state.dashLiveTaskId===taskId;badge.textContent=live?'● LIVE':'HISTORICAL';badge.className='live-label '+(live?'mode-live':'mode-hist')}
-      const insp=$('#dash-comm-inspector');if(insp)insp.innerHTML='<p class="small-note">Select a node or connection to inspect messages.</p>';
+      const badge=$('#dash-mode');if(badge){badge.textContent=liveNow?'● LIVE':'HISTORICAL';badge.className='live-label '+(liveNow?'mode-live':'mode-hist')}
+      const insp=$('#dash-comm-inspector');if(insp)insp.innerHTML='<p class="small-note">Select a node, connection, or timeline event to inspect messages.</p>';
       const open=$('#dash-open-trace');if(open)open.dataset.id=taskId;
+      dashUpdateCollabHeader(msgs,taskId);
+      dashMount3d(msgs,liveNow);
     }catch(e){host.innerHTML='<p class="small-note">'+esc(e.message)+'</p>'}
   }
   function ragPage(){
@@ -2219,6 +2307,7 @@
     const uidById={};nodes.forEach((n,i)=>{uidById[n.id]='n'+(i+1)});
     state.studio.nodes=nodes.map((n,i)=>({uid:uidById[n.id],type:n.type||'agent',installation_id:n.installation_id||'',config:(n.config&&typeof n.config==='object')?JSON.parse(JSON.stringify(n.config)):{},depends_on:(n.depends_on||[]).map(d=>uidById[d]).filter(Boolean),require_approval:!!n.require_approval,retries:n.retries??0,x:(n.position&&isFinite(n.position.x))?Number(n.position.x):40+i*215,y:(n.position&&isFinite(n.position.y))?Number(n.position.y):40+(i%3)*120}));
     state.studio.seq=nodes.length;state.studio.selected=null;state.studio.pendingFrom=null;
+    state.studio.loadedFrom=wf.workflow_id||null;
     const nameEl=$('#studio-name');if(nameEl)nameEl.value=wf.name||'';
     renderStudio();renderStudioConfig();
     if(window.ABRete&&window.ABRete.fit)window.ABRete.fit();
@@ -2252,7 +2341,7 @@
       const now=Date.now();
       if(state._lastLiveAt&&now-state._lastLiveAt<8000)return;
       const targets=[];
-      if(state.page==='dashboard')targets.push(['dash',state.dashMessages]);
+      if(state.page==='dashboard'&&!state.dashDemo)targets.push(['dash',state.dashMessages]);
       if(state.page==='collaboration')targets.push(['collab',state.collabMessages]);
       targets.forEach(([key,msgs])=>{
         if(!msgs||!msgs.length)return;
@@ -2374,10 +2463,22 @@
       else if(act==='comm-edge'){const d=state.commData[actEl.dataset.key];if(d){const ms=d.messages.filter(m=>m.sender===actEl.dataset.from&&m.recipient===actEl.dataset.to);commInspect(actEl.dataset.key,actEl.dataset.from+' → '+actEl.dataset.to,ms)}}
       else if(act==='comm-msg'){const d=state.commData[actEl.dataset.key];const m=d&&d.messages[Number(actEl.dataset.idx)];if(m)showDetail(m.sender+' → '+m.recipient,`<div class="kv-grid"><span><label>Kind</label><b>${esc(m.kind||'—')}</b></span><span><label>Time</label><b>${esc((m.timestamp||'').slice(0,19).replace('T',' '))}</b></span><span><label>Message ID</label><b>${esc(m.message_id||'—')}</b></span><span><label>Task</label><b>${esc(m.task_id||'—')}</b></span></div><p>${esc(String(m.content||m.message||m.task||m.body||'(no body recorded)'))}</p>`)}
       else if(act==='dash-example'){const ta=document.querySelector('#task-form textarea[name="task"]');if(ta){ta.value=actEl.dataset.prompt||'';ta.focus()}}
+      else if(act==='dash-scenario-open'){const sc=demoScenariosData().find(x=>x.id===actEl.dataset.id);if(sc)showDetail(sc.title,`<p class="small-note">Simulated demonstration execution · ${esc(sc.duration)} · ${esc(sc.state)}</p><h3>Request</h3><p>${esc(sc.request)}</p><h3>Participating agents</h3><div class="tag-row">${sc.agents.map(a=>`<span class="tag">${esc(a)}</span>`).join('')}</div><h3>Illustrative result</h3><p class="preline">${esc(sc.output)}</p><h3>Limitations</h3><p>${esc(sc.limits)}</p><div class="tag-row mt8"><button class="btn subtle" data-action="dash-scenario-preview" data-id="${esc(sc.id)}">Play in 3D demonstration</button><button class="btn primary" data-action="dash-scenario-run" data-id="${esc(sc.id)}">Run this task live</button></div>`)}
+      else if(act==='dash-scenario-preview'){state.dashDemo=true;document.querySelector('.detail-overlay')?.remove();const showDemo=()=>{const p=document.querySelector('.dash-live-panel');if(p)p.scrollIntoView({behavior:'smooth',block:'start'});dashShowDemo()};if(state.dashView==='tech'){state.dashView='3d';render('dashboard');setTimeout(showDemo,80)}else showDemo();toast('Showing the simulated demonstration scenario')}
+      else if(act==='dash-scenario-run'){const sc=demoScenariosData().find(x=>x.id===actEl.dataset.id);if(sc){document.querySelector('.detail-overlay')?.remove();state.dashDemo=false;const ta=document.querySelector('#task-form textarea[name="task"]');const form=document.querySelector('#task-form');if(ta)ta.value=sc.liveTask;if(form){window.scrollTo({top:0,behavior:'smooth'});if(form.requestSubmit)form.requestSubmit();else form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))}}}
       else if(act==='dash-create-agent'){navigate('my-agents');setTimeout(()=>{const rb=document.querySelector('[data-action="open-create-agent"]');if(rb)rb.click()},700)}
       else if(act==='dash-wf-view'){const latest=(state.dashWfLatest||{})[actEl.dataset.id];if(latest&&(latest.workflow_run_id||latest.id)){navigate('workflowRunDetail',latest.workflow_run_id||latest.id)}else{state.selectedWorkflow=actEl.dataset.id;state._wfFor=null;await loadWfRuns(actEl.dataset.id);state._wfFor=actEl.dataset.id;render('workflows')}}
-      else if(act==='dash-replay'){replayComm('dash',state.dashTaskId)}
-      else if(act==='feed-task'){if(actEl.dataset.task){state.dashTaskId=actEl.dataset.task;const s=$('#dash-task-select');if(s)s.value=actEl.dataset.task;loadDashComm(actEl.dataset.task)}}
+      else if(act==='dash-replay'){
+        if(state.dashView!=='tech'){
+          const bar=document.querySelector('#dash-3d-host .sim3d-controls');
+          const btns=bar?bar.querySelectorAll('.sim3d-btn'):[];
+          if(btns.length>=3){btns[2].click();return}
+        }
+        replayComm('dash',state.dashTaskId)
+      }
+      else if(act==='dash-view'){state.dashView=actEl.dataset.view;render('dashboard')}
+      else if(act==='dash-source'){state.dashDemo=actEl.dataset.source==='demo';document.querySelectorAll('[data-action="dash-source"]').forEach(b=>b.classList.toggle('primary',b.dataset.source===actEl.dataset.source));if(state.dashDemo)dashShowDemo();else loadDashComm(state.dashTaskId||'')}
+      else if(act==='feed-task'){state.dashDemo=false;if(actEl.dataset.task){state.dashTaskId=actEl.dataset.task;const s=$('#dash-task-select');if(s)s.value=actEl.dataset.task;loadDashComm(actEl.dataset.task)}}
       else if(act==='doc-chunks'){const r=await fetch(API+'/api/documents/'+encodeURIComponent(actEl.dataset.id)+'/chunks',{credentials:'same-origin',headers:{Accept:'application/json'}});const d=r.ok?await r.json():{};const chs=Array.isArray(d.chunks)?d.chunks:arr(d);showDetail('Document chunks',chs.length?chs.map(c=>`<div class="setting-row"><span><b>Chunk ${esc(c.chunk_index??'')}</b><small>${esc(String(c.text||'').slice(0,400))}</small></span></div>`).join(''):'<p class="small-note">No chunks returned.</p>')}
       else if(act==='coll-delete'){const dr=await fetch(API+'/api/knowledge-collections/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('Collection could not be deleted ('+dr.status+')');toast('Collection deleted');await loadData();render('documents')}
       else if(act==='tool-to-workflow'){const toolId=actEl.dataset.id;const uid='n'+(++state.studio.seq);state.studio.nodes.push({uid,type:'tool',installation_id:'',config:{tool_id:toolId,params:{}},depends_on:[],require_approval:false,retries:0,x:40+state.studio.nodes.length*215,y:40+(state.studio.nodes.length%3)*120});state.studio.selected=uid;toast('Tool node added to the Workflow Studio canvas — connect it, then save');navigate('workflows');renderStudioConfig()}
@@ -2404,7 +2505,7 @@
       else if(act==='apispec-execute'){const id=state.apiSpecDetail&&state.apiSpecDetail.spec&&state.apiSpecDetail.spec.spec_id;if(!id){toast('Open a specification first',true);return}const params=apiSpecParams();if(params===null)return;try{const d=await post('/api/api-specs/'+encodeURIComponent(id)+'/execute',{operation_id:actEl.dataset.op,params});const host=$('#apispec-result');if(host)host.innerHTML=`<div class="trivyn-code mt16"><header><span>${esc(actEl.dataset.op||'')} — HTTP ${esc(d.status_code??'—')}</span><span>${d.ok?'ok':'failed'}</span></header><pre>${esc(JSON.stringify(d.error?{error:d.error}:d.data,null,2))}</pre></div>`}catch(e){toast(e.message,true)}}
       else if(act==='apispec-convert'){const id=state.apiSpecDetail&&state.apiSpecDetail.spec&&state.apiSpecDetail.spec.spec_id;if(!id){toast('Open a specification first',true);return}try{const d=await post('/api/api-specs/'+encodeURIComponent(id)+'/operations/'+encodeURIComponent(actEl.dataset.op)+'/tool',{});toast('Tool created: '+((d.tool&&d.tool.tool_id)||''));await loadData();await openApiSpec(id)}catch(e){toast(e.message,true)}}
       else if(act==='mcpreg-search'){const q=(($('#mcpreg-q')&&$('#mcpreg-q').value)||'').trim();try{const r=await fetch(API+'/api/mcp/registry/search?q='+encodeURIComponent(q)+'&limit=12',{credentials:'same-origin',headers:{Accept:'application/json'}});const d=await r.json();if(!r.ok)throw new Error(d.detail||('Registry search failed ('+r.status+')'));const host=$('#mcpreg-results');if(host)host.innerHTML=(d.results||[]).length?`<div class="table-wrap mt16"><table class="table"><thead><tr><th>MCP server</th><th>Version</th><th>Transport</th><th>Package</th></tr></thead><tbody>${d.results.map(x=>`<tr><td><b>${esc(x.title||x.name)}</b><small>${esc(x.name||'')} — ${esc(x.description||'')}</small></td><td>${esc(x.version||'')}</td><td>${(x.transports||[]).map(t=>`<span class="pill">${esc(t)}</span>`).join(' ')||'—'}</td><td><small>${esc(((x.packages||[])[0]||{}).identifier||'')}</small></td></tr>`).join('')}</tbody></table></div>`:'<p class="small-note mt16">No servers matched in the MCP Registry.</p>'}catch(e){toast(e.message,true)}}
-      else if(act==='studio-clear'){state.studio.nodes=[];state.studio.selected=null;state.studio.pendingFrom=null;renderStudio();renderStudioConfig()}
+      else if(act==='studio-clear'){state.studio.nodes=[];state.studio.selected=null;state.studio.pendingFrom=null;state.studio.loadedFrom=null;renderStudio();renderStudioConfig()}
       else if(act==='studio-zoom-in'){if(window.ABRete&&window.ABRete.zoomBy&&window.ABRete.zoomBy(1.15))return;state.studio.zoom=Math.min(1.6,(state.studio.zoom||1)*1.15);renderStudio()}
       else if(act==='studio-zoom-out'){if(window.ABRete&&window.ABRete.zoomBy&&window.ABRete.zoomBy(1/1.15))return;state.studio.zoom=Math.max(0.5,(state.studio.zoom||1)/1.15);renderStudio()}
       else if(act==='studio-load'){const wf=(state.data.workflows||[]).find(w=>w.workflow_id===actEl.dataset.id);if(wf)studioLoad(wf);document.querySelector('.studio-canvas')?.scrollIntoView({behavior:'smooth',block:'center'})}
@@ -2502,7 +2603,7 @@
       else if(act==='wf-validate'){const vr=await post('/api/workflows/'+encodeURIComponent(actEl.dataset.id)+'/validate',{});toast(vr.valid?'Workflow is valid':'Workflow issues: '+((vr.errors||[]).join('; ')||'invalid'),!vr.valid)}
       else if(act==='wf-duplicate'){const w=(state.data.workflows||[]).find(x=>x.workflow_id===actEl.dataset.id);if(!w){toast('Workflow not found',true);return}await post('/api/workflows/graph',{name:(w.name||'Workflow')+' (copy)',graph:w.graph||{nodes:[]}});toast('Workflow duplicated');await loadData();render('workflows')}
       else if(act==='wf-rerun'){const rr=await post('/api/workflow-runs/'+encodeURIComponent(actEl.dataset.id)+'/replay',{});const nid=(rr.run||{}).workflow_run_id;toast('Run again started');document.querySelector('.detail-overlay')?.remove();if(nid)navigate('workflowRunDetail',nid);else{await loadWfRuns(state.selectedWorkflow);render('workflows')}}
-      else if(act==='wf-select'){state.selectedWorkflow=actEl.dataset.id;state._wfFor=null;await loadWfRuns(actEl.dataset.id);state._wfFor=actEl.dataset.id;render('workflows')}
+      else if(act==='wf-select'){state.selectedWorkflow=actEl.dataset.id;state._wfFor=null;await loadWfRuns(actEl.dataset.id);state._wfFor=actEl.dataset.id;render('workflows');const wfsel=(state.data.workflows||[]).find(w=>w.workflow_id===actEl.dataset.id);if(wfsel&&state.studio.loadedFrom!==wfsel.workflow_id&&(!state.studio.nodes.length||confirm('Replace the unsaved canvas nodes with "'+String(wfsel.name||wfsel.workflow_id)+'"?')))studioLoad(wfsel)}
       else if(act==='wf-run-open'){showWfRunForm(actEl.dataset.id,actEl.dataset.name||'')}
       else if(act==='wf-demo-explore'){const wf=(state.data.workflows||[]).find(w=>w.workflow_id===actEl.dataset.id);if(!wf){toast('Scenario not found',true);return}state.selectedWorkflow=wf.workflow_id;state._wfFor=wf.workflow_id;document.querySelector('.studio2')?.scrollIntoView({behavior:'smooth',block:'start'});await loadWfRuns(wf.workflow_id);state._wfFor=wf.workflow_id;render('workflows');toast('Demo scenario opened — inspect its steps, then Run live')}
       else if(act==='wf-demo-inspect'){const wf=(state.data.workflows||[]).find(w=>w.workflow_id===actEl.dataset.id);if(!wf){toast('Scenario not found',true);return}const m=(wf.graph||{}).metadata||{};const nodes=((wf.graph||{}).nodes)||[];const types=nodes.map(n=>esc(n.type||'agent')).join(' → ');showDetail('Demo scenario · '+(wf.name||wf.workflow_id),`<div class="tag-row mb8"><span class="demo-badge">Demo</span><span class="mode-badge ${m.execution_mode==='live'?'live':'sim'}">${m.execution_mode==='live'?'Live':'Simulated'}</span></div><p>${esc(m.summary||'Saved workflow scenario.')}</p><div class="kv-grid"><span><label>Scenario id</label><b>${esc(m.demo_scenario_id||'—')}</b></span><span><label>Source type</label><b>${esc(m.source_type||'saved workflow')}</b></span><span><label>Execution mode</label><b>${m.execution_mode==='live'?'Live — real backend run':'Simulated'}</b></span><span><label>Steps</label><b>${nodes.length} (${types})</b></span></div><p class="small-note mt8">Suggested input</p><p class="preline">${esc(m.suggested_input||'—')}</p><div class="tag-row mt8"><button class="btn primary" data-action="wf-run-open" data-id="${esc(wf.workflow_id)}" data-name="${esc(wf.name||'')}">Run live</button><button class="btn subtle" data-action="wf-demo-result" data-id="${esc(wf.workflow_id)}">Inspect result</button></div>`)}
@@ -2580,7 +2681,7 @@
       const cb0=$('#collab-mode');if(cb0){cb0.textContent='● LIVE';cb0.className='live-label mode-live'}
       try{const result=await post('/api/coordinator/run',{task,document_ids,team_id:String(fd.get('team')||'')||undefined});toast('Collaboration started: '+(result.status||''));state.collabPending=false;state.collabTaskId=result.task_id;await loadData();initCollab()}catch(err){state.collabPending=false;state.collabTaskId=null;const cb1=$('#collab-mode');if(cb1){cb1.textContent='HISTORICAL';cb1.className='live-label mode-hist'}toast(`Collaboration could not start: ${err.message}`,true)}return}
     if(e.target.id==='dash-followup-form'||e.target.id==='exec-followup-form'){e.preventDefault();const q=String(new FormData(e.target).get('followup')||'').trim();if(!q)return;const prev=e.target.dataset.prev||'';try{const result=await post('/api/tasks',{task:q,follow_up_task_id:prev||undefined});toast('Follow-up submitted: '+(result.status||''));state.dashAnswer=result;await loadData();if(e.target.id==='exec-followup-form'){navigate('executionDetail',result.task_id)}else{render('dashboard')}}catch(err){toast(`Follow-up could not be submitted: ${err.message}`,true)}return}
-    if(e.target.id==='task-form'){e.preventDefault();state.dashFollowLive=true;const task=String(new FormData(e.target).get('task')||'').trim();const low=task.toLowerCase();
+    if(e.target.id==='task-form'){e.preventDefault();state.dashDemo=false;state.dashFollowLive=true;const task=String(new FormData(e.target).get('task')||'').trim();const low=task.toLowerCase();
       const verbHit=/\b(find|search|look|show|need|want|install)\b/.test(low);
       const apiIntent=verbHit&&/\bapis?\b/.test(low)&&(!/\bagents?\b/.test(low)||low.indexOf('api')<low.indexOf('agent'));
       // Discovery routing only when "agent" is the object being sought
@@ -2595,7 +2696,7 @@
       if(toolIntent){state.toolQuery=task;state.toolPage=0;state.provTab='tools';navigate('providers');toast('Opened the API Marketplace Tools tab — refine your search there if needed.');return}
       try{const result=await post('/api/tasks',{input:task,task,document_ids:[...new FormData(e.target).getAll('documents')].map(String).filter(Boolean)});state.dashAnswer=result;toast('Task submitted: '+(result.status||''));await loadData();if(state.page==='dashboard')render('dashboard');else render('executions')}catch(err){toast(`Task could not be submitted: ${err.message}`,true)}}
   });
-  document.addEventListener('change',async e=>{const id=e.target.id;if(id==='exec-status-filter'){state.execStatus=e.target.value;render('executions')}else if(id==='collab-task-select'){loadCollabComm(e.target.value)}else if(id==='tool-exec-filter'){state.toolExec=e.target.value;state.toolPage=0;render(state.page)}else if(id==='tool-health-filter'){state.toolHealthF=e.target.value;state.toolPage=0;render(state.page)}else if(id==='dash-task-select'){loadDashComm(e.target.value)}else if(id==='feed-source'){applyFeedFilters()}else if(id==='my-status-filter'){state.myStatus=e.target.value;state.myPage=0;if(id==='my-status-filter'&&e.target.value==='archived')await loadArchivedAgents();render('my-agents')}else if(id==='my-category-filter'){state.myCategory=e.target.value;state.myPage=0;render('my-agents')}else if(id==='my-sort'){state.mySort=e.target.value;state.myPage=0;render('my-agents')}else if(id==='eval-agent'){loadEvalVersions(e.target.value)}});
+  document.addEventListener('change',async e=>{const id=e.target.id;if(id==='exec-status-filter'){state.execStatus=e.target.value;render('executions')}else if(id==='collab-task-select'){loadCollabComm(e.target.value)}else if(id==='tool-exec-filter'){state.toolExec=e.target.value;state.toolPage=0;render(state.page)}else if(id==='tool-health-filter'){state.toolHealthF=e.target.value;state.toolPage=0;render(state.page)}else if(id==='dash-task-select'){state.dashDemo=false;loadDashComm(e.target.value)}else if(id==='feed-source'){applyFeedFilters()}else if(id==='my-status-filter'){state.myStatus=e.target.value;state.myPage=0;if(id==='my-status-filter'&&e.target.value==='archived')await loadArchivedAgents();render('my-agents')}else if(id==='my-category-filter'){state.myCategory=e.target.value;state.myPage=0;render('my-agents')}else if(id==='my-sort'){state.mySort=e.target.value;state.myPage=0;render('my-agents')}else if(id==='eval-agent'){loadEvalVersions(e.target.value)}});
   document.addEventListener('input',e=>{
     if(e.target.id==='mkt-q'){const m=mktState();clearTimeout(m._t);m._t=setTimeout(()=>{m.q=e.target.value.trim();m.page=1;mktFetch(false)},300)}
     if(e.target.id==='agent-filter'||e.target.id==='agent-category'||e.target.id==='agent-cap-filter'){const q=(($('#agent-filter')||{}).value||'').toLowerCase();const c=($('#agent-category')||{}).value||'';const capq=(($('#agent-cap-filter')||{}).value||'').toLowerCase();const host=$('#agent-results');if(host)host.innerHTML=agentCards(state.agents.filter(a=>(!c||a.category===c)&&(!capq||(a.capabilities||[]).join(' ').toLowerCase().includes(capq))&&JSON.stringify(a).toLowerCase().includes(q)),'install')}

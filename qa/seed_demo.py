@@ -18,7 +18,7 @@ from pathlib import Path
 import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
-DEMO_EMAIL = "supervisor@agentbazaar.local"
+DEMO_EMAIL = "maria@agentbazaar.local"
 DEMO_PASSWORD = "DemoPass12345!"
 DEMO_NAME = "Demo Workspace"
 DOCS = [

@@ -152,8 +152,8 @@ speech bubble, and the DAG drew the node in red
 
 ## 6. Demo account (verified, survives restart)
 
-* Email `supervisor@agentbazaar.local`, password `DemoPass12345!`
-* Workspace `ws_f7d4fbd99fe74dd6`
+* Email `maria@agentbazaar.local`, password `DemoPass12345!`
+* Workspace `ws_7cfc7ff72c9b7f4b` ("Maria's workspace")
 * Documents: `quarterly_report_q4.txt` (`doc_95a8ccad7d57`), `operations_memo_jan2027.txt` (`doc_4b4caeba324e`)
 * Database: `sample_sales.db` (240 rows, 5 products, 12 months of 2026)
 * Installed agents: Document Intelligence, Data Analyst, Research Agent, plus the custom **Margin Risk Analyst** (`agent_9f8c78a8eba67ff2`)

@@ -201,7 +201,10 @@ class UniversitySQLProvider(BaseProvider):
     # so stale totals answers for those questions must not be replayed.
     # v5: open-ended analysis wording ("analyze performance", "find problems")
     # now returns the product and month breakdowns instead of a single totals row.
-    cache_version = 6
+    # v7: quarter-comparison questions ("compare Q1 and Q2 2026 revenue") now
+    # return one row per requested quarter instead of whole-table totals, so
+    # stale totals answers for those questions must not be replayed.
+    cache_version = 7
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -229,6 +232,36 @@ class UniversitySQLProvider(BaseProvider):
                     f"Column '{measure}' does not exist in the available dataset "
                     "(sales: product, month, units, revenue). No statistics were substituted."
                 )
+        # Quarter questions ("compare Q1 and Q2 2026 revenue", "revenue in
+        # Q1 2026") must aggregate per requested quarter, never whole-table
+        # totals: return one row per quarter with a plain "Q1 2026" label.
+        quarter_nums: list[int] = [int(m.group(1)) for m in re.finditer(r"\bq([1-4])\b", lowered)]
+        for word, num in (("first", 1), ("second", 2), ("third", 3), ("fourth", 4)):
+            if re.search(rf"\b{word}\s+quarter\b", lowered) and num not in quarter_nums:
+                quarter_nums.append(num)
+        if quarter_nums and (
+            len(set(quarter_nums)) > 1
+            or re.search(r"\b(compare|comparison|difference|between|versus|vs|growth|change)\b", lowered)
+            or re.search(r"\bq[1-4]\s+20\d\d\b", lowered)
+        ):
+            ranges = {1: (1, 3), 2: (4, 6), 3: (7, 9), 4: (10, 12)}
+            wanted = sorted(set(quarter_nums))
+            period_case = "CASE " + " ".join(
+                f"WHEN CAST(substr(month, 6, 2) AS INT) BETWEEN {ranges[n][0]} AND {ranges[n][1]} "
+                f"THEN 'Q{n} ' || substr(month, 1, 4)"
+                for n in wanted
+            ) + " END AS period"
+            months = sorted({m for n in wanted for m in range(ranges[n][0], ranges[n][1] + 1)})
+            where_parts = [f"CAST(substr(month, 6, 2) AS INT) IN ({', '.join(str(m) for m in months)})"]
+            year_match = re.search(r"\b(20\d\d)\b", lowered)
+            if year_match:
+                where_parts.append(f"substr(month, 1, 4) = '{year_match.group(1)}'")
+            return [(
+                "quarter",
+                f"SELECT {period_case}, COUNT(*) AS records, SUM(units) AS units, "
+                "SUM(revenue) AS total_revenue, ROUND(AVG(revenue), 2) AS avg_revenue "
+                f"FROM sales WHERE {' AND '.join(where_parts)} GROUP BY period ORDER BY period",
+            )]
         queries: list[tuple[str, str]] = []
         analysis = bool(
             re.search(r"\b(performance|analy[sz]e|analysis|problems?|issues?|declin\w*|improv\w*)\b", lowered)

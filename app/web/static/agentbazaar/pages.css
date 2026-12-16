@@ -695,6 +695,11 @@ body{background:var(--canvas)!important;color:var(--ink)!important}
 .bar-fill{fill:var(--emerald)!important}
 .switch.on{background:var(--emerald)!important}
 .live-label{background:#EAF3ED!important;color:var(--emerald)!important}
+.live-label.mode-demo{background:#FBF3DF!important;color:#8A6D1F!important;border:1px solid #E3CF9A!important}
+.dash-scen-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.dash-scen-card{background:var(--card,#fff);border:1px solid var(--line,#E2E8E0);border-radius:14px;padding:14px 16px}
+.dash-scen-card h4{margin:0 0 6px;font-size:15px}
+.dash-scen-card p{margin:0 0 8px;color:var(--muted,#5c6b60);font-size:13px;line-height:1.45}
 .eyebrow{color:var(--forest)!important}
 .sidebar .text-button{color:#A9D6BA!important}
 .dash-network .comm-host{min-height:180px!important}
@@ -983,6 +988,19 @@ small,.small-note{color:#68716C}
 .dash-timeline-main small{display:block;color:#68716C;font-size:11px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dash-timeline-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 .dash-timeline-side time{color:#98A29A;font-size:10px;font-variant-numeric:tabular-nums}
+.dash-collab-blurb{margin:0 0 8px}
+.dash-peers{margin-bottom:10px}
+.dash-peers[hidden]{display:none}
+.dash-viewbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.dash-viewbar .dash3d-note{margin-left:auto;color:#68716C;font-size:12px}
+.dash-3d-panel{margin-bottom:12px}
+.dash-3d-panel[hidden]{display:none}
+.dash-3d-host{min-height:150px}
+.dash-3d-host .sim3d-mount{height:400px}
+.dash-3d-idle{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:20px 16px;border:1px dashed #E5E7E2;border-radius:12px;background:#FBFBF8}
+.dash-live-grid.no-graph{grid-template-columns:minmax(0,1fr)}
+.dash-live-grid #dash-comm-host[hidden]{display:none}
+@media(max-width:760px){.dash-3d-host .sim3d-mount{height:300px}}
 .dash-live-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px;border-top:1px solid #EEF0EA;padding-top:12px;min-width:0}
 .dash-live-select{display:flex;align-items:center;gap:7px;color:#68716C;font-size:11px;font-weight:700;min-width:0}
 .dash-live-select select{max-width:230px}
