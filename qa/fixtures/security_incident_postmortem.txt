@@ -1,0 +1,6 @@
+Postmortem: API key exposure in staging logs, 12 March 2027
+Duration: 3 hours 20 minutes. Severity: medium. Customer data exposed: none.
+Cause: a debug log line printed an environment variable used only in staging.
+Detection: secret scanning alert on the repository within 9 minutes.
+Response: key rotated, log line removed, secret scanning enforced on all branches.
+Action items: add staging secrets to the rotation calendar; restrict log access to on-call engineers.

@@ -1491,9 +1491,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(
                 status_code=422, detail={"message": "Workflow needs changes before it can be saved.", "errors": errors}
             )
+        # Keep optional scenario metadata attached to the saved graph (for
+        # example is_demo / execution_mode / demo_scenario_id / source_type).
+        graph_payload: dict[str, Any] = {"nodes": ordered}
+        raw_meta = (payload.get("graph") or {}).get("metadata") if isinstance(payload.get("graph"), dict) else None
+        if isinstance(raw_meta, dict) and raw_meta:
+            graph_payload["metadata"] = {
+                str(k): v for k, v in raw_meta.items() if isinstance(k, str) and isinstance(v, (str, bool, int, float))
+            }
         try:
             workflow = state.platform.create_workflow_graph(
-                str(user["user_id"]), workspace_id, str(payload.get("name", "")), {"nodes": ordered}
+                str(user["user_id"]), workspace_id, str(payload.get("name", "")), graph_payload
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

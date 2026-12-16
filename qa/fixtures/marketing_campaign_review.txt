@@ -1,0 +1,6 @@
+Campaign review: Spring Refresh 2027
+Budget spent: 84,000 EUR. Revenue attributed: 312,000 EUR. Return on ad spend: 3.7.
+Email channel produced 38% of attributed revenue at 22% of spend.
+Paid social cost per acquisition rose from 11.20 EUR to 14.80 EUR.
+Landing page variant B converted 5.4%, variant A converted 3.9%.
+Recommendation: shift 20% of paid social budget to email retention flows and keep variant B.

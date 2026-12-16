@@ -1,0 +1,7 @@
+Product roadmap 2027
+Q1: saved shopping lists, one-page checkout, address autocomplete.
+Q2: subscription delivery for consumables, warehouse stock alerts.
+Q3: mobile app push notifications and barcode returns.
+Q4: marketplace integration for third-party sellers.
+Success measures: checkout completion above 72%, subscription retention above 80% at month three.
+Dependencies: payment provider migration and the new search service.

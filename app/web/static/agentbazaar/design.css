@@ -313,3 +313,21 @@ body.dark-page .live-label{background:rgba(124,140,255,.16);border-color:rgba(12
 .state-ok{border-style:solid;background:#F3F8F4;border-color:#D7E7DB}
 .state-err{border-style:solid;background:#FBF3F2;border-color:#EEDBD9}
 .state-err .ic-28{color:var(--ab-fail)}
+
+/* ---------- Demo scenario cards (labelled demo data) ---------- */
+.demo-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--ab-soft);color:var(--ab-forest);border:1px solid #CBDDD0;vertical-align:middle;margin-right:6px}
+.mode-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--ab-line);background:var(--ab-neutral);color:var(--ab-text-2)}
+.mode-badge::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.mode-badge.live{background:#EDF6F0;border-color:#CBE2D3;color:var(--ab-ok)}
+.mode-badge.live::before{animation:livePulse 1.6s ease-in-out infinite}
+.mode-badge.sim{background:#FBF5E8;border-color:#EBDDBF;color:var(--ab-warn)}
+.demo-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-bottom:8px}
+.demo-card{background:var(--ab-surface);border:1px solid var(--ab-line);border-radius:var(--ab-r);padding:14px 15px;display:flex;flex-direction:column;gap:7px;box-shadow:var(--shadow-sm);transition:box-shadow .2s ease,border-color .2s ease,transform .2s ease}
+.demo-card:hover{box-shadow:var(--shadow);border-color:#CBDDD0;transform:translateY(-1px)}
+.demo-card h4{margin:0;font-size:13.5px;font-weight:700;color:var(--ab-text);letter-spacing:-.01em}
+.demo-card p{margin:0;font-size:12px;line-height:1.5;color:var(--ab-text-2)}
+.demo-card-top{display:flex;align-items:center;gap:6px}
+.demo-card-top .demo-badge{margin-right:0}
+.demo-actions{margin-top:auto;padding-top:4px}
+.demo-actions .btn{padding:6px 10px;font-size:11.5px}
+.section-title .small-note{text-transform:none;letter-spacing:0;font-weight:500;margin-left:8px}

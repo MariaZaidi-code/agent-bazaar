@@ -105,12 +105,15 @@
     var clothDark = mat(new THREE.Color(colorHex).multiplyScalar(0.62).getHex(), 0.85);
     var dark = mat(0x2b2f2c, 0.6);
 
-    // legs + feet
-    [-0.11, 0.11].forEach(function (x) {
-      var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.52, 10), clothDark);
-      leg.position.set(x, 0.26, 0); leg.castShadow = true; body.add(leg);
+    // legs + feet on hip pivots so characters can walk
+    var legs = {};
+    [-0.11, 0.11].forEach(function (x, i) {
+      var hip = new THREE.Group(); hip.position.set(x, 0.54, 0); body.add(hip);
+      var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.5, 10), clothDark);
+      leg.position.y = -0.26; leg.castShadow = true; hip.add(leg);
       var foot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.2), dark);
-      foot.position.set(x, 0.025, 0.045); foot.castShadow = true; body.add(foot);
+      foot.position.set(0, -0.525, 0.045); foot.castShadow = true; hip.add(foot);
+      legs[i ? "R" : "L"] = hip;
     });
     // torso (tapered) + chest badge
     var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.27, 0.62, 14), cloth);
@@ -244,8 +247,9 @@
     return {
       name: name, role: roleLabel, root: root, body: body, headG: headG,
       eyeL: eyeL, eyeR: eyeR, browL: browL, browR: browR, mouth: mouth, mouthOpen: mouthOpen,
-      armL: armL, armR: armR, ring: ringMesh, desk: desk,
+      armL: armL, armR: armR, legL: legs.L, legR: legs.R, ring: ringMesh, desk: desk,
       state: "idle", prevState: "", targetYaw: 0, yaw: 0, focusPos: null,
+      walkTarget: null, walking: false, walkSpeed: 1.9, _returnHome: false,
       phase: ph, nextBlink: 1 + hash01(name + "b") * 3, blinkT: 0,
       stateT: 0, celebrateT: 0, bubbleEl: null, basePos: new THREE.Vector3(), stepT: 0
     };
@@ -268,6 +272,21 @@
   function poseCharacter(c, t, reduced, dt) {
     c.stateT += dt;
     var ph = c.phase;
+    // walking: move toward walkTarget, swing legs and arms in step
+    var walking = false;
+    if (c.walkTarget) {
+      var wdx = c.walkTarget.x - c.root.position.x, wdz = c.walkTarget.z - c.root.position.z;
+      var wdist = Math.sqrt(wdx * wdx + wdz * wdz);
+      if (reduced) { c.root.position.x = c.walkTarget.x; c.root.position.z = c.walkTarget.z; c.walkTarget = null; }
+      else if (wdist > 0.06) {
+        walking = true;
+        var wstep = Math.min(wdist, (c.walkSpeed || 1.9) * dt);
+        c.root.position.x += wdx / wdist * wstep;
+        c.root.position.z += wdz / wdist * wstep;
+        c.targetYaw = Math.atan2(wdx, wdz);
+      } else { c.root.position.x = c.walkTarget.x; c.root.position.z = c.walkTarget.z; c.walkTarget = null; }
+    }
+    c.walking = walking;
     var br = reduced ? 0 : Math.sin(t * 1.35 + ph) * 0.018;
     c.body.scale.set(1, 1 + br, 1);
     var bobY = reduced ? 0 : Math.sin(t * 1.35 + ph) * 0.012;
@@ -278,8 +297,13 @@
       cel = Math.abs(Math.sin((1 - c.celebrateT) * 9)) * 0.09 * c.celebrateT;
       if (!reduced) bobY += cel;
     }
+    if (walking && !reduced) bobY += Math.abs(Math.sin(t * 9.5 + ph)) * 0.03;
     c.body.position.y = bobY;
     c.body.rotation.z = reduced ? 0 : Math.sin(t * 0.5 + ph) * 0.015;
+    // leg stride
+    var stride = walking && !reduced ? Math.sin(t * 9.5 + ph) * 0.62 : 0;
+    c.legL.rotation.x = lerp(c.legL.rotation.x, stride, clamp(dt * 12, 0, 1));
+    c.legR.rotation.x = lerp(c.legR.rotation.x, -stride, clamp(dt * 12, 0, 1));
 
     // blink (desynced per character)
     c.nextBlink -= dt;
@@ -356,6 +380,11 @@
       c.browL.rotation.z = -0.45; c.browR.rotation.z = 0.45;
       c.mouthOpen.visible = false; c.mouth.visible = true;
       c.eyeL.pupil.position.y = -0.014; c.eyeR.pupil.position.y = -0.014;
+    }
+    if (walking && st !== "speaking") {
+      // arm swing while walking (speakers keep their talking gesture)
+      var swing = reduced ? 0 : Math.sin(t * 9.5 + ph) * 0.42;
+      shLx = -swing; shRx = swing; elLx = -0.28; elRx = -0.28; shLz = -0.1; shRz = 0.1;
     }
     if (st === "idle") { c.eyeL.pupil.position.y = lookPitch * 0.05; c.eyeR.pupil.position.y = lookPitch * 0.05; }
 
@@ -563,7 +592,28 @@
       var isError = m.kind === "error" || (m.payload && m.payload.error);
       self.speakText = text; self.speakDur = speakDuration(text);
       if (sender) {
-        if (receiver) { sender.targetYaw = yawToward(sender.basePos, receiver.basePos); }
+        if (receiver && sender !== receiver) {
+          // walk to a talking spot near the receiver, then return after speaking
+          var toward = new THREE.Vector3().subVectors(sender.basePos, receiver.basePos);
+          var tlen = toward.length() || 1;
+          toward.multiplyScalar(1 / tlen);
+          var spot = new THREE.Vector3().copy(receiver.basePos).addScaledVector(toward, 1.3);
+          spot.x += -toward.z * 0.35; spot.z += toward.x * 0.35;
+          sender.walkTarget = spot;
+          sender._returnHome = true;
+          sender.targetYaw = yawToward(sender.root.position, spot);
+        } else {
+          // No individual receiver character (for example a system or group
+          // recipient): the speaker steps toward the shared table to talk.
+          var centre = new THREE.Vector3(0, 0, 0);
+          var cdir = new THREE.Vector3().subVectors(sender.basePos, centre);
+          if (cdir.length() < 0.1) cdir.set(1, 0, 0);
+          cdir.normalize();
+          var cspot = centre.clone().addScaledVector(cdir, 1.9);
+          sender.walkTarget = cspot;
+          sender._returnHome = true;
+          sender.targetYaw = yawToward(sender.root.position, cspot);
+        }
         setCharacterState(sender, "speaking", self.transitions, self.reduced);
         var excerpt = text.length > 170 ? text.slice(0, 170) + "…" : text;
         showBubble(sender, excerpt || (m.kind ? "[" + m.kind + "] message" : "Message"), isError ? "error" : "");
@@ -602,6 +652,8 @@
       });
       self.list.forEach(function (c) {
         hideBubble(c);
+        c._returnHome = false;
+        c.walkTarget = c.basePos.clone();
         if (participated[c.name]) {
           setCharacterState(c, outcome[c.name] === "failed" ? "failed" : "completed", self.transitions, self.reduced);
         } else {
@@ -619,7 +671,7 @@
     self.pause = function () { setPlaying(false); };
     self.step = function () { setPlaying(false); advance(); };
     self.replay = function () {
-      self.list.forEach(function (c) { hideBubble(c); c._participated = false; setCharacterState(c, "idle", self.transitions, self.reduced); });
+      self.list.forEach(function (c) { hideBubble(c); c._participated = false; c._returnHome = false; c.walkTarget = null; c.walking = false; c.root.position.copy(c.basePos); c.yaw = yawToward(c.basePos, new THREE.Vector3(0, 0, 0)); c.targetYaw = c.yaw; setCharacterState(c, "idle", self.transitions, self.reduced); });
       self.packets.forEach(function (p) { stage.scene.remove(p.mesh); }); self.packets = [];
       self.index = -1; self.phase = "idle"; self.phaseT = 0;
       if (self.messages.length) { setPlaying(true); advance(); }
@@ -672,12 +724,17 @@
           mouthOpen: !!c.mouthOpen.visible,
           armR: Math.round((c.armR.shoulder.rotation.x || 0) * 1000) / 1000,
           armL: Math.round((c.armL.shoulder.rotation.x || 0) * 1000) / 1000,
-          bodyLean: Math.round((c.body.rotation.x || 0) * 1000) / 1000
+          bodyLean: Math.round((c.body.rotation.x || 0) * 1000) / 1000,
+          walking: !!c.walking,
+          legL: Math.round((c.legL.rotation.x || 0) * 1000) / 1000,
+          x: Math.round((c.root.position.x || 0) * 100) / 100,
+          z: Math.round((c.root.position.z || 0) * 100) / 100
         };
       });
       return {
         mode: "collab", playing: self.playing, phase: self.phase, index: self.index,
         messageCount: (self.messages || []).length, states: states,
+        messages: (self.messages || []).slice(0, 40).map(function (m) { return { sender: m.sender, recipient: m.recipient, kind: m.kind || "" }; }),
         packets: self.packets.filter(function (p) { return !p.done; }).map(function (p) { return { from: p.from.name, to: p.to.name }; }),
         bubbles: self.list.filter(function (c) { return c.bubbleEl && c.bubbleEl.style.display !== "none"; }).map(function (c) { return { agent: c.name, text: c.bubbleEl.textContent }; }),
         animation: animation,
@@ -690,8 +747,8 @@
         var p = self.packets[i];
         p.t += dt;
         var k = clamp(p.t / p.dur, 0, 1);
-        var a = p.from.basePos.clone(); a.y = 1.55;
-        var b = p.to.basePos.clone(); b.y = 1.55;
+        var a = p.from.root.position.clone(); a.y = 1.55;
+        var b = p.to.root.position.clone(); b.y = 1.55;
         var mid = a.clone().add(b).multiplyScalar(0.5); mid.y = 2.3;
         var p1 = a.clone().lerp(mid, k), p2 = mid.clone().lerp(b, k);
         p.mesh.position.copy(p1.lerp(p2, k));
@@ -713,6 +770,7 @@
           if (sender && sender.state === "speaking") {
             setCharacterState(sender, self.currentError ? "failed" : "completed", self.transitions, self.reduced);
             hideBubble(sender);
+            if (sender._returnHome) { sender.walkTarget = sender.basePos.clone(); sender._returnHome = false; }
           }
           self.phase = "working"; self.phaseT = 0; self.workDur = 0.8;
           if (receiver && receiver.state === "listening") setCharacterState(receiver, "working", self.transitions, self.reduced);

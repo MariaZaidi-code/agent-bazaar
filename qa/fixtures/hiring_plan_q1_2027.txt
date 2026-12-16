@@ -1,0 +1,6 @@
+Hiring plan, first quarter 2027
+Open roles: data engineer (2), operations analyst (1), customer support lead (1).
+Headcount today: 74. Planned end of quarter: 80.
+Estimated cost: 46,000 EUR per month for the four new roles.
+Time to hire averaged 38 days last year.
+Priority role: data engineer, needed for the sales reporting pipeline.

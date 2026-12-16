@@ -1,0 +1,6 @@
+API integration notes
+The sales database exposes tables orders, order_items and products.
+Rate limit for public tools: 60 requests per minute per workspace.
+All write endpoints require the X-CSRF-Token header.
+Webhook retries use exponential backoff: 1, 5 and 30 minutes.
+Health endpoint: GET /api/health. Authentication: cookie session with CSRF token.

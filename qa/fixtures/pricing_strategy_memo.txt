@@ -1,0 +1,7 @@
+Pricing strategy memo, February 2027
+Gross margin target for the fiscal year: 34%.
+Current average selling price: 62.50 EUR. Average unit cost: 41.20 EUR.
+Competitor benchmark shows our entry-tier products priced 4% above the market median.
+Proposal: introduce a loyalty tier with 5% discount for orders above 120 EUR.
+Elasticity estimate: a 5% price increase on accessories would reduce volume by about 6%.
+Recommendation: hold core prices, test the loyalty tier for one quarter, and review accessory pricing.

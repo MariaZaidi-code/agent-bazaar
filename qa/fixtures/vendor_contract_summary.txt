@@ -1,0 +1,6 @@
+Vendor contract summary, 2027
+Cloud hosting vendor: annual commitment 96,000 EUR, 99.9% uptime SLA, 30-day termination notice.
+Analytics vendor: monthly rolling contract, 1,400 EUR per month, data processing agreement signed.
+Logistics partner: rates fixed until September 2027, fuel surcharge capped at 6%.
+Payment provider: transaction fee 1.4% plus 0.10 EUR, settlement in two business days.
+Renewal dates: hosting 1 November 2027, logistics 30 September 2027.

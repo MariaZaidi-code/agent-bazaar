@@ -1,0 +1,6 @@
+Data governance policy
+Customer personal data is retained for 24 months after the last order, then deleted.
+Access to production data requires approval from the data owner and is logged.
+Analytics datasets must remove names, email addresses and phone numbers.
+Incident notification to the data protection officer is required within 24 hours.
+Annual access review: every January. Last review removed 14 inactive accounts.

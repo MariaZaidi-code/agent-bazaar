@@ -1,0 +1,8 @@
+Supply chain risk register, updated January 2027
+Risk R-01: single-source supplier for circuit boards in Shenzhen; lead time 42 days.
+Risk R-02: ocean freight rates rose 18% quarter over quarter.
+Risk R-03: two tier-2 suppliers have not completed the quality audit.
+Risk R-04: warehouse capacity in Rotterdam is at 86% utilisation.
+Mitigation: qualify a second circuit board supplier by March 2027.
+Mitigation: raise safety stock for the top ten products to six weeks of cover.
+Owner: Head of Operations. Review cadence: monthly.
