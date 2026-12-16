@@ -663,7 +663,14 @@ class TaskPlanner:
                         branch="developer",
                     )
                 )
-        if SQL_WORDS.search(task):
+        # Sales/revenue questions about the sample datasets ("compare Q1 and
+        # Q2 2026 revenue", "total sales in the dataset") are database
+        # questions even when they never say "database" or "students".
+        sales_data_triggered = bool(
+            re.search(r"\b(sales|revenue)\b", task, re.I)
+            and re.search(r"(\bdatabase\b|\bdataset\b|\bquarter\b|\bq[1-4]\b|\b20\d\d\b)", task, re.I)
+        )
+        if SQL_WORDS.search(task) or sales_data_triggered:
             subgoals.append(
                 SubGoal(
                     id=f"g{len(subgoals) + 1}",

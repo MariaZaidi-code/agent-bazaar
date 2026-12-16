@@ -2093,6 +2093,7 @@ class ClientAgent:
     ) -> str:
         parts: list[str] = []
         evidence: dict[str, dict[str, Any]] = {}
+        seen_sql_parts: set[str] = set()
         substituted = any(step.substituted_from for step in plan.steps)
         for step in plan.steps:
             if step.status not in {StepStatus.completed, StepStatus.substituted}:
@@ -2199,6 +2200,14 @@ class ClientAgent:
                 parts.append(f"Generated UUID(s): {', '.join(str(item) for item in uuids[:20])}.")
             elif capability == "QueryStructuredData" and "table" in output:
                 table = output["table"]
+                # The same structured-data step can appear twice in one plan
+                # (e.g. two specialists querying the same dataset); report
+                # identical results once instead of repeating them verbatim.
+                signature = f"{table.get('sql', '')}|{table.get('rows')!r}"
+                if signature in seen_sql_parts:
+                    continue
+                seen_sql_parts.add(signature)
+                humanized = False
                 rows = table.get("rows") or []
                 if len(rows) == 1 and len(rows[0]) == 1:
                     key, value = next(iter(rows[0].items()))
@@ -2297,6 +2306,63 @@ class ClientAgent:
                         parts.append(
                             "Dataset provenance: sample sales database (table sales: product, month, units, revenue)."
                         )
+                    elif rows and "period" in rows[0] and "total_revenue" in rows[0]:
+                        # Quarter rows: compare the periods in plain language,
+                        # with the gain or loss between the first and last one.
+                        ordered = sorted(rows, key=lambda r: str(r.get("period") or ""))
+                        period_lines: list[str] = []
+                        for prow in ordered:
+                            period_lines.append(
+                                f"{prow.get('period')} revenue was "
+                                f"{float(prow.get('total_revenue') or 0):,.2f} across "
+                                f"{int(prow.get('records') or 0)} sales records "
+                                f"({int(prow.get('units') or 0)} units sold, average "
+                                f"{float(prow.get('avg_revenue') or 0):,.2f} per record)."
+                            )
+                        if len(ordered) >= 2:
+                            first_row, last_row = ordered[0], ordered[-1]
+                            first_rev = float(first_row.get("total_revenue") or 0)
+                            last_rev = float(last_row.get("total_revenue") or 0)
+                            diff = last_rev - first_rev
+                            if diff > 0:
+                                pct = (diff / first_rev * 100) if first_rev else 0.0
+                                period_lines.append(
+                                    f"Revenue grew by {diff:,.2f} from {first_row.get('period')} to "
+                                    f"{last_row.get('period')} ({pct:.1f}% higher in {last_row.get('period')})."
+                                )
+                            elif diff < 0:
+                                pct = (-diff / first_rev * 100) if first_rev else 0.0
+                                period_lines.append(
+                                    f"Revenue fell by {-diff:,.2f} from {first_row.get('period')} to "
+                                    f"{last_row.get('period')} ({pct:.1f}% lower in {last_row.get('period')})."
+                                )
+                            else:
+                                period_lines.append(
+                                    f"Revenue was the same in {first_row.get('period')} and "
+                                    f"{last_row.get('period')} ({first_rev:,.2f})."
+                                )
+                        parts.append(" ".join(period_lines))
+                        parts.append(
+                            "Dataset provenance: sample sales database (table sales: product, month, units, revenue)."
+                        )
+                        humanized = True
+                    elif (
+                        len(rows) == 1
+                        and {"records", "units", "total_revenue", "avg_revenue"} <= set(rows[0].keys())
+                    ):
+                        # Single whole-dataset totals row: summarise it in one
+                        # plain sentence instead of dumping the raw result.
+                        only = rows[0]
+                        parts.append(
+                            f"Across {int(only.get('records') or 0)} sales records "
+                            f"({int(only.get('units') or 0)} units sold), total revenue was "
+                            f"{float(only.get('total_revenue') or 0):,.2f} — an average of "
+                            f"{float(only.get('avg_revenue') or 0):,.2f} per record."
+                        )
+                        parts.append(
+                            "Dataset provenance: sample sales database (table sales: product, month, units, revenue)."
+                        )
+                        humanized = True
                     else:
                         preview = "; ".join(", ".join(f"{key}={value}" for key, value in row.items()) for row in rows[:12])
                         parts.append(
@@ -2333,7 +2399,8 @@ class ClientAgent:
                                     piece += f", total (sum across groups) {sum(values):g}"
                                 stats.append(piece)
                             parts.append("Statistics computed from the returned rows: " + "; ".join(stats) + ".")
-                parts.append(f"Executed SQL: {table.get('sql', '')}")
+                if not humanized:
+                    parts.append(f"Executed SQL: {table.get('sql', '')}")
             elif capability == "AnswerFromDocument" and "answer" in output:
                 payload = output["answer"]
                 citations = payload.get("citations") or []

@@ -146,6 +146,51 @@ def test_sales_dataset_answers_match_independent_sqlite_calculation(services) ->
     assert monthly[0][0] in combined.answer and monthly[-1][0] in combined.answer
 
 
+def test_quarter_comparison_uses_real_quarter_rows_and_plain_language(services) -> None:
+    import sqlite3
+
+    connection = sqlite3.connect(f"file:{services.settings.sample_sales_db}?mode=ro", uri=True)
+    try:
+        quarters = dict(
+            connection.execute(
+                "SELECT CASE WHEN month BETWEEN '2026-01' AND '2026-03' "
+                "THEN 'Q1 2026' ELSE 'Q2 2026' END, SUM(revenue) "
+                "FROM sales GROUP BY 1"
+            ).fetchall()
+        )
+    finally:
+        connection.close()
+    q1_revenue = float(quarters["Q1 2026"])
+    q2_revenue = float(quarters["Q2 2026"])
+
+    provider = services.providers.by_tool("university-sql")
+    assert provider is not None
+    result = asyncio.run(
+        provider.execute(
+            {
+                "question": "Compare Q1 and Q2 2026 revenue using specialist agents "
+                "and report the differences with evidence"
+            }
+        )
+    )
+    by_period = {row["period"]: row for row in result["table"]["rows"]}
+    assert float(by_period["Q1 2026"]["total_revenue"]) == q1_revenue
+    assert float(by_period["Q2 2026"]["total_revenue"]) == q2_revenue
+
+    combined = asyncio.run(
+        services.client.run(
+            "Compare Q1 and Q2 2026 revenue using your specialist agents and report the differences with evidence"
+        )
+    )
+    assert combined.status.value == "completed", combined.answer
+    assert f"Q1 2026 revenue was {q1_revenue:,.2f}" in combined.answer
+    assert f"Q2 2026 revenue was {q2_revenue:,.2f}" in combined.answer
+    assert f"grew by {(q2_revenue - q1_revenue):,.2f}" in combined.answer
+    # One plain-language comparison, not the raw result repeated per step.
+    assert combined.answer.count("Q2 2026 revenue was") == 1
+    assert "SELECT" not in combined.answer
+
+
 def test_followup_summarize_uses_persisted_previous_execution(services) -> None:
     previous = asyncio.run(services.client.run("What is the weather forecast for Lahore tomorrow?"))
     assert previous.status.value == "completed", previous.answer
