@@ -695,6 +695,11 @@ body{background:var(--canvas)!important;color:var(--ink)!important}
 .bar-fill{fill:var(--emerald)!important}
 .switch.on{background:var(--emerald)!important}
 .live-label{background:#EAF3ED!important;color:var(--emerald)!important}
+.live-label.mode-demo{background:#FBF3DF!important;color:#8A6D1F!important;border:1px solid #E3CF9A!important}
+.dash-scen-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.dash-scen-card{background:var(--card,#fff);border:1px solid var(--line,#E2E8E0);border-radius:14px;padding:14px 16px}
+.dash-scen-card h4{margin:0 0 6px;font-size:15px}
+.dash-scen-card p{margin:0 0 8px;color:var(--muted,#5c6b60);font-size:13px;line-height:1.45}
 .eyebrow{color:var(--forest)!important}
 .sidebar .text-button{color:#A9D6BA!important}
 .dash-network .comm-host{min-height:180px!important}

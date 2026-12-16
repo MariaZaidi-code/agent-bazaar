@@ -40,6 +40,7 @@
   color:#cfe0cf;font-size:13px;text-align:center;padding:24px;pointer-events:none;z-index:2;
 }
 .sim3d-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.sim3d-demo-chip{background:#3d2f10;color:#eec97e;border:1px solid #9a7a33;font-size:11px;font-weight:700;letter-spacing:.06em;padding:4px 10px;border-radius:999px}
 .sim3d-btn{font-size:12.5px;padding:6px 12px;border-radius:999px;transition:transform .16s ease,box-shadow .16s ease,background .16s ease}
 .sim3d-btn:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(10,22,16,.22)}
 .sim3d-btn:active{transform:translateY(0) scale(.97)}

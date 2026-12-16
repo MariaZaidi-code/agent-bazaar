@@ -50,8 +50,23 @@
     [/market|finance|price/i, "Markets", 0x6b7f59, "cap"],
     [/weather/i, "Weather", 0x7490a8, "bun"]
   ];
+  // Named demonstration personas (dashboard demo scenario). Exact first-token
+  // match wins over the keyword hints so each persona keeps a stable identity.
+  var DEMO_PERSONAS = {
+    Atlas: { label: "Coordinator", color: 0xc9a24b, accessory: "crown" },
+    Nova: { label: "Research", color: 0x4fae9b, accessory: "antenna" },
+    Orion: { label: "Data", color: 0xb07d4f, accessory: "glasses" },
+    Sage: { label: "Documents", color: 0x6b7f8c, accessory: "bun" },
+    Echo: { label: "APIs & Code", color: 0x3e6b6b, accessory: "headphones" },
+    Vera: { label: "Quality", color: 0x8a7f5c, accessory: "cap" },
+    Pixel: { label: "APIs & Code", color: 0xb0614f, accessory: "antenna" },
+    Athena: { label: "Knowledge", color: 0x74906b, accessory: "bun" },
+    Nexus: { label: "Coordinator", color: 0x2f5d46, accessory: "headphones" }
+  };
   function roleFor(name) {
     var n = String(name || "agent");
+    var persona = DEMO_PERSONAS[n.trim().split(/[\s—-]/)[0]];
+    if (persona) return persona;
     for (var i = 0; i < ROLE_HINTS.length; i++) {
       if (ROLE_HINTS[i][0].test(n)) return { label: ROLE_HINTS[i][1], color: ROLE_HINTS[i][2], accessory: ROLE_HINTS[i][3] };
     }
@@ -954,6 +969,35 @@
   }
   function msgId(m, i) { return String(m.id || m.message_id || (m.timestamp || "") + ":" + i + ":" + (m.sender || "") + "->" + (m.recipient || "")); }
 
+  // Labelled demonstration scenario for the dashboard stage. These messages
+  // are illustrative simulation only (demo: 1); they are never mixed into
+  // recorded A2A history or live execution metrics.
+  var DEMO_TITLE = "Demonstration: Prepare a technology market research report";
+  var DEMO_MESSAGES = [
+    ["Atlas", "Nova", "Research recent developments in autonomous AI agents."],
+    ["Nova", "Atlas", "I have gathered the configured demonstration sources and identified three major development areas."],
+    ["Atlas", "Orion", "Quantify the sample sales trend behind the market claims."],
+    ["Orion", "Atlas", "In the sample dataset, Q2 2026 revenue was 71,370.00 versus 48,055.00 in Q1 2026, growth of 23,315.00."],
+    ["Atlas", "Sage", "Compare these findings against the uploaded reference material."],
+    ["Sage", "Atlas", "The reference documents support two of the findings. One claim needs further verification."],
+    ["Atlas", "Echo", "Check the integration points in the example API responses."],
+    ["Echo", "Atlas", "The example endpoints respond as documented; one returns a partial payload that Vera should flag."],
+    ["Atlas", "Pixel", "Review the example troubleshooting notes for the failed job."],
+    ["Pixel", "Atlas", "The likely cause is a timeout in the example log; a retry with back-off is the suggested resolution."],
+    ["Atlas", "Vera", "Validate the evidence and flag unsupported conclusions."],
+    ["Vera", "Atlas", "Two findings are supported by the available evidence. One remains unverified."],
+    ["Atlas", "Nexus", "Package this into a repeatable workflow."],
+    ["Nexus", "Atlas", "Workflow drafted: research, data, documents, verification, then synthesis, with an approval gate before publishing."],
+    ["Atlas", "Athena", "Synthesize the findings into the final report."],
+    ["Athena", "Atlas", "The demonstration report is ready with findings, source references and limitations."]
+  ].map(function (r, i) {
+    return {
+      sender: r[0], recipient: r[1], content: r[2], kind: "message", demo: 1,
+      message_id: "demo-" + (i + 1),
+      timestamp: "2026-01-01T09:00:" + ("0" + (i * 3)).slice(-2)
+    };
+  });
+
   function buildCollab(THREE, stage, messages, variant) {
     var participants = [];
     var seen = {};
@@ -1001,7 +1045,7 @@
       mode: "collab", stage: stage, chars: built.chars, list: built.list,
       packets: [], bursts: [], transitions: [], playing: false, index: -1, phase: "idle",
       phaseT: 0, current: null, reduced: opts.reduced != null ? opts.reduced : prefersReduced(),
-      seenLive: {}, disposed: false, live: !!opts.live, onState: opts.onState || null,
+      seenLive: {}, disposed: false, live: !!opts.live, demo: !!opts.demo, onState: opts.onState || null,
       lastDebug: null
     };
 
@@ -1063,6 +1107,13 @@
           setCharacterState(c, "idle", self.transitions, self.reduced);
         }
       });
+      if (self.demo && !self.reduced && !self.disposed) {
+        // The labelled demonstration scenario loops so the stage keeps
+        // feeling alive; switching to a recorded execution disposes this
+        // controller and stops the loop.
+        if (self._demoTimer) clearTimeout(self._demoTimer);
+        self._demoTimer = setTimeout(function () { if (!self.disposed) self.replay(); }, 3500);
+      }
       if (self.onState) self.onState(self);
     }
     function advance() {
@@ -1132,7 +1183,7 @@
         };
       });
       return {
-        mode: "collab", variant: self.variant || "collab", host: stage.host,
+        mode: "collab", variant: self.variant || "collab", host: stage.host, demo: !!self.demo,
         playing: self.playing, phase: self.phase, index: self.index,
         messageCount: (self.messages || []).length, states: states,
         packets: self.packets.filter(function (p) { return !p.done; }).map(function (p) { return { from: p.from.name, to: p.to.name }; }),
@@ -1522,7 +1573,7 @@
     raf = requestAnimationFrame(frame);
     ctrl._raf = raf;
   }
-  function controlsBar(host, ctrl, kindLabel) {
+  function controlsBar(host, ctrl, kindLabel, noteSuffix) {
     var bar = document.createElement("div");
     bar.className = "sim3d-controls";
     var playBtn = document.createElement("button"); playBtn.type = "button"; playBtn.className = "btn subtle sim3d-btn"; playBtn.textContent = "▶ Play";
@@ -1539,9 +1590,15 @@
     motionBtn.addEventListener("click", function () { ctrl.reduced = !ctrl.reduced; sync(); });
     ctrl.onState = function () { sync(); };
     sync();
+    if (ctrl.demo) {
+      var chip = document.createElement("span");
+      chip.className = "sim3d-demo-chip";
+      chip.textContent = "SIMULATED DEMONSTRATION";
+      bar.appendChild(chip);
+    }
     bar.appendChild(playBtn); bar.appendChild(stepBtn); bar.appendChild(replayBtn); bar.appendChild(motionBtn);
     var note = document.createElement("span"); note.className = "sim3d-note";
-    note.textContent = kindLabel + " — drag to orbit, scroll to zoom. All motion follows recorded execution events.";
+    note.textContent = kindLabel + " — drag to orbit, scroll to zoom. " + (noteSuffix || "All motion follows recorded execution events.");
     bar.appendChild(note);
     return bar;
   }
@@ -1551,26 +1608,30 @@
       if (!host) return null;
       opts = opts || {};
       var variant = opts.variant === "dash" ? "dash" : "collab";
+      var demo = !!opts.demo;
+      var effective = demo ? DEMO_MESSAGES : (messages || []);
       return ensureThree().then(function (THREE) {
         ensureCss();
         var existing = active.collab;
         if (existing && !existing.disposed && existing.stage && existing.stage.host === host &&
-            existing.variant === variant && existing.participantsKey === participantsKey(messages)) {
-          existing.syncMessages(messages);
+            existing.variant === variant && !!existing.demo === demo && existing.participantsKey === participantsKey(effective)) {
+          existing.syncMessages(effective);
           return existing;
         }
         if (existing) { existing.dispose(); disposeStage(existing.stage); }
         var stage = createStage(host, THREE, variant === "dash" ? "dash" : null);
-        var built = buildCollab(THREE, stage, messages || [], variant);
-        var ctrl = CollabController(THREE, stage, built, { messages: messages || [], live: opts.live, reduced: opts.reduced });
-        ctrl.participantsKey = participantsKey(messages || []);
+        var built = buildCollab(THREE, stage, effective, variant);
+        var ctrl = CollabController(THREE, stage, built, { messages: effective, live: opts.live, demo: demo, reduced: opts.reduced });
+        ctrl.participantsKey = participantsKey(effective);
         ctrl.variant = variant;
+        ctrl.demo = demo;
         ctrl.stage = stage;
-        var bar = controlsBar(host, ctrl, variant === "dash" ? "Dashboard collaboration stage" : "Live A2A replay");
+        var bar = controlsBar(host, ctrl,
+          demo ? DEMO_TITLE : (variant === "dash" ? "Dashboard collaboration stage" : "Live A2A replay"),
+          demo ? "Labelled simulation — not a live execution. Run any task to switch to recorded events." : undefined);
         host.insertBefore(bar, host.firstChild);
         active.collab = ctrl;
         runLoop(ctrl, stage);
-        // bubble positioning also needs workflow chars list; patch via ctrl.list
         return ctrl;
       }).catch(function () { return null; });
     },
@@ -1578,12 +1639,14 @@
       var ctrl = active.collab;
       if (!ctrl || ctrl.disposed) return null;
       var variant = opts && opts.variant === "dash" ? "dash" : "collab";
-      if (participantsKey(messages || []) !== ctrl.participantsKey || variant !== (ctrl.variant || "collab")) {
+      var demo = !!(opts && opts.demo);
+      var effective = demo ? DEMO_MESSAGES : (messages || []);
+      if (participantsKey(effective) !== ctrl.participantsKey || variant !== (ctrl.variant || "collab") || demo !== !!ctrl.demo) {
         var host = ctrl.stage.host;
         return window.ABScene.renderCollab(host, messages, opts);
       }
       ctrl.live = !!(opts && opts.live) || ctrl.live;
-      ctrl.syncMessages(messages || []);
+      ctrl.syncMessages(effective);
       return ctrl;
     },
     renderWorkflow: function (host, data, opts) {
@@ -1617,6 +1680,10 @@
         workflow: active.workflow && !active.workflow.disposed ? active.workflow.debug() : null
       };
     },
+    demoMessages: function () {
+      return DEMO_MESSAGES.map(function (m) { return Object.assign({}, m); });
+    },
+    demoTitle: DEMO_TITLE,
     disposeAll: function () {
       ["collab", "workflow"].forEach(function (k) {
         var c = active[k];
