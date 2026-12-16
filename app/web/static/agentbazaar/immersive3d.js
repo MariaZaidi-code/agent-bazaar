@@ -110,15 +110,25 @@
     _softCircle = new THREE.CanvasTexture(c);
     return _softCircle;
   }
-  function skyTexture(THREE) {
+  function skyTexture(THREE, variant) {
     var c = document.createElement("canvas"); c.width = 8; c.height = 256;
     var g = c.getContext("2d");
     var grd = g.createLinearGradient(0, 0, 0, 256);
-    grd.addColorStop(0.0, "#14231d");
-    grd.addColorStop(0.34, "#1e3329");
-    grd.addColorStop(0.62, "#2b4739");
-    grd.addColorStop(0.85, "#3a5d49");
-    grd.addColorStop(1.0, "#4b7059");
+    if (variant === "dash") {
+      // Dashboard deck: cool indigo night gradient, deliberately different
+      // from the collaboration page's forest clearing sky.
+      grd.addColorStop(0.0, "#0d1220");
+      grd.addColorStop(0.34, "#141d33");
+      grd.addColorStop(0.62, "#1b2a44");
+      grd.addColorStop(0.85, "#233a55");
+      grd.addColorStop(1.0, "#2c4a63");
+    } else {
+      grd.addColorStop(0.0, "#14231d");
+      grd.addColorStop(0.34, "#1e3329");
+      grd.addColorStop(0.62, "#2b4739");
+      grd.addColorStop(0.85, "#3a5d49");
+      grd.addColorStop(1.0, "#4b7059");
+    }
     g.fillStyle = grd; g.fillRect(0, 0, 8, 256);
     var t = new THREE.CanvasTexture(c);
     try { t.encoding = THREE.sRGBEncoding; } catch (e) {}
@@ -621,7 +631,8 @@
   }
 
   /* ---------------- generic stage ---------------- */
-  function createStage(host, THREE) {
+  function createStage(host, THREE, variant) {
+    var isDash = variant === "dash";
     host.innerHTML = "";
     host.classList.add("sim3d-stage");
     var mount = document.createElement("div"); mount.className = "sim3d-mount"; host.appendChild(mount);
@@ -638,76 +649,135 @@
     mount.appendChild(renderer.domElement);
 
     var scene = new THREE.Scene();
-    scene.background = skyTexture(THREE);
-    scene.fog = new THREE.Fog(0x2b4739, 16, 42);
+    scene.background = skyTexture(THREE, variant);
+    scene.fog = isDash ? new THREE.Fog(0x1d3340, 14, 40) : new THREE.Fog(0x2b4739, 16, 42);
     var camera = new THREE.PerspectiveCamera(40, 1.6, 0.1, 140);
 
     // lighting: warm key + cool sky fill + soft bounce + rim for silhouette
-    var hemi = new THREE.HemisphereLight(0xe9f2e4, 0x2b4739, 0.78); scene.add(hemi);
-    var key = new THREE.DirectionalLight(0xfff2d9, 1.35);
+    // (the dashboard deck swaps the forest palette for cooler indigo tones)
+    var hemi = new THREE.HemisphereLight(isDash ? 0xcfdaf7 : 0xe9f2e4, isDash ? 0x16241f : 0x2b4739, 0.78); scene.add(hemi);
+    var key = new THREE.DirectionalLight(isDash ? 0xeef2ff : 0xfff2d9, 1.35);
     key.position.set(5.5, 9, 4.5); key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.camera.left = -9; key.shadow.camera.right = 9; key.shadow.camera.top = 9; key.shadow.camera.bottom = -9;
     key.shadow.bias = -0.0006;
     scene.add(key);
-    var fill = new THREE.PointLight(0xbcd4be, 0.4, 34); fill.position.set(-6, 4.5, -3.5); scene.add(fill);
-    var rimL = new THREE.DirectionalLight(0x9fd4b4, 0.55); rimL.position.set(-4, 3.5, -7); scene.add(rimL);
-    var bounce = new THREE.PointLight(0xd9c98a, 0.3, 16); bounce.position.set(0, 1.1, 4); scene.add(bounce);
+    var fill = new THREE.PointLight(isDash ? 0x8fa8e8 : 0xbcd4be, 0.4, 34); fill.position.set(-6, 4.5, -3.5); scene.add(fill);
+    var rimL = new THREE.DirectionalLight(isDash ? 0x5f73c9 : 0x9fd4b4, 0.55); rimL.position.set(-4, 3.5, -7); scene.add(rimL);
+    var bounce = new THREE.PointLight(isDash ? 0x46598f : 0xd9c98a, 0.3, 16); bounce.position.set(0, 1.1, 4); scene.add(bounce);
 
-    var floor = new THREE.Mesh(new THREE.CircleGeometry(7.4, 64),
-      new THREE.MeshStandardMaterial({ map: groundTexture(THREE), color: 0xffffff, roughness: 0.96, metalness: 0.02 }));
-    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-    var rim = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.05, 10, 110),
-      new THREE.MeshStandardMaterial({ color: 0x8fb69b, emissive: 0x557d64, emissiveIntensity: 0.5, roughness: 0.6 }));
-    rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; scene.add(rim);
-    // faint inner guide ring — reads as a shared workspace boundary
-    var innerRing = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.016, 8, 96),
-      new THREE.MeshBasicMaterial({ color: 0x7fa68c, transparent: true, opacity: 0.3 }));
-    innerRing.rotation.x = Math.PI / 2; innerRing.position.y = 0.014; scene.add(innerRing);
+    var floor, rim;
+    if (isDash) {
+      // dark deck floor with emissive indigo guide rings — no grass texture
+      floor = new THREE.Mesh(new THREE.CircleGeometry(7.4, 64),
+        new THREE.MeshStandardMaterial({ color: 0x16241f, roughness: 0.86, metalness: 0.14 }));
+      floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+      rim = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.05, 10, 110),
+        new THREE.MeshStandardMaterial({ color: 0x5f73c9, emissive: 0x5f73c9, emissiveIntensity: 0.5, roughness: 0.6 }));
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; scene.add(rim);
+      // concentric emissive rings — the shared-workspace boundary reads as light
+      [2.4, 4.6].forEach(function (rr, i) {
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.016, 8, 96),
+          new THREE.MeshBasicMaterial({ color: 0x5f73c9, transparent: true, opacity: i ? 0.3 : 0.42 }));
+        ring.rotation.x = Math.PI / 2; ring.position.y = 0.014; scene.add(ring);
+      });
+    } else {
+      floor = new THREE.Mesh(new THREE.CircleGeometry(7.4, 64),
+        new THREE.MeshStandardMaterial({ map: groundTexture(THREE), color: 0xffffff, roughness: 0.96, metalness: 0.02 }));
+      floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+      rim = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.05, 10, 110),
+        new THREE.MeshStandardMaterial({ color: 0x8fb69b, emissive: 0x557d64, emissiveIntensity: 0.5, roughness: 0.6 }));
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.02; scene.add(rim);
+      // faint inner guide ring — reads as a shared workspace boundary
+      var innerRing = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.016, 8, 96),
+        new THREE.MeshBasicMaterial({ color: 0x7fa68c, transparent: true, opacity: 0.3 }));
+      innerRing.rotation.x = Math.PI / 2; innerRing.position.y = 0.014; scene.add(innerRing);
+    }
 
-    // distant treeline mounds for parallax depth
-    [[-13, -15], [2, -17], [14, -12], [17, 5], [9, 16], [-9, 17], [-17, 6], [-18, -7]].forEach(function (p, i) {
-      var hill = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (i % 3) * 1.3, 16, 10),
-        mat(i % 2 ? 0x274034 : 0x2c4a3a, 1));
-      hill.scale.set(1, 0.34 + (i % 2) * 0.1, 1);
-      hill.position.set(p[0], -0.5, p[1]);
-      scene.add(hill);
-    });
+    // distant treeline mounds for parallax depth (collab clearing only —
+    // the dashboard deck stays an open platform with a flat horizon)
+    if (!isDash) {
+      [[-13, -15], [2, -17], [14, -12], [17, 5], [9, 16], [-9, 17], [-17, 6], [-18, -7]].forEach(function (p, i) {
+        var hill = new THREE.Mesh(new THREE.SphereGeometry(4.2 + (i % 3) * 1.3, 16, 10),
+          mat(i % 2 ? 0x274034 : 0x2c4a3a, 1));
+        hill.scale.set(1, 0.34 + (i % 2) * 0.1, 1);
+        hill.position.set(p[0], -0.5, p[1]);
+        scene.add(hill);
+      });
+    }
 
-    // miniature trees / props around the workspace edge (gentle sway)
+    // props around the workspace edge: swaying trees (collab) or fixed
+    // light pylons (dashboard deck, no sway so swayers stays empty)
     var swayers = [];
-    [[-4.6, -2.9], [4.7, -2.5], [-3.9, 3.4], [4.2, 3.3], [-5.4, 0.6], [5.4, 0.9]].forEach(function (p, idx) {
-      var g = new THREE.Group();
-      var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.5, 8), mat(0x6d5843, 0.9));
-      trunk.position.y = 0.25; trunk.castShadow = true; g.add(trunk);
-      var top = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (idx % 2) * 0.1, 14, 12), mat(idx % 2 ? 0x4a7257 : 0x5d8463, 0.9));
-      top.position.y = 0.85; top.castShadow = true; g.add(top);
-      var top2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), mat(idx % 2 ? 0x5d8463 : 0x4a7257, 0.9));
-      top2.position.set(0.2, 1.12, 0.06); top2.castShadow = true; g.add(top2);
-      g.position.set(p[0], 0, p[1]);
-      g.rotation.y = hash01("tree" + idx) * Math.PI;
-      scene.add(g);
-      swayers.push({ g: g, ph: hash01("sw" + idx) * Math.PI * 2, amp: 0.014 + hash01("sa" + idx) * 0.012 });
-    });
+    if (isDash) {
+      for (var pyl = 0; pyl < 5; pyl++) {
+        var pa = (pyl / 5) * Math.PI * 2 + 0.35;
+        var pg = new THREE.Group();
+        var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.2, 8), mat(0x2a3a4d, 0.8));
+        pole.position.y = 1.1; pole.castShadow = true; pg.add(pole);
+        var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10),
+          new THREE.MeshStandardMaterial({ color: 0xc7d4ff, emissive: 0x7d90e0, emissiveIntensity: 1.5, roughness: 0.3 }));
+        lamp.position.y = 2.25; pg.add(lamp);
+        var lampHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: softCircle(THREE), color: 0x7d90e0, transparent: true, opacity: 0.5,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        }));
+        lampHalo.position.y = 2.25; lampHalo.scale.set(1.0, 1.0, 1); pg.add(lampHalo);
+        pg.position.set(Math.cos(pa) * 6.6, 0, Math.sin(pa) * 6.6);
+        scene.add(pg);
+      }
+    } else {
+      [[-4.6, -2.9], [4.7, -2.5], [-3.9, 3.4], [4.2, 3.3], [-5.4, 0.6], [5.4, 0.9]].forEach(function (p, idx) {
+        var g = new THREE.Group();
+        var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.5, 8), mat(0x6d5843, 0.9));
+        trunk.position.y = 0.25; trunk.castShadow = true; g.add(trunk);
+        var top = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (idx % 2) * 0.1, 14, 12), mat(idx % 2 ? 0x4a7257 : 0x5d8463, 0.9));
+        top.position.y = 0.85; top.castShadow = true; g.add(top);
+        var top2 = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), mat(idx % 2 ? 0x5d8463 : 0x4a7257, 0.9));
+        top2.position.set(0.2, 1.12, 0.06); top2.castShadow = true; g.add(top2);
+        g.position.set(p[0], 0, p[1]);
+        g.rotation.y = hash01("tree" + idx) * Math.PI;
+        scene.add(g);
+        swayers.push({ g: g, ph: hash01("sw" + idx) * Math.PI * 2, amp: 0.014 + hash01("sa" + idx) * 0.012 });
+      });
+    }
 
-    // central shared table with a living "core" orb + orbiting motes
+    // central shared "core": hex pedestal + wireframe cage (dashboard) or the
+    // classic wooden table — both carry the living orb so ambience() is shared
     var table = new THREE.Group();
-    var ttop = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.09, 28), mat(0x8a6f4d, 0.75));
-    ttop.position.y = 0.62; ttop.castShadow = true; ttop.receiveShadow = true; table.add(ttop);
-    var tleg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 12), mat(0x54432f, 0.85));
-    tleg.position.y = 0.3; table.add(tleg);
+    if (isDash) {
+      var pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.08, 0.6, 6), mat(0x22344a, 0.7));
+      pedestal.position.y = 0.3; pedestal.castShadow = true; pedestal.receiveShadow = true; table.add(pedestal);
+      var cage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0),
+        new THREE.MeshStandardMaterial({ color: 0x5f73c9, emissive: 0x5f73c9, emissiveIntensity: 0.9, wireframe: true, roughness: 0.4 }));
+      cage.position.y = 0.87; table.add(cage);
+    } else {
+      var ttop = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.09, 28), mat(0x8a6f4d, 0.75));
+      ttop.position.y = 0.62; ttop.castShadow = true; ttop.receiveShadow = true; table.add(ttop);
+      var tleg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.6, 12), mat(0x54432f, 0.85));
+      tleg.position.y = 0.3; table.add(tleg);
+    }
     var orb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 14),
-      new THREE.MeshStandardMaterial({ color: 0xbcd9c2, emissive: 0x7fae8a, emissiveIntensity: 1.05, roughness: 0.22, metalness: 0.1 }));
+      new THREE.MeshStandardMaterial({
+        color: isDash ? 0xc7d4ff : 0xbcd9c2, emissive: isDash ? 0x7d90e0 : 0x7fae8a,
+        emissiveIntensity: 1.05, roughness: 0.22, metalness: 0.1
+      }));
     orb.position.y = 0.87; table.add(orb);
-    var orbHalo = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 12),
-      new THREE.MeshBasicMaterial({ color: 0x9fd4b4, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false }));
+    var orbHalo = new THREE.Mesh(new THREE.SphereGeometry(isDash ? 0.52 : 0.26, 18, 12),
+      new THREE.MeshBasicMaterial({
+        color: isDash ? 0x7d90e0 : 0x9fd4b4, transparent: true,
+        opacity: isDash ? 0.1 : 0.14, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
     orbHalo.position.y = 0.87; table.add(orbHalo);
-    var coreLight = new THREE.PointLight(0x9fd4b4, 0.65, 7);
+    var coreLight = new THREE.PointLight(isDash ? 0x6f83d6 : 0x9fd4b4, 0.65, 7);
     coreLight.position.set(0, 1.0, 0); table.add(coreLight);
     var orbRings = [];
-    [0.3, 0.38].forEach(function (rr, i) {
+    [isDash ? 0.46 : 0.3, isDash ? 0.56 : 0.38].forEach(function (rr, i) {
       var rg = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.012, 8, 48),
-        new THREE.MeshBasicMaterial({ color: i ? 0xd9c98a : 0x9fd4b4, transparent: true, opacity: 0.55 }));
+        new THREE.MeshBasicMaterial({
+          color: i ? (isDash ? 0x8fa8e8 : 0xd9c98a) : (isDash ? 0x5f73c9 : 0x9fd4b4),
+          transparent: true, opacity: 0.55
+        }));
       rg.position.y = 0.87; rg.rotation.x = Math.PI / 2 + (i ? 0.5 : -0.35);
       table.add(rg); orbRings.push(rg);
     });
@@ -729,14 +799,15 @@
     moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
     var motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
       size: 0.06, map: softCircle(THREE), transparent: true, opacity: 0.55,
-      depthWrite: false, blending: THREE.AdditiveBlending, color: 0xd6ecd8, sizeAttenuation: true
+      depthWrite: false, blending: THREE.AdditiveBlending,
+      color: isDash ? 0xc7d4ff : 0xd6ecd8, sizeAttenuation: true
     }));
     motes.frustumCulled = false;
     scene.add(motes);
 
     // camera: starts pulled back + slightly high, eases into the workspace
-    var cam = { az: -0.55, pol: 0.95, radius: 13.5, target: new THREE.Vector3(0, 0.95, 0), idleT: 0, intro: 0 };
-    var camHome = { az: 0.0, pol: 1.1, radius: 8.8 };
+    var cam = { az: -0.55, pol: 0.95, radius: 13.5, target: new THREE.Vector3(0, isDash ? 1.05 : 0.95, 0), idleT: 0, intro: 0 };
+    var camHome = isDash ? { az: -0.38, pol: 1.0, radius: 7.2 } : { az: 0.0, pol: 1.1, radius: 8.8 };
     var userTouched = false;
     function applyCam() {
       var sp = Math.sin(cam.pol), x = cam.radius * sp * Math.sin(cam.az), y = cam.radius * Math.cos(cam.pol), z = cam.radius * sp * Math.cos(cam.az);
@@ -883,7 +954,7 @@
   }
   function msgId(m, i) { return String(m.id || m.message_id || (m.timestamp || "") + ":" + i + ":" + (m.sender || "") + "->" + (m.recipient || "")); }
 
-  function buildCollab(THREE, stage, messages) {
+  function buildCollab(THREE, stage, messages, variant) {
     var participants = [];
     var seen = {};
     messages.forEach(function (m) {
@@ -899,8 +970,20 @@
     participants.forEach(function (name, i) {
       var role = roleFor(name);
       var c = makeCharacter(THREE, name, role.label, role.color, role.accessory, i);
-      var ang = (i / total) * Math.PI * 2 - Math.PI / 2;
-      var radius = total === 1 ? 0 : 3.1;
+      var ang, radius;
+      if (variant === "dash") {
+        // Briefing arc on the far side of the deck, facing the core: the
+        // camera home azimuth is -0.38, so in (cos, sin) space the arc
+        // centre sits at pi/2 - az + pi (directly opposite the camera).
+        var phi = Math.PI / 2 - (-0.38) + Math.PI;
+        var spread = Math.min(Math.PI * 0.9, 0.62 * total + 0.5);
+        var frac = total === 1 ? 0.5 : i / (total - 1);
+        ang = phi - spread / 2 + frac * spread;
+        radius = 2.9 + (i % 3) * 0.5;
+      } else {
+        ang = (i / total) * Math.PI * 2 - Math.PI / 2;
+        radius = total === 1 ? 0 : 3.1;
+      }
       c.basePos.set(Math.cos(ang) * radius, 0, Math.sin(ang) * radius);
       c.root.position.copy(c.basePos);
       c.targetYaw = yawToward(c.basePos, new THREE.Vector3(0, 0, 0));
@@ -1049,7 +1132,8 @@
         };
       });
       return {
-        mode: "collab", playing: self.playing, phase: self.phase, index: self.index,
+        mode: "collab", variant: self.variant || "collab", host: stage.host,
+        playing: self.playing, phase: self.phase, index: self.index,
         messageCount: (self.messages || []).length, states: states,
         packets: self.packets.filter(function (p) { return !p.done; }).map(function (p) { return { from: p.from.name, to: p.to.name }; }),
         bubbles: self.list.filter(function (c) { return c.bubbleEl && c.bubbleEl.style.display !== "none"; }).map(function (c) { return { agent: c.name, text: c.bubbleEl.textContent }; }),
@@ -1466,20 +1550,23 @@
     renderCollab: function (host, messages, opts) {
       if (!host) return null;
       opts = opts || {};
+      var variant = opts.variant === "dash" ? "dash" : "collab";
       return ensureThree().then(function (THREE) {
         ensureCss();
         var existing = active.collab;
-        if (existing && !existing.disposed && existing.stage && existing.stage.host === host && existing.participantsKey === participantsKey(messages)) {
+        if (existing && !existing.disposed && existing.stage && existing.stage.host === host &&
+            existing.variant === variant && existing.participantsKey === participantsKey(messages)) {
           existing.syncMessages(messages);
           return existing;
         }
         if (existing) { existing.dispose(); disposeStage(existing.stage); }
-        var stage = createStage(host, THREE);
-        var built = buildCollab(THREE, stage, messages || []);
+        var stage = createStage(host, THREE, variant === "dash" ? "dash" : null);
+        var built = buildCollab(THREE, stage, messages || [], variant);
         var ctrl = CollabController(THREE, stage, built, { messages: messages || [], live: opts.live, reduced: opts.reduced });
         ctrl.participantsKey = participantsKey(messages || []);
+        ctrl.variant = variant;
         ctrl.stage = stage;
-        var bar = controlsBar(host, ctrl, "Live A2A replay");
+        var bar = controlsBar(host, ctrl, variant === "dash" ? "Dashboard collaboration stage" : "Live A2A replay");
         host.insertBefore(bar, host.firstChild);
         active.collab = ctrl;
         runLoop(ctrl, stage);
@@ -1490,7 +1577,8 @@
     syncCollab: function (messages, opts) {
       var ctrl = active.collab;
       if (!ctrl || ctrl.disposed) return null;
-      if (participantsKey(messages || []) !== ctrl.participantsKey) {
+      var variant = opts && opts.variant === "dash" ? "dash" : "collab";
+      if (participantsKey(messages || []) !== ctrl.participantsKey || variant !== (ctrl.variant || "collab")) {
         var host = ctrl.stage.host;
         return window.ABScene.renderCollab(host, messages, opts);
       }

@@ -58,6 +58,7 @@
   }
   function dashboard(){
     const runs=arr(state.runs);
+    const dashTech=state.dashView==='tech';
     const docs=state.data.documents||[];
     const installations=state.data.installations||[];
     const agentsById={};[...(state.myAgents||[]),...(state.agents||[])].forEach(a=>{if(a&&a.agent_id)agentsById[a.agent_id]=a});
@@ -91,13 +92,13 @@
       return `<div class="dash-result-row" data-dash-result="${esc(r.task_id||'')}"><span class="dash-result-icon">${icon}</span><div class="dash-result-main"><b title="${esc(title)}">${esc(title.length>72?title.slice(0,72)+'…':title)}</b><p data-dash-result-summary>Loading actual output…</p><span class="dash-result-meta"><span class="status ${statusClass}">${esc(r.status||'')}</span><span>${esc(fmtDate(r.created_at||r.started_at))}</span></span></div><button class="btn subtle" data-action="nav-exec" data-id="${esc(r.task_id||'')}">View Result</button></div>`;
     }).join('');
     const resultEmpty=`<div class="dash2-empty"><b>No results yet</b><p>Completed executions will appear here with their actual answers.</p><div class="tag-row"><button class="btn subtle" data-page="executions">Execution Center</button></div></div>`;
-    const examples=['Research the latest developments in AI.','Analyze my sales database.','Find a GitHub repository and explain its architecture.','Compare two technologies using multiple agents.','Summarize my uploaded documents.'];
+    const examples=['Research a technical topic and report findings with citations.','Analyze my sales database and explain the revenue drivers.','Summarize my uploaded documents and extract the key requirements.','Inspect the available APIs and explain how to call them.','Classify an incoming support ticket and draft a grounded reply.','Plan a product launch as a step-by-step task breakdown.'];
     const selOpts=runs.map(x=>`<option value="${esc(x.task_id)}">${esc(String(x.task||'').slice(0,52))} · ${esc(x.status||'')}</option>`).join('');
     const docSelect=docs.length?`<select name="documents" class="dash2-doc-select" multiple size="1" title="Knowledge sources for document questions (hold Ctrl/Cmd for several)" aria-label="Knowledge sources"><option value="" selected>Documents</option>${docs.map(d=>`<option value="${esc(d.document_id)}">${esc(d.name||d.document_id)}</option>`).join('')}</select>`:`<select name="documents" class="dash2-doc-select" disabled aria-label="Knowledge sources"><option>No documents</option></select>`;
     return `<div class="dash2">
       <section class="dash2-hero">
         <h1>Your agents. Your workflows.<br>One workspace.</h1>
-        <p>Create intelligent agents, connect tools and turn complex tasks into executable workflows.</p>
+        <p>AgentBazaar is an ontology-driven multi-agent ecosystem: discover specialist agents in the marketplace, install and configure them, connect real tools and APIs, ground answers in your documents, then coordinate real executions — every result carries its evidence and trace.</p>
         <form class="dash2-composer" id="task-form"><span class="dash2-spark" aria-hidden="true">✧</span><textarea name="task" required rows="2" aria-label="Describe the outcome you need" placeholder='Try: "Research the latest developments in AI"'></textarea><div class="dash2-composer-controls">${docSelect}<button class="dash2-send" type="submit" aria-label="Run task">➤</button></div></form>
         <div class="dash2-examples"><span>Try:</span>${examples.map(p=>`<button type="button" class="dash2-example" data-action="dash-example" data-prompt="${esc(p)}">${esc(p)}</button>`).join('')}</div>
         <div class="dash2-quick"><span>Quick Actions:</span><button type="button" class="dash2-quick-btn" data-action="dash-create-agent">+ Create an Agent</button><button type="button" class="dash2-quick-btn" data-page="marketplace">◈ Explore Agents</button><button type="button" class="dash2-quick-btn" data-page="providers">⌘ Connect an API</button><button type="button" class="dash2-quick-btn" data-page="workflows">⇢ Build a Workflow</button></div>
@@ -108,8 +109,12 @@
         <section class="panel dash2-panel"><div class="panel-head dash2-head"><h3>Recent Workflows</h3><button class="btn subtle" data-page="workflows">View All →</button></div><div class="panel-body">${workflows.length?workflowRows:workflowEmpty}</div></section>
       </div>
       <div class="dash2-grid">
-        <section class="panel dash2-panel dash-live-panel"><div class="panel-head dash2-head"><h3>Live Agent Activity</h3><span id="dash-mode" class="live-label mode-hist">HISTORICAL</span></div><div class="panel-body">
-          <div class="dash-live-grid"><div id="dash-comm-host" class="comm-host dash-graph-host"><p class="small-note">Loading communication…</p></div><div id="dash-timeline-host" class="dash-timeline"><p class="small-note">Collaboration events will appear here when an execution runs.</p></div></div>
+        <section class="panel dash2-panel dash-live-panel"><div class="panel-head dash2-head"><h3>Live Agent Collaboration</h3><span id="dash-mode" class="live-label mode-hist">HISTORICAL</span></div><div class="panel-body">
+          <p class="small-note dash-collab-blurb" id="dash-collab-blurb">Select an execution to watch its real agent-to-agent handoffs. Characters, speech and packets come only from persisted A2A events — nothing is simulated.</p>
+          <div id="dash-collab-peers" class="tag-row dash-peers" hidden></div>
+          <div class="sim3d-viewbar dash-viewbar"><span class="pill">View</span><button class="btn subtle ${dashTech?'':'primary'}" data-action="dash-view" data-view="3d">Immersive 3D</button><button class="btn subtle ${dashTech?'primary':''}" data-action="dash-view" data-view="tech">Technical graph</button><span class="dash3d-note">Characters animate only from recorded A2A events.</span></div>
+          <div id="dash-3d-panel" class="dash-3d-panel"${dashTech?' hidden':''}><div id="dash-3d-host" class="dash-3d-host"><p class="small-note">Preparing the 3D collaboration stage…</p></div></div>
+          <div class="dash-live-grid${dashTech?'':' no-graph'}"><div id="dash-comm-host" class="comm-host dash-graph-host"${dashTech?'':' hidden'}><p class="small-note">Loading communication…</p></div><div id="dash-timeline-host" class="dash-timeline"><p class="small-note">Collaboration events will appear here when an execution runs.</p></div></div>
           <div class="dash-live-controls"><label class="dash-live-select"><span>Execution</span><select id="dash-task-select" aria-label="Execution to visualize">${selOpts||'<option value="">No executions yet</option>'}</select></label><button class="btn subtle" data-action="dash-replay">Replay</button><button class="btn subtle" id="dash-open-trace" data-action="nav-exec" data-id="">Open execution</button><button class="btn subtle" data-page="collaboration">Full collaboration</button><span class="status stream-status-text">connecting…</span></div>
           <div id="dash-comm-inspector"><p class="small-note">Select a node, connection, or timeline event to inspect messages.</p></div>
         </div></section>
@@ -1744,6 +1749,8 @@
         state.dashMessages.push({sender:d.sender,recipient:d.recipient,kind:d.kind||d.type,timestamp:d.timestamp,content:d.excerpt||'',task:d.excerpt||''});
         const host=$('#dash-comm-host');
         if(host){host.innerHTML=dashCommGraphHtml(state.dashMessages);const tl=$('#dash-timeline-host');if(tl)tl.innerHTML=dashTimelineHtml(state.dashMessages);commPacket('dash',d.sender,d.recipient)}
+        dashUpdateCollabHeader(state.dashMessages,state.dashTaskId);
+        dashSync3d(state.dashMessages,true);
         const badge=$('#dash-mode');if(badge){badge.textContent='● LIVE';badge.className='live-label mode-live'}
       }
       if(state.page==='collaboration'&&state.collabPending&&d.task_id&&d.sender&&d.recipient&&!state.collabTaskId){
@@ -1806,6 +1813,9 @@
       const host=$('#dash-comm-host');if(host)host.innerHTML=dashCommGraphHtml([]);
       const tl=$('#dash-timeline-host');if(tl)tl.innerHTML=dashTimelineHtml([]);
       const badge=$('#dash-mode');if(badge){badge.textContent='IDLE';badge.className='live-label mode-hist'}
+      const blurb=$('#dash-collab-blurb');if(blurb)blurb.textContent='No executions yet. Start a task from the composer above and the real agent handoffs will appear here — live while they run, and replayable afterwards from the persisted trace.';
+      const peersEl=$('#dash-collab-peers');if(peersEl){peersEl.innerHTML='';peersEl.hidden=true}
+      dashIdle3d('No executions yet');
     }
     const agentHosts=[...document.querySelectorAll('[data-dash-agent-last]')];
     if(agentHosts.length){
@@ -1862,6 +1872,42 @@
       }));
     }
   }
+  function dashIdle3d(text){
+    const h3=$('#dash-3d-host');if(!h3)return;
+    h3.innerHTML=`<div class="dash-3d-idle"><b>${esc(text)}</b><p class="small-note">Start a multi-agent task or pick an execution that has recorded A2A messages — every character, bubble and packet is driven by those persisted events.</p></div>`;
+  }
+  function dashUpdateCollabHeader(msgs,taskId){
+    const run=arr(state.runs||[]).find(t=>t.task_id===taskId)||null;
+    const name=String((run&&run.task)||'this execution');
+    const status=String((run&&run.status)||'');
+    const peers=[...new Set(msgs.flatMap(m=>[m.sender,m.recipient]).filter(Boolean))];
+    const peersEl=$('#dash-collab-peers');
+    if(peersEl){peersEl.innerHTML=peers.map(p=>`<span class="tag">${esc(p)}</span>`).join('');peersEl.hidden=!peers.length}
+    const blurb=$('#dash-collab-blurb');
+    if(blurb)blurb.textContent=!msgs.length
+      ?`No A2A messages are recorded for “${name}” yet — the stage stays idle rather than inventing activity.`
+      :`${msgs.length} persisted A2A message(s) between ${peers.length} agent(s) for “${name}”${status?` (${status})`:''}. Characters speak, listen and move only from these recorded events.`;
+  }
+  function dashMount3d(msgs,live){
+    const h3=$('#dash-3d-host');if(!h3||state.dashView==='tech')return;
+    if(!msgs.length){dashIdle3d('No A2A messages recorded for this execution');return}
+    if(!window.ABScene){h3.innerHTML='<p class="small-note">3D rendering is unavailable here — switch to the technical graph to inspect the same messages.</p>';return}
+    Promise.resolve(window.ABScene.renderCollab(h3,msgs,{live:!!live,variant:'dash'})).then(ctrl=>{
+      if(!ctrl&&!state._dash3dFailed){state._dash3dFailed=true;state.dashView='tech';if(state.page==='dashboard')render('dashboard')}
+    }).catch(()=>{});
+  }
+  function dashSync3d(msgs,live){
+    try{
+      if(state.page!=='dashboard'||state.dashView==='tech'||!window.ABScene)return;
+      const h3=$('#dash-3d-host');if(!h3||!h3.isConnected)return;
+      const d=window.ABScene.debugAll&&window.ABScene.debugAll().collab;
+      // Only reuse the live controller when it is the dashboard's own variant
+      // mounted on this exact host; otherwise remount (renderCollab disposes a
+      // stale stage from the collaboration page).
+      if(d&&d.variant==='dash'&&d.host===h3)window.ABScene.syncCollab(msgs,{live:!!live,variant:'dash'});
+      else dashMount3d(msgs,live);
+    }catch(e){}
+  }
   async function loadDashComm(taskId){
     state.dashTaskId=taskId;
     const host=$('#dash-comm-host');if(!host)return;
@@ -1873,8 +1919,10 @@
       host.innerHTML=dashCommGraphHtml(msgs);
       const tl=$('#dash-timeline-host');if(tl)tl.innerHTML=dashTimelineHtml(msgs);
       const badge=$('#dash-mode');if(badge){const live=state.dashLiveTaskId===taskId;badge.textContent=live?'● LIVE':'HISTORICAL';badge.className='live-label '+(live?'mode-live':'mode-hist')}
-      const insp=$('#dash-comm-inspector');if(insp)insp.innerHTML='<p class="small-note">Select a node or connection to inspect messages.</p>';
+      const insp=$('#dash-comm-inspector');if(insp)insp.innerHTML='<p class="small-note">Select a node, connection, or timeline event to inspect messages.</p>';
       const open=$('#dash-open-trace');if(open)open.dataset.id=taskId;
+      dashUpdateCollabHeader(msgs,taskId);
+      dashMount3d(msgs,state.dashLiveTaskId===taskId);
     }catch(e){host.innerHTML='<p class="small-note">'+esc(e.message)+'</p>'}
   }
   function ragPage(){
@@ -2374,7 +2422,15 @@
       else if(act==='dash-example'){const ta=document.querySelector('#task-form textarea[name="task"]');if(ta){ta.value=actEl.dataset.prompt||'';ta.focus()}}
       else if(act==='dash-create-agent'){navigate('my-agents');setTimeout(()=>{const rb=document.querySelector('[data-action="open-create-agent"]');if(rb)rb.click()},700)}
       else if(act==='dash-wf-view'){const latest=(state.dashWfLatest||{})[actEl.dataset.id];if(latest&&(latest.workflow_run_id||latest.id)){navigate('workflowRunDetail',latest.workflow_run_id||latest.id)}else{state.selectedWorkflow=actEl.dataset.id;state._wfFor=null;await loadWfRuns(actEl.dataset.id);state._wfFor=actEl.dataset.id;render('workflows')}}
-      else if(act==='dash-replay'){replayComm('dash',state.dashTaskId)}
+      else if(act==='dash-replay'){
+        if(state.dashView!=='tech'){
+          const bar=document.querySelector('#dash-3d-host .sim3d-controls');
+          const btns=bar?bar.querySelectorAll('.sim3d-btn'):[];
+          if(btns.length>=3){btns[2].click();return}
+        }
+        replayComm('dash',state.dashTaskId)
+      }
+      else if(act==='dash-view'){state.dashView=actEl.dataset.view;render('dashboard')}
       else if(act==='feed-task'){if(actEl.dataset.task){state.dashTaskId=actEl.dataset.task;const s=$('#dash-task-select');if(s)s.value=actEl.dataset.task;loadDashComm(actEl.dataset.task)}}
       else if(act==='doc-chunks'){const r=await fetch(API+'/api/documents/'+encodeURIComponent(actEl.dataset.id)+'/chunks',{credentials:'same-origin',headers:{Accept:'application/json'}});const d=r.ok?await r.json():{};const chs=Array.isArray(d.chunks)?d.chunks:arr(d);showDetail('Document chunks',chs.length?chs.map(c=>`<div class="setting-row"><span><b>Chunk ${esc(c.chunk_index??'')}</b><small>${esc(String(c.text||'').slice(0,400))}</small></span></div>`).join(''):'<p class="small-note">No chunks returned.</p>')}
       else if(act==='coll-delete'){const dr=await fetch(API+'/api/knowledge-collections/'+encodeURIComponent(actEl.dataset.id),{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':csrf()}});if(!dr.ok)throw new Error('Collection could not be deleted ('+dr.status+')');toast('Collection deleted');await loadData();render('documents')}

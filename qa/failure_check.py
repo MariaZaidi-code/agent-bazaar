@@ -16,7 +16,7 @@ client = httpx.Client(base_url=BASE, timeout=180)
 client.get("/api/auth/me")
 login = client.post(
     "/api/auth/login",
-    json={"email": "supervisor@agentbazaar.local", "password": "DemoPass12345!"},
+    json={"email": "maria@agentbazaar.local", "password": "DemoPass12345!"},
 )
 print("login", login.status_code)
 client.headers["X-CSRF-Token"] = client.cookies.get("csrf_token") or ""

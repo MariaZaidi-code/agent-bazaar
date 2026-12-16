@@ -23,9 +23,9 @@ Open the preview URL, or `http://127.0.0.1:3000`.
 
 | | |
 |---|---|
-| Email | `supervisor@agentbazaar.local` |
+| Email | `maria@agentbazaar.local` |
 | Password | `DemoPass12345!` |
-| Workspace | `ws_f7d4fbd99fe74dd6` ("Demo Workspace") |
+| Workspace | `ws_7cfc7ff72c9b7f4b` ("Maria's workspace") |
 
 The account, workspace, documents, agents, workflow and run history are stored in
 SQLite under `data/runtime/`, so they survive an application restart.
