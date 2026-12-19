@@ -23,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-DEMO_EMAIL = "supervisor@agentbazaar.local"
+DEMO_EMAIL = "maria@agentbazaar.local"
 DEMO_PASSWORD = "DemoPass12345!"
 APPROVAL_WORKFLOW = "Executive sign-off: pricing and risk review"
 SCENARIO_ID = "demo_scn_08_approval_gate"
