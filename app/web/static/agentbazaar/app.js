@@ -262,12 +262,25 @@
     if(pg)pg.innerHTML=data.pages>1?`<div class="toolbar"><button class="btn subtle" data-action="mkt-page-prev" ${data.page<=1?'disabled':''}>← Previous</button><span class="pill">Page ${data.page} of ${data.pages} · ${data.total} agents</span><button class="btn subtle" data-action="mkt-page-next" ${data.page>=data.pages?'disabled':''}>Next →</button></div>`:'';
     const bar=$('#mkt-compare-bar');if(bar)bar.innerHTML=mktCompareBarHTML();
   }
+  let mktRetryTimer=null;
+  function mktIsNetworkError(err){return /failed to fetch|networkerror|load failed|network request failed|network connection was lost|fetch failed/i.test(String((err&&err.message)||''))}
   async function mktFetch(retry){
     const m=mktState();const host=$('#mkt-results');
-    if(host&&!m.data)host.innerHTML='<div class="panel empty"><b>Loading catalogue…</b>Fetching agents…</div>';
+    if(mktRetryTimer){clearTimeout(mktRetryTimer);mktRetryTimer=null}
+    if(host&&!m.data&&!retry)host.innerHTML='<div class="panel empty"><b>Loading catalogue…</b>Fetching agents…</div>';
     m.error='';
-    try{const data=await mktFetchListing();mktFillFacets(data);mktRenderResults(data);
-    }catch(err){m.error=err.message;mktRenderResults({agents:[],total:0,pages:1,page:m.page})}
+    const maxAttempts=retry?1:3;
+    for(let attempt=0;attempt<maxAttempts;attempt++){
+      try{const data=await mktFetchListing();mktFillFacets(data);mktRenderResults(data);return}
+      catch(err){
+        const network=mktIsNetworkError(err);
+        if(network&&attempt<maxAttempts-1){await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));continue}
+        m.error=network?'The workspace server cannot be reached right now. It may be restarting — the catalogue will reload automatically.':err.message;
+        mktRenderResults({agents:[],total:0,pages:1,page:m.page});
+        if(network&&state.page==='marketplace'){mktRetryTimer=setTimeout(()=>{if(state.page==='marketplace')mktFetch(true)},4000)}
+        return;
+      }
+    }
   }
   async function mountMarketplace(){
     if((state.mktTab||'agents')==='workflows'){mountWorkflowTemplates();return}
