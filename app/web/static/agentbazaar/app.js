@@ -98,11 +98,14 @@
     const docSelect=docs.length?`<select name="documents" class="dash2-doc-select" multiple size="1" title="Knowledge sources for document questions (hold Ctrl/Cmd for several)" aria-label="Knowledge sources"><option value="" selected>Documents</option>${docs.map(d=>`<option value="${esc(d.document_id)}">${esc(d.name||d.document_id)}</option>`).join('')}</select>`:`<select name="documents" class="dash2-doc-select" disabled aria-label="Knowledge sources"><option>No documents</option></select>`;
     return `<div class="dash2">
       <section class="dash2-hero">
+        <div class="dash2-hero-main">
         <h1>Your agents. Your workflows.<br>One workspace.</h1>
         <p>AgentBazaar is an ontology-driven multi-agent ecosystem: discover specialist agents in the marketplace, install and configure them, connect real tools and APIs, ground answers in your documents, then coordinate real executions — every result carries its evidence and trace.</p>
         <form class="dash2-composer" id="task-form"><span class="dash2-spark" aria-hidden="true">✧</span><textarea name="task" required rows="2" aria-label="Describe the outcome you need" placeholder='Try: "Research the latest developments in AI"'></textarea><div class="dash2-composer-controls">${docSelect}<button class="dash2-send" type="submit" aria-label="Run task">➤</button></div></form>
         <div class="dash2-examples"><span>Try:</span>${examples.map(p=>`<button type="button" class="dash2-example" data-action="dash-example" data-prompt="${esc(p)}">${esc(p)}</button>`).join('')}</div>
         <div class="dash2-quick"><span>Quick Actions:</span><button type="button" class="dash2-quick-btn" data-action="dash-create-agent">+ Create an Agent</button><button type="button" class="dash2-quick-btn" data-page="marketplace">◈ Explore Agents</button><button type="button" class="dash2-quick-btn" data-page="providers">⌘ Connect an API</button><button type="button" class="dash2-quick-btn" data-page="workflows">⇢ Build a Workflow</button></div>
+        </div>
+        <div class="dash2-orb-wrap" aria-hidden="true"><span class="dash2-orb-ring"></span><div id="dash-orb" class="dash2-orb"></div></div>
       </section>
       ${dashAnswerPanel()}
       <div class="dash2-grid">

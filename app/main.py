@@ -70,8 +70,11 @@ ASSET_VERSION = str(
         max(
             (
                 path.stat().st_mtime
-                for path in (
+                for path in tuple(
                     STATIC_DIR / name for name in ("styles.css", "premium.css", "platform.css", "app.js", "platform.js")
+                ) + tuple(
+                    STATIC_DIR / "agentbazaar" / name
+                    for name in ("styles.css", "design.css", "pages.css", "fx.css", "fx.js", "app.js", "immersive3d.js", "immersive3d.css")
                 )
                 if path.exists()
             ),

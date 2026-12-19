@@ -1,0 +1,142 @@
+/* ==========================================================================
+   AgentBazaar visual FX layer — ambient background, 3D hero, motion polish.
+   Loaded after the other stylesheets. All motion stops under
+   prefers-reduced-motion (also enforced by styles.css).
+   ========================================================================== */
+
+/* ---------- 1. Ambient animated background ---------- */
+#ab-fx-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:
+  radial-gradient(900px 520px at 8% -8%, rgba(67,139,114,.10), transparent 62%),
+  radial-gradient(820px 520px at 100% 0%, rgba(40,125,134,.09), transparent 60%),
+  radial-gradient(700px 520px at 50% 110%, rgba(214,163,77,.07), transparent 60%)}
+#ab-fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:.75}
+.ab-fx-blob{position:absolute;display:block;border-radius:50%;filter:blur(72px);opacity:.42;will-change:transform}
+.ab-fx-blob.b1{width:520px;height:520px;left:-160px;top:-140px;background:#bfe6d3;animation:fxDrift1 24s ease-in-out infinite alternate}
+.ab-fx-blob.b2{width:460px;height:460px;right:-140px;top:8%;background:#cfe4f2;animation:fxDrift2 28s ease-in-out infinite alternate}
+.ab-fx-blob.b3{width:420px;height:420px;left:36%;bottom:-200px;background:#f1e3c2;animation:fxDrift3 32s ease-in-out infinite alternate}
+@keyframes fxDrift1{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(110px,70px,0) scale(1.14)}}
+@keyframes fxDrift2{0%{transform:translate3d(0,0,0) scale(1.05)}100%{transform:translate3d(-90px,120px,0) scale(.92)}}
+@keyframes fxDrift3{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(-80px,-90px,0) scale(1.16)}}
+.app-shell{position:relative;z-index:1}
+.main{position:relative;z-index:1;background:transparent!important}
+.page-wrap{position:relative;z-index:1}
+.detail-overlay{z-index:60}
+body.auth-locked .login-wrap{position:relative}
+
+/* ---------- 2. Route progress bar ---------- */
+#fx-progress{position:fixed;left:0;top:0;height:3px;width:0;z-index:120;pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,#315c48,#438b72 45%,#287d86 75%,#d6a34d);
+  box-shadow:0 0 12px rgba(67,139,114,.65);border-radius:0 3px 3px 0}
+#fx-progress.run{animation:fxBar .75s cubic-bezier(.25,.8,.3,1) both}
+@keyframes fxBar{0%{width:0;opacity:1}55%{width:70%;opacity:1}100%{width:100%;opacity:0}}
+
+/* ---------- 3. Staggered page reveal ---------- */
+#page-content>.fx-enter{animation:fxUp .52s cubic-bezier(.2,.75,.3,1) both;animation-delay:calc(var(--fx-i,0) * 55ms)}
+@keyframes fxUp{from{opacity:0;transform:translateY(16px) scale(.992)}to{opacity:1;transform:none}}
+
+/* ---------- 4. Dashboard hero + 3D orb ---------- */
+.dash2-hero{position:relative}
+.dash2-hero h1{background:linear-gradient(110deg,#1d2b24 0%,#1d2b24 26%,#2f6f58 44%,#1f7f86 56%,#1d2b24 74%,#1d2b24 100%);
+  background-size:230% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#202522;
+  animation:fxText 9s ease-in-out infinite}
+@keyframes fxText{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.dash2-orb-wrap{display:none}
+@media(min-width:1000px){
+  .dash2-hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px 26px;align-items:center}
+  .dash2-hero-main{min-width:0}
+  .dash2-orb-wrap{display:block;position:relative;height:300px;pointer-events:none}
+  .dash2-orb-wrap::before{content:"";position:absolute;inset:8% 6%;border-radius:50%;
+    background:radial-gradient(circle at 50% 50%, rgba(67,139,114,.20), rgba(40,125,134,.10) 46%, transparent 70%);
+    filter:blur(4px);animation:fxHalo 6s ease-in-out infinite}
+  .dash2-orb{position:absolute;inset:0;z-index:1}
+  .dash2-orb canvas{display:block;width:100%!important;height:100%!important}
+  .dash2-orb-ring{position:absolute;left:50%;top:50%;width:78%;aspect-ratio:1;transform:translate(-50%,-50%);
+    border-radius:50%;border:1px dashed rgba(49,92,72,.28);animation:fxSpin 26s linear infinite;z-index:0}
+  .dash2-orb-ring::after{content:"";position:absolute;top:-4px;left:50%;width:8px;height:8px;border-radius:50%;
+    background:#438b72;box-shadow:0 0 12px rgba(67,139,114,.9)}
+}
+@keyframes fxHalo{0%,100%{opacity:.75;transform:scale(.96)}50%{opacity:1;transform:scale(1.05)}}
+@keyframes fxSpin{to{transform:translate(-50%,-50%) rotate(360deg)}}
+
+/* ---------- 5. Composer & chips ---------- */
+.dash2-composer{transition:border-color .18s ease,box-shadow .22s ease,transform .22s ease}
+.dash2-composer:focus-within{border-color:#6f9a86!important;box-shadow:0 0 0 4px rgba(67,139,114,.16),0 16px 40px rgba(49,92,72,.14)!important;transform:translateY(-1px)}
+.dash2-spark{animation:fxSpark 3.2s ease-in-out infinite;display:inline-block}
+@keyframes fxSpark{0%,100%{transform:rotate(0) scale(1);color:#425C4C}50%{transform:rotate(18deg) scale(1.18);color:#287d86}}
+.dash2-send{position:relative;animation:fxSendPulse 2.8s ease-in-out infinite}
+@keyframes fxSendPulse{0%,100%{box-shadow:0 6px 16px rgba(32,59,47,.22),0 0 0 0 rgba(67,139,114,.42)}50%{box-shadow:0 6px 20px rgba(32,59,47,.26),0 0 0 9px rgba(67,139,114,0)}}
+.dash2-send:hover{transform:translateY(-2px) scale(1.05)!important}
+.dash2-example,.dash2-quick-btn{transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease,color .18s ease}
+.dash2-example:hover{transform:translateY(-2px);border-color:#8fb5a0;background:#f1f7f2;box-shadow:0 6px 16px rgba(49,92,72,.10);color:#203b2f}
+.dash2-quick-btn:hover{transform:translateY(-2px);border-color:#8fb5a0;background:#f1f7f2;box-shadow:0 6px 16px rgba(49,92,72,.10);color:#203b2f}
+
+/* ---------- 6. Panels, cards, tilt ---------- */
+.panel{position:relative}
+.panel::before{content:"";position:absolute;left:18px;right:18px;top:0;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,transparent,#438b72,#287d86,transparent);
+  opacity:0;transform:scaleX(.4);transition:opacity .3s ease,transform .35s ease;pointer-events:none}
+.panel:hover::before{opacity:.9;transform:scaleX(1)}
+.panel:hover{border-color:#c9dccf}
+.fx-tilt-on{transform:perspective(1000px) rotateX(var(--fx-rx,0deg)) rotateY(var(--fx-ry,0deg)) translateY(-2px);
+  transition:transform .12s ease-out,box-shadow .22s ease,border-color .22s ease;will-change:transform}
+.agent-card,.mkt-card{transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+.agent-card:hover,.mkt-card:hover{transform:translateY(-4px);border-color:#b7d3c2;box-shadow:0 18px 40px rgba(41,51,46,.13)}
+.agent-card .agent-icon,.mkt-card .agent-icon{margin-left:0}
+.dash-agent-row,.dash-wf-row,.dash-result-row{transition:background .18s ease,transform .18s ease,box-shadow .18s ease;border-radius:10px}
+.dash-agent-row:hover,.dash-wf-row:hover,.dash-result-row:hover{background:#f7faf6;transform:translateX(3px)}
+.dash-agent-icon,.dash-wf-icon,.dash-result-icon{transition:transform .22s ease,box-shadow .22s ease}
+.dash-agent-row:hover .dash-agent-icon,.dash-wf-row:hover .dash-wf-icon,.dash-result-row:hover .dash-result-icon{transform:scale(1.08) rotate(-4deg);box-shadow:0 6px 16px rgba(49,92,72,.18)}
+
+/* ---------- 7. Buttons: shine sweep + ripple ---------- */
+.btn{position:relative;overflow:hidden}
+.btn.primary::after{content:"";position:absolute;top:-40%;bottom:-40%;left:-70%;width:45%;pointer-events:none;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.38),transparent);transform:skewX(-18deg);
+  transition:left .55s ease}
+.btn.primary:hover::after{left:130%}
+.fx-ripple{position:absolute;border-radius:50%;pointer-events:none;transform:scale(0);opacity:.5;
+  background:currentColor;animation:fxRipple .62s ease-out forwards}
+.dash2-send,.dash2-quick-btn,.dash2-example,.icon-button,.tab{position:relative;overflow:hidden}
+@keyframes fxRipple{to{transform:scale(2.6);opacity:0}}
+
+/* ---------- 8. Shell accents ---------- */
+.brand-mark{animation:fxBrand 4.6s ease-in-out infinite}
+@keyframes fxBrand{0%,100%{box-shadow:0 7px 22px rgba(79,109,244,.47)}50%{box-shadow:0 8px 30px rgba(40,125,134,.62),0 0 0 4px rgba(79,109,244,.14)}}
+.sidebar .nav-item.active{box-shadow:inset 3px 0 0 #9DB8A4,0 6px 18px rgba(12,26,19,.28)!important}
+.sidebar .nav-item.active::after{content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.10) 50%,transparent 70%);
+  background-size:220% 100%;animation:fxNav 4.5s ease-in-out infinite}
+@keyframes fxNav{0%,100%{background-position:120% 0}50%{background-position:-40% 0}}
+.nav-item span{transition:transform .2s ease,color .2s ease}
+.nav-item:hover span{transform:scale(1.16) rotate(-4deg);color:#dfeee4}
+.status::before{animation:fxDot 2.4s ease-in-out infinite}
+@keyframes fxDot{0%,100%{opacity:1;box-shadow:0 0 0 0 currentColor}50%{opacity:.55;box-shadow:0 0 0 3px transparent}}
+.help-card{position:relative;overflow:hidden}
+.help-card .help-orbit{animation:fxOrbit 7s ease-in-out infinite}
+@keyframes fxOrbit{0%,100%{transform:rotate(0) scale(1)}50%{transform:rotate(25deg) scale(1.14)}}
+.topbar{background:rgba(246,247,244,.82)!important;backdrop-filter:blur(12px) saturate(1.15)}
+
+/* ---------- 9. Login screen ---------- */
+.login-panel{position:relative;border-radius:18px!important;box-shadow:0 24px 60px rgba(32,59,47,.18)!important;
+  border:1px solid #d5e4d9!important;animation:fxUp .5s cubic-bezier(.2,.75,.3,1) both}
+.login-panel::before{content:"";position:absolute;left:16px;right:16px;top:0;height:3px;border-radius:3px;
+  background:linear-gradient(90deg,#315c48,#438b72,#287d86,#d6a34d);background-size:220% 100%;
+  animation:fxText 5s ease-in-out infinite}
+.login-wrap::before,.login-wrap::after{content:"";position:absolute;border-radius:50%;filter:blur(46px);pointer-events:none;z-index:0}
+.login-wrap::before{width:320px;height:320px;left:calc(50% - 360px);top:-40px;background:rgba(103,190,160,.35);animation:fxDrift1 18s ease-in-out infinite alternate}
+.login-wrap::after{width:280px;height:280px;right:calc(50% - 350px);bottom:-40px;background:rgba(93,158,178,.30);animation:fxDrift2 22s ease-in-out infinite alternate}
+
+/* ---------- 10. Scrollbars & misc ---------- */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#c6d3c9;border-radius:10px;border:3px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:#9db8a4;border:3px solid transparent;background-clip:content-box}
+.table tbody tr{transition:background .16s ease,transform .16s ease}
+.table tbody tr.row-link:hover{background:#f2f8f3!important}
+.tag,.pill,.step-chip{transition:transform .16s ease,background .16s ease,color .16s ease}
+.tag:hover,.step-chip:hover{transform:translateY(-1px)}
+.empty{transition:border-color .2s ease,background .2s ease}
+
+@media (prefers-reduced-motion:reduce){
+  #ab-fx-bg .ab-fx-blob,#fx-progress,.dash2-hero h1,.dash2-spark,.dash2-send,.brand-mark,
+  .sidebar .nav-item.active::after,.status::before,.help-orbit,.login-wrap::before,.login-wrap::after{animation:none!important}
+}
