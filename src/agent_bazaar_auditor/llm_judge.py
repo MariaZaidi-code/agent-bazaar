@@ -113,7 +113,7 @@ def llm_judge_claim(
     if llm is None or not llm.enabled:
         return "Unsupported", "LLM not configured", "low"
 
-    judge = LLMValidationJudge(llm)
+    judge = LLMValidator(llm)
     return judge.judge_claim(claim_text, documentation, probe_outcome, probe_outcome_details)
 
 
@@ -122,7 +122,7 @@ class LLMJudgement:
 
     def __init__(self, llm: LLMClient | None = None) -> None:
         self.llm = llm
-        self._judge = LLMValidationJudge(llm)
+        self._judge = LLMValidator(llm)
 
     def judge(self, claim, chunks: list[str]):
         """Judge a claim using the LLM evidence judge.
