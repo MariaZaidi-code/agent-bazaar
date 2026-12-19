@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "correlation_id": "task_5dc9da6dd5c1",
+  "tool_id": "frankfurter",
+  "ok": true,
+  "status_code": 200,
+  "payload": {
+    "amount": 1.0,
+    "base": "USD",
+    "date": "2026-10-23",
+    "rates": {
+      "PKR": 278.5,
+      "EUR": 0.92,
+      "GBP": 0.79
+    }
+  },
+  "source": "fixture",
+  "raw_text": "{\"amount\": 1.0, \"base\": \"USD\", \"date\": \"2026-10-23\", \"rates\": {\"PKR\": 278.5, \"EUR\": 0.92, \"GBP\": 0.79}}",
+  "latency_ms": 0.0,
+  "timestamp": "2026-12-16T14:07:41.332+00:00",
+  "error": "",
+  "url": "https://api.frankfurter.app/latest",
+  "cached": false,
+  "metadata": {
+    "definition": "c59b3ce44841",
+    "fixture": true,
+    "offline_fixture": true
+  }
+}

@@ -1,0 +1,250 @@
+{
+  "sender": "auditor",
+  "correlation_id": "interface:verify:nager-holidays",
+  "id": "fab3a93e855b",
+  "timestamp": "2026-12-16T12:02:01.152+00:00",
+  "request_id": "d8c98191d9d9",
+  "tool_id": "nager-date",
+  "assessments": [
+    {
+      "claim": {
+        "id": "3ca0964f01f9",
+        "tool_id": "nager-date",
+        "text": "Returns public holidays as a JSON array.",
+        "claim_type": "output_field",
+        "field_path": "",
+        "expected_type": "array",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns public holidays as a JSON array.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "075bbb8ac32f",
+          "claim_id": "3ca0964f01f9",
+          "kind": "document",
+          "source": "nager-date:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Nager.Date returns public holidays as a JSON array.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:02:01.139+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "0faa2bbf07a6",
+          "claim_id": "3ca0964f01f9",
+          "kind": "probe",
+          "source": "nager-date:probe:2026-12-16T12:02:01.107+00:00",
+          "summary": "Payload root is a array.",
+          "quote": "root payload matches array",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:02:01.140+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:02:01.107+00:00",
+            "source": "fixture",
+            "artifact": "probes/nager-date/2026-12-16T12-02-01.107_00-00.json",
+            "url": "https://date.nager.at/api/v3/PublicHolidays/2026/PK",
+            "raw_response": "[{\"countryCode\":\"PK\",\"date\":\"2026-02-05\",\"localName\":\"Kashmir Solidarity Day\",\"name\":\"Kashmir Solidarity Day\"},{\"countryCode\":\"PK\",\"date\":\"2026-03-23\",\"localName\":\"Pakistan Day\",\"name\":\"Pakistan Day\"}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Payload root is a array.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/nager-date/2026-12-16T12-02-01.107_00-00.json",
+      "probe_checks": [
+        "root payload matches array"
+      ]
+    },
+    {
+      "claim": {
+        "id": "a7b4400d7638",
+        "tool_id": "nager-date",
+        "text": "Each holiday includes a date field.",
+        "claim_type": "output_field",
+        "field_path": "date",
+        "expected_type": "string",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Each holiday includes a date field.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "3ad3f2a1480f",
+          "claim_id": "a7b4400d7638",
+          "kind": "document",
+          "source": "nager-date:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Each holiday includes `date` and `name`.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:02:01.145+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "599b45d4b3ec",
+          "claim_id": "a7b4400d7638",
+          "kind": "probe",
+          "source": "nager-date:probe:2026-12-16T12:02:01.107+00:00",
+          "summary": "Probe agrees with claim about date.",
+          "quote": "field date is present; field date has type string",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:02:01.145+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:02:01.107+00:00",
+            "source": "fixture",
+            "artifact": "probes/nager-date/2026-12-16T12-02-01.107_00-00.json",
+            "url": "https://date.nager.at/api/v3/PublicHolidays/2026/PK",
+            "raw_response": "[{\"countryCode\":\"PK\",\"date\":\"2026-02-05\",\"localName\":\"Kashmir Solidarity Day\",\"name\":\"Kashmir Solidarity Day\"},{\"countryCode\":\"PK\",\"date\":\"2026-03-23\",\"localName\":\"Pakistan Day\",\"name\":\"Pakistan Day\"}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about date.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/nager-date/2026-12-16T12-02-01.107_00-00.json",
+      "probe_checks": [
+        "field date is present",
+        "field date has type string"
+      ]
+    },
+    {
+      "claim": {
+        "id": "6185c3978cab",
+        "tool_id": "nager-date",
+        "text": "No API key is required.",
+        "claim_type": "authentication",
+        "field_path": null,
+        "expected_type": "boolean",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "No API key is required.",
+        "ground_truth_label": null,
+        "metadata": {
+          "expects_key": false
+        }
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "54178e71de08",
+          "claim_id": "6185c3978cab",
+          "kind": "document",
+          "source": "nager-date:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "No API key is required.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:02:01.149+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "411168d95841",
+          "claim_id": "6185c3978cab",
+          "kind": "probe",
+          "source": "nager-date:probe:2026-12-16T12:02:01.107+00:00",
+          "summary": "No-key claim confirmed by probe.",
+          "quote": "probe succeeded without an API key",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:02:01.149+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:02:01.107+00:00",
+            "source": "fixture",
+            "artifact": "probes/nager-date/2026-12-16T12-02-01.107_00-00.json",
+            "url": "https://date.nager.at/api/v3/PublicHolidays/2026/PK",
+            "raw_response": "[{\"countryCode\":\"PK\",\"date\":\"2026-02-05\",\"localName\":\"Kashmir Solidarity Day\",\"name\":\"Kashmir Solidarity Day\"},{\"countryCode\":\"PK\",\"date\":\"2026-03-23\",\"localName\":\"Pakistan Day\",\"name\":\"Pakistan Day\"}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: No-key claim confirmed by probe.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/nager-date/2026-12-16T12-02-01.107_00-00.json",
+      "probe_checks": [
+        "probe succeeded without an API key"
+      ]
+    }
+  ],
+  "coverage": {
+    "total_claims": 3,
+    "probeable_claims": 3,
+    "probed_claims": 3,
+    "coverage_percent": 100.0,
+    "probeable_coverage_percent": 100.0,
+    "per_tool": {
+      "nager-date": 100.0
+    },
+    "probe_sources": {
+      "fixture": 3
+    },
+    "notes": [
+      "Drift check mode=full; alerts=0.",
+      "Probe source is an offline fixture; these are not live-probe results.",
+      "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/nager-date/2026-12-16T12-02-01.107_00-00.json."
+    ]
+  },
+  "started_at": "2026-12-16T12:02:01.107+00:00",
+  "finished_at": "2026-12-16T12:02:01.152+00:00",
+  "duration_ms": 44.319,
+  "probe_source": "fixture",
+  "notes": [
+    "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/nager-date/2026-12-16T12-02-01.107_00-00.json.",
+    "Drift check mode=full; alerts=0.",
+    "Probe source is an offline fixture; these are not live-probe results."
+  ],
+  "probe_artifact": "probes/nager-date/2026-12-16T12-02-01.107_00-00.json",
+  "probe_status_code": 200,
+  "probe_latency_ms": 0.0,
+  "probe_valid": true,
+  "drift_alerts": [],
+  "type": "VerifyResult"
+}

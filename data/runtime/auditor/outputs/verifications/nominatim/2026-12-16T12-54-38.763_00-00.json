@@ -1,0 +1,295 @@
+{
+  "sender": "auditor",
+  "correlation_id": "task_2193f988434d",
+  "id": "0a43903c55d0",
+  "timestamp": "2026-12-16T12:54:38.763+00:00",
+  "request_id": "d58070bb117e",
+  "tool_id": "nominatim",
+  "assessments": [
+    {
+      "claim": {
+        "id": "22d7bcd49681",
+        "tool_id": "nominatim",
+        "text": "Returns geocoding results as a JSON array.",
+        "claim_type": "output_field",
+        "field_path": "",
+        "expected_type": "array",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns geocoding results as a JSON array.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "5326070ee43c",
+          "claim_id": "22d7bcd49681",
+          "kind": "document",
+          "source": "nominatim:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Nominatim returns geocoding results as a JSON array.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:54:38.753+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "486789c91c8c",
+          "claim_id": "22d7bcd49681",
+          "kind": "probe",
+          "source": "nominatim:probe:2026-12-16T12:54:38.737+00:00",
+          "summary": "Payload root is a array.",
+          "quote": "root payload matches array",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:54:38.753+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:54:38.737+00:00",
+            "source": "fixture",
+            "artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+            "url": "https://nominatim.openstreetmap.org/search",
+            "raw_response": "[{\"class\":\"place\",\"display_name\":\"Lahore, Punjab, Pakistan\",\"lat\":\"31.5656822\",\"licence\":\"ODbL\",\"lon\":\"74.3141829\",\"osm_id\":12345,\"osm_type\":\"relation\",\"place_id\":123456,\"type\":\"city\"}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Payload root is a array.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+      "probe_checks": [
+        "root payload matches array"
+      ]
+    },
+    {
+      "claim": {
+        "id": "0ecbf0269f4f",
+        "tool_id": "nominatim",
+        "text": "Returns latitude and longitude as strings.",
+        "claim_type": "output_field",
+        "field_path": "lat",
+        "expected_type": "string",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns latitude and longitude as strings.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "b580cbe68825",
+          "claim_id": "0ecbf0269f4f",
+          "kind": "document",
+          "source": "nominatim:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Each result includes `lat` and `lon` as strings in decimal degrees.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:54:38.756+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "139ce6fd312e",
+          "claim_id": "0ecbf0269f4f",
+          "kind": "probe",
+          "source": "nominatim:probe:2026-12-16T12:54:38.737+00:00",
+          "summary": "Probe agrees with claim about lat.",
+          "quote": "field lat is present; field lat has type string",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:54:38.756+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:54:38.737+00:00",
+            "source": "fixture",
+            "artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+            "url": "https://nominatim.openstreetmap.org/search",
+            "raw_response": "[{\"class\":\"place\",\"display_name\":\"Lahore, Punjab, Pakistan\",\"lat\":\"31.5656822\",\"licence\":\"ODbL\",\"lon\":\"74.3141829\",\"osm_id\":12345,\"osm_type\":\"relation\",\"place_id\":123456,\"type\":\"city\"}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about lat.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+      "probe_checks": [
+        "field lat is present",
+        "field lat has type string"
+      ]
+    },
+    {
+      "claim": {
+        "id": "7b82e9d51fe1",
+        "tool_id": "nominatim",
+        "text": "No API key is required.",
+        "claim_type": "authentication",
+        "field_path": null,
+        "expected_type": "boolean",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "No API key is required.",
+        "ground_truth_label": null,
+        "metadata": {
+          "expects_key": false
+        }
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "d34fa3839ad4",
+          "claim_id": "7b82e9d51fe1",
+          "kind": "document",
+          "source": "nominatim:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "No API key is required.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:54:38.758+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "a1fd82417889",
+          "claim_id": "7b82e9d51fe1",
+          "kind": "probe",
+          "source": "nominatim:probe:2026-12-16T12:54:38.737+00:00",
+          "summary": "No-key claim confirmed by probe.",
+          "quote": "probe succeeded without an API key",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:54:38.758+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:54:38.737+00:00",
+            "source": "fixture",
+            "artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+            "url": "https://nominatim.openstreetmap.org/search",
+            "raw_response": "[{\"class\":\"place\",\"display_name\":\"Lahore, Punjab, Pakistan\",\"lat\":\"31.5656822\",\"licence\":\"ODbL\",\"lon\":\"74.3141829\",\"osm_id\":12345,\"osm_type\":\"relation\",\"place_id\":123456,\"type\":\"city\"}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: No-key claim confirmed by probe.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+      "probe_checks": [
+        "probe succeeded without an API key"
+      ]
+    },
+    {
+      "claim": {
+        "id": "80d1ca588ca4",
+        "tool_id": "nominatim",
+        "text": "A descriptive User-Agent header is required.",
+        "claim_type": "behaviour",
+        "field_path": null,
+        "expected_type": null,
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": false,
+        "source_text": "A descriptive User-Agent header is required.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Supported",
+      "doc_stance": "supports",
+      "probe_outcome": "not_probeable",
+      "evidence": [
+        {
+          "id": "130abdc27c2c",
+          "claim_id": "80d1ca588ca4",
+          "kind": "document",
+          "source": "nominatim:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "A descriptive User-Agent header is required by the usage policy.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:54:38.761+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the claim cannot be probed; decision table returns Supported. Probe detail: Claim is not probeable by a live call.",
+      "probe_source": "fixture",
+      "probed": false,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+      "probe_checks": []
+    }
+  ],
+  "coverage": {
+    "total_claims": 4,
+    "probeable_claims": 3,
+    "probed_claims": 3,
+    "coverage_percent": 75.0,
+    "probeable_coverage_percent": 100.0,
+    "per_tool": {
+      "nominatim": 75.0
+    },
+    "probe_sources": {
+      "fixture": 3
+    },
+    "notes": [
+      "Drift check mode=full; alerts=0.",
+      "Probe source is an offline fixture; these are not live-probe results.",
+      "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/nominatim/2026-12-16T12-54-38.737_00-00.json."
+    ]
+  },
+  "started_at": "2026-12-16T12:54:38.737+00:00",
+  "finished_at": "2026-12-16T12:54:38.763+00:00",
+  "duration_ms": 26.506,
+  "probe_source": "fixture",
+  "notes": [
+    "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/nominatim/2026-12-16T12-54-38.737_00-00.json.",
+    "Drift check mode=full; alerts=0.",
+    "Probe source is an offline fixture; these are not live-probe results."
+  ],
+  "probe_artifact": "probes/nominatim/2026-12-16T12-54-38.737_00-00.json",
+  "probe_status_code": 200,
+  "probe_latency_ms": 0.0,
+  "probe_valid": true,
+  "drift_alerts": [],
+  "type": "VerifyResult"
+}

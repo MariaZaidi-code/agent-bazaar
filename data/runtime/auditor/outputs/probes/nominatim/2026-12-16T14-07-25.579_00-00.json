@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "correlation_id": "task_cad37989936e",
+  "tool_id": "nominatim",
+  "ok": true,
+  "status_code": 200,
+  "payload": [
+    {
+      "place_id": 123456,
+      "licence": "ODbL",
+      "osm_type": "relation",
+      "osm_id": 12345,
+      "lat": "31.5656822",
+      "lon": "74.3141829",
+      "display_name": "Lahore, Punjab, Pakistan",
+      "class": "place",
+      "type": "city"
+    }
+  ],
+  "source": "fixture",
+  "raw_text": "[{\"place_id\": 123456, \"licence\": \"ODbL\", \"osm_type\": \"relation\", \"osm_id\": 12345, \"lat\": \"31.5656822\", \"lon\": \"74.3141829\", \"display_name\": \"Lahore, Punjab, Pakistan\", \"class\": \"place\", \"type\": \"city\"}]",
+  "latency_ms": 0.0,
+  "timestamp": "2026-12-16T14:07:25.579+00:00",
+  "error": "",
+  "url": "https://nominatim.openstreetmap.org/search",
+  "cached": false,
+  "metadata": {
+    "definition": "f16824d013ac",
+    "fixture": true,
+    "offline_fixture": true
+  }
+}

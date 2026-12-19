@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "correlation_id": "interface:verify:nager-holidays",
+  "tool_id": "nager-date",
+  "ok": true,
+  "status_code": 200,
+  "payload": [
+    {
+      "date": "2026-02-05",
+      "localName": "Kashmir Solidarity Day",
+      "name": "Kashmir Solidarity Day",
+      "countryCode": "PK"
+    },
+    {
+      "date": "2026-03-23",
+      "localName": "Pakistan Day",
+      "name": "Pakistan Day",
+      "countryCode": "PK"
+    }
+  ],
+  "source": "fixture",
+  "raw_text": "[{\"date\": \"2026-02-05\", \"localName\": \"Kashmir Solidarity Day\", \"name\": \"Kashmir Solidarity Day\", \"countryCode\": \"PK\"}, {\"date\": \"2026-03-23\", \"localName\": \"Pakistan Day\", \"name\": \"Pakistan Day\", \"countryCode\": \"PK\"}]",
+  "latency_ms": 0.0,
+  "timestamp": "2026-12-16T12:02:01.107+00:00",
+  "error": "",
+  "url": "https://date.nager.at/api/v3/PublicHolidays/2026/PK",
+  "cached": false,
+  "metadata": {
+    "definition": "179f46555e71",
+    "fixture": true,
+    "offline_fixture": true
+  }
+}

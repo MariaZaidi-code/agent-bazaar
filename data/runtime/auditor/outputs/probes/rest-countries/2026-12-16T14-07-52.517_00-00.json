@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "correlation_id": "interface:verify:restcountries-facts",
+  "tool_id": "rest-countries",
+  "ok": true,
+  "status_code": 200,
+  "payload": [
+    {
+      "name": {
+        "common": "Pakistan",
+        "official": "Islamic Republic of Pakistan"
+      },
+      "capital": [
+        "Islamabad"
+      ],
+      "population": 241499431,
+      "currencies": {
+        "PKR": {
+          "name": "Pakistani rupee",
+          "symbol": "Rs"
+        }
+      }
+    }
+  ],
+  "source": "fixture",
+  "raw_text": "[{\"name\": {\"common\": \"Pakistan\", \"official\": \"Islamic Republic of Pakistan\"}, \"capital\": [\"Islamabad\"], \"population\": 241499431, \"currencies\": {\"PKR\": {\"name\": \"Pakistani rupee\", \"symbol\": \"Rs\"}}}]",
+  "latency_ms": 0.0,
+  "timestamp": "2026-12-16T14:07:52.517+00:00",
+  "error": "",
+  "url": "https://restcountries.com/v3.1/name/pakistan",
+  "cached": false,
+  "metadata": {
+    "definition": "c331499a3224",
+    "fixture": true,
+    "offline_fixture": true
+  }
+}

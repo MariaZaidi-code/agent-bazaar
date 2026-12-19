@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "correlation_id": "interface:verify:open-meteo-forecast",
+  "tool_id": "open-meteo",
+  "ok": true,
+  "status_code": 200,
+  "payload": {
+    "latitude": 31.55,
+    "longitude": 74.34,
+    "generationtime_ms": 0.12,
+    "utc_offset_seconds": 18000,
+    "timezone": "Asia/Karachi",
+    "current": {
+      "time": "2026-10-23T12:00",
+      "temperature_2m": 25.0,
+      "wind_speed_10m": 12.0
+    },
+    "current_units": {
+      "temperature_2m": "°C",
+      "wind_speed_10m": "km/h"
+    },
+    "daily": {
+      "time": [
+        "2026-10-23",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2026-10-27",
+        "2026-10-28",
+        "2026-10-29",
+        "2026-10-30",
+        "2026-10-31",
+        "2026-11-01",
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07"
+      ]
+    }
+  },
+  "source": "fixture",
+  "raw_text": "{\"latitude\": 31.55, \"longitude\": 74.34, \"generationtime_ms\": 0.12, \"utc_offset_seconds\": 18000, \"timezone\": \"Asia/Karachi\", \"current\": {\"time\": \"2026-10-23T12:00\", \"temperature_2m\": 25.0, \"wind_speed_10m\": 12.0}, \"current_units\": {\"temperature_2m\": \"°C\", \"wind_speed_10m\": \"km/h\"}, \"daily\": {\"time\": [\"2026-10-23\", \"2026-10-24\", \"2026-10-25\", \"2026-10-26\", \"2026-10-27\", \"2026-10-28\", \"2026-10-29\", \"2026-10-30\", \"2026-10-31\", \"2026-11-01\", \"2026-11-02\", \"2026-11-03\", \"2026-11-04\", \"2026-11-05\", \"2026-11-06\", \"2026-11-07\"]}}",
+  "latency_ms": 0.0,
+  "timestamp": "2026-12-16T12:55:23.688+00:00",
+  "error": "",
+  "url": "https://api.open-meteo.com/v1/forecast",
+  "cached": false,
+  "metadata": {
+    "definition": "85b90108955f",
+    "fixture": true,
+    "offline_fixture": true
+  }
+}

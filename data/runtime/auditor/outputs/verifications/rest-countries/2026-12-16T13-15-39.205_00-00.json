@@ -1,0 +1,251 @@
+{
+  "sender": "auditor",
+  "correlation_id": "interface:verify:restcountries-facts",
+  "id": "7e2492fe86c1",
+  "timestamp": "2026-12-16T13:15:39.205+00:00",
+  "request_id": "4b9bc2b3dd10",
+  "tool_id": "rest-countries",
+  "assessments": [
+    {
+      "claim": {
+        "id": "57d7a3361d83",
+        "tool_id": "rest-countries",
+        "text": "Returns the common country name.",
+        "claim_type": "output_field",
+        "field_path": "name.common",
+        "expected_type": "string",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns the common country name.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "a93cef0e253e",
+          "claim_id": "57d7a3361d83",
+          "kind": "document",
+          "source": "rest-countries:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "The response includes `name.common`, `capital` and `population`; population is a number.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T13:15:39.195+00:00",
+          "metadata": {
+            "documentation_chunks": 2
+          }
+        },
+        {
+          "id": "3b8acb1fdef8",
+          "claim_id": "57d7a3361d83",
+          "kind": "probe",
+          "source": "rest-countries:probe:2026-12-16T13:15:39.177+00:00",
+          "summary": "Probe agrees with claim about name.common.",
+          "quote": "field name.common is present; field name.common has type string",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T13:15:39.195+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T13:15:39.177+00:00",
+            "source": "fixture",
+            "artifact": "probes/rest-countries/2026-12-16T13-15-39.177_00-00.json",
+            "url": "https://restcountries.com/v3.1/name/pakistan",
+            "raw_response": "[{\"capital\":[\"Islamabad\"],\"currencies\":{\"PKR\":{\"name\":\"Pakistani rupee\",\"symbol\":\"Rs\"}},\"name\":{\"common\":\"Pakistan\",\"official\":\"Islamic Republic of Pakistan\"},\"population\":241499431}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about name.common.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/rest-countries/2026-12-16T13-15-39.177_00-00.json",
+      "probe_checks": [
+        "field name.common is present",
+        "field name.common has type string"
+      ]
+    },
+    {
+      "claim": {
+        "id": "c9253ce1108b",
+        "tool_id": "rest-countries",
+        "text": "Returns country population as a number.",
+        "claim_type": "output_field",
+        "field_path": "population",
+        "expected_type": "number",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns country population as a number.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "aa98ef54aedf",
+          "claim_id": "c9253ce1108b",
+          "kind": "document",
+          "source": "rest-countries:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "The response includes `name.common`, `capital` and `population`; population is a number.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T13:15:39.200+00:00",
+          "metadata": {
+            "documentation_chunks": 2
+          }
+        },
+        {
+          "id": "0a0a1e816252",
+          "claim_id": "c9253ce1108b",
+          "kind": "probe",
+          "source": "rest-countries:probe:2026-12-16T13:15:39.177+00:00",
+          "summary": "Probe agrees with claim about population.",
+          "quote": "field population is present; field population has type number",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T13:15:39.200+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T13:15:39.177+00:00",
+            "source": "fixture",
+            "artifact": "probes/rest-countries/2026-12-16T13-15-39.177_00-00.json",
+            "url": "https://restcountries.com/v3.1/name/pakistan",
+            "raw_response": "[{\"capital\":[\"Islamabad\"],\"currencies\":{\"PKR\":{\"name\":\"Pakistani rupee\",\"symbol\":\"Rs\"}},\"name\":{\"common\":\"Pakistan\",\"official\":\"Islamic Republic of Pakistan\"},\"population\":241499431}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about population.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/rest-countries/2026-12-16T13-15-39.177_00-00.json",
+      "probe_checks": [
+        "field population is present",
+        "field population has type number"
+      ]
+    },
+    {
+      "claim": {
+        "id": "9a7beff450be",
+        "tool_id": "rest-countries",
+        "text": "No API key is required.",
+        "claim_type": "authentication",
+        "field_path": null,
+        "expected_type": "boolean",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "No API key is required.",
+        "ground_truth_label": null,
+        "metadata": {
+          "expects_key": false
+        }
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "f2980f842d9e",
+          "claim_id": "9a7beff450be",
+          "kind": "document",
+          "source": "rest-countries:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "No API key is required.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T13:15:39.203+00:00",
+          "metadata": {
+            "documentation_chunks": 2
+          }
+        },
+        {
+          "id": "ceea2996b069",
+          "claim_id": "9a7beff450be",
+          "kind": "probe",
+          "source": "rest-countries:probe:2026-12-16T13:15:39.177+00:00",
+          "summary": "No-key claim confirmed by probe.",
+          "quote": "probe succeeded without an API key",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T13:15:39.203+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T13:15:39.177+00:00",
+            "source": "fixture",
+            "artifact": "probes/rest-countries/2026-12-16T13-15-39.177_00-00.json",
+            "url": "https://restcountries.com/v3.1/name/pakistan",
+            "raw_response": "[{\"capital\":[\"Islamabad\"],\"currencies\":{\"PKR\":{\"name\":\"Pakistani rupee\",\"symbol\":\"Rs\"}},\"name\":{\"common\":\"Pakistan\",\"official\":\"Islamic Republic of Pakistan\"},\"population\":241499431}]",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: No-key claim confirmed by probe.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/rest-countries/2026-12-16T13-15-39.177_00-00.json",
+      "probe_checks": [
+        "probe succeeded without an API key"
+      ]
+    }
+  ],
+  "coverage": {
+    "total_claims": 3,
+    "probeable_claims": 3,
+    "probed_claims": 3,
+    "coverage_percent": 100.0,
+    "probeable_coverage_percent": 100.0,
+    "per_tool": {
+      "rest-countries": 100.0
+    },
+    "probe_sources": {
+      "fixture": 3
+    },
+    "notes": [
+      "Drift check mode=full; alerts=0.",
+      "Probe source is an offline fixture; these are not live-probe results.",
+      "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/rest-countries/2026-12-16T13-15-39.177_00-00.json."
+    ]
+  },
+  "started_at": "2026-12-16T13:15:39.177+00:00",
+  "finished_at": "2026-12-16T13:15:39.205+00:00",
+  "duration_ms": 27.54,
+  "probe_source": "fixture",
+  "notes": [
+    "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/rest-countries/2026-12-16T13-15-39.177_00-00.json.",
+    "Drift check mode=full; alerts=0.",
+    "Probe source is an offline fixture; these are not live-probe results."
+  ],
+  "probe_artifact": "probes/rest-countries/2026-12-16T13-15-39.177_00-00.json",
+  "probe_status_code": 200,
+  "probe_latency_ms": 0.0,
+  "probe_valid": true,
+  "drift_alerts": [],
+  "type": "VerifyResult"
+}

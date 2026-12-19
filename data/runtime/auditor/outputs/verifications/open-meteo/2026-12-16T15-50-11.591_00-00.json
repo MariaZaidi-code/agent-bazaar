@@ -1,0 +1,323 @@
+{
+  "sender": "auditor",
+  "correlation_id": "task_d6e41e703d98",
+  "id": "8dc1fa08f70a",
+  "timestamp": "2026-12-16T15:50:11.591+00:00",
+  "request_id": "18df1b78bd8a",
+  "tool_id": "open-meteo",
+  "assessments": [
+    {
+      "claim": {
+        "id": "61759eb13ddc",
+        "tool_id": "open-meteo",
+        "text": "Returns temperature in degrees Celsius.",
+        "claim_type": "unit",
+        "field_path": "current.temperature_2m",
+        "expected_type": "number",
+        "expected_unit": "celsius",
+        "expected_min": -90,
+        "expected_max": 60,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns temperature in degrees Celsius.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "7fcde661b0e0",
+          "claim_id": "61759eb13ddc",
+          "kind": "document",
+          "source": "open-meteo:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "The response includes the field `temperature_2m` in degrees Celsius.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T15:50:11.517+00:00",
+          "metadata": {
+            "documentation_chunks": 4
+          }
+        },
+        {
+          "id": "1ea43c8d8157",
+          "claim_id": "61759eb13ddc",
+          "kind": "probe",
+          "source": "open-meteo:probe:2026-12-16T15:50:11.483+00:00",
+          "summary": "Probe agrees with claim about current.temperature_2m.",
+          "quote": "field current.temperature_2m is present; field current.temperature_2m has type number; value at current.temperature_2m is within the plausible range; unit at current_units.temperature_2m matches celsius",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T15:50:11.517+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T15:50:11.483+00:00",
+            "source": "fixture",
+            "artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+            "url": "https://api.open-meteo.com/v1/forecast",
+            "raw_response": "{\"current\":{\"temperature_2m\":25.0,\"time\":\"2026-10-23T12:00\",\"wind_speed_10m\":12.0},\"current_units\":{\"temperature_2m\":\"°C\",\"wind_speed_10m\":\"km/h\"},\"daily\":{\"time\":[\"2026-10-23\",\"2026-10-24\",\"2026-10-25\",\"2026-10-26\",\"2026-10-27\",\"2026-10-28\",\"2026-10-29\",\"2026-10-30\",\"2026-10-31\",\"2026-11-01\",\"2026-11-02\",\"2026-11-03\",\"2026-11-04\",\"2026-11-05\",\"2026-11-06\",\"2026-11-07\"]},\"generationtime_ms\":0.12,\"latitude\":31.55,\"longitude\":74.34,\"timezone\":\"Asia/Karachi\",\"utc_offset_seconds\":18000}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about current.temperature_2m.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+      "probe_checks": [
+        "field current.temperature_2m is present",
+        "field current.temperature_2m has type number",
+        "value at current.temperature_2m is within the plausible range",
+        "unit at current_units.temperature_2m matches celsius"
+      ]
+    },
+    {
+      "claim": {
+        "id": "9f7258cdeb71",
+        "tool_id": "open-meteo",
+        "text": "No API key is required.",
+        "claim_type": "authentication",
+        "field_path": null,
+        "expected_type": "boolean",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "No API key is required.",
+        "ground_truth_label": null,
+        "metadata": {
+          "expects_key": false
+        }
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "9b3fa2fb592f",
+          "claim_id": "9f7258cdeb71",
+          "kind": "document",
+          "source": "open-meteo:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "No API key is required for the forecast endpoint.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T15:50:11.542+00:00",
+          "metadata": {
+            "documentation_chunks": 4
+          }
+        },
+        {
+          "id": "2abdd7deb64c",
+          "claim_id": "9f7258cdeb71",
+          "kind": "probe",
+          "source": "open-meteo:probe:2026-12-16T15:50:11.483+00:00",
+          "summary": "No-key claim confirmed by probe.",
+          "quote": "probe succeeded without an API key",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T15:50:11.542+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T15:50:11.483+00:00",
+            "source": "fixture",
+            "artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+            "url": "https://api.open-meteo.com/v1/forecast",
+            "raw_response": "{\"current\":{\"temperature_2m\":25.0,\"time\":\"2026-10-23T12:00\",\"wind_speed_10m\":12.0},\"current_units\":{\"temperature_2m\":\"°C\",\"wind_speed_10m\":\"km/h\"},\"daily\":{\"time\":[\"2026-10-23\",\"2026-10-24\",\"2026-10-25\",\"2026-10-26\",\"2026-10-27\",\"2026-10-28\",\"2026-10-29\",\"2026-10-30\",\"2026-10-31\",\"2026-11-01\",\"2026-11-02\",\"2026-11-03\",\"2026-11-04\",\"2026-11-05\",\"2026-11-06\",\"2026-11-07\"]},\"generationtime_ms\":0.12,\"latitude\":31.55,\"longitude\":74.34,\"timezone\":\"Asia/Karachi\",\"utc_offset_seconds\":18000}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: No-key claim confirmed by probe.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+      "probe_checks": [
+        "probe succeeded without an API key"
+      ]
+    },
+    {
+      "claim": {
+        "id": "6d14b5e61e58",
+        "tool_id": "open-meteo",
+        "text": "Supports forecasts up to 16 days.",
+        "claim_type": "limit",
+        "field_path": null,
+        "expected_type": "number",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": 16,
+        "probeable": true,
+        "source_text": "Supports forecasts up to 16 days.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "eed78fa38d99",
+          "claim_id": "6d14b5e61e58",
+          "kind": "document",
+          "source": "open-meteo:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Forecasts are available up to 16 days.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T15:50:11.550+00:00",
+          "metadata": {
+            "documentation_chunks": 4
+          }
+        },
+        {
+          "id": "2b8d9f76f305",
+          "claim_id": "6d14b5e61e58",
+          "kind": "probe",
+          "source": "open-meteo:probe:2026-12-16T15:50:11.483+00:00",
+          "summary": "Limit claim confirmed: observed 16 at daily.time.",
+          "quote": "observed 16 items at daily.time",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T15:50:11.550+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T15:50:11.483+00:00",
+            "source": "fixture",
+            "artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+            "url": "https://api.open-meteo.com/v1/forecast",
+            "raw_response": "{\"current\":{\"temperature_2m\":25.0,\"time\":\"2026-10-23T12:00\",\"wind_speed_10m\":12.0},\"current_units\":{\"temperature_2m\":\"°C\",\"wind_speed_10m\":\"km/h\"},\"daily\":{\"time\":[\"2026-10-23\",\"2026-10-24\",\"2026-10-25\",\"2026-10-26\",\"2026-10-27\",\"2026-10-28\",\"2026-10-29\",\"2026-10-30\",\"2026-10-31\",\"2026-11-01\",\"2026-11-02\",\"2026-11-03\",\"2026-11-04\",\"2026-11-05\",\"2026-11-06\",\"2026-11-07\"]},\"generationtime_ms\":0.12,\"latitude\":31.55,\"longitude\":74.34,\"timezone\":\"Asia/Karachi\",\"utc_offset_seconds\":18000}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Limit claim confirmed: observed 16 at daily.time.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+      "probe_checks": [
+        "observed 16 items at daily.time"
+      ]
+    },
+    {
+      "claim": {
+        "id": "95d0ce9af742",
+        "tool_id": "open-meteo",
+        "text": "Returns wind speed in km/h.",
+        "claim_type": "unit",
+        "field_path": "current.wind_speed_10m",
+        "expected_type": "number",
+        "expected_unit": "km",
+        "expected_min": 0,
+        "expected_max": 500,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns wind speed in km/h.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "371889a7270a",
+          "claim_id": "95d0ce9af742",
+          "kind": "document",
+          "source": "open-meteo:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "The response includes `wind_speed_10m` in km/h.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T15:50:11.584+00:00",
+          "metadata": {
+            "documentation_chunks": 4
+          }
+        },
+        {
+          "id": "52f2b0512c23",
+          "claim_id": "95d0ce9af742",
+          "kind": "probe",
+          "source": "open-meteo:probe:2026-12-16T15:50:11.483+00:00",
+          "summary": "Probe agrees with claim about current.wind_speed_10m.",
+          "quote": "field current.wind_speed_10m is present; field current.wind_speed_10m has type number; value at current.wind_speed_10m is within the plausible range; unit at current_units.wind_speed_10m matches km",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T15:50:11.584+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T15:50:11.483+00:00",
+            "source": "fixture",
+            "artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+            "url": "https://api.open-meteo.com/v1/forecast",
+            "raw_response": "{\"current\":{\"temperature_2m\":25.0,\"time\":\"2026-10-23T12:00\",\"wind_speed_10m\":12.0},\"current_units\":{\"temperature_2m\":\"°C\",\"wind_speed_10m\":\"km/h\"},\"daily\":{\"time\":[\"2026-10-23\",\"2026-10-24\",\"2026-10-25\",\"2026-10-26\",\"2026-10-27\",\"2026-10-28\",\"2026-10-29\",\"2026-10-30\",\"2026-10-31\",\"2026-11-01\",\"2026-11-02\",\"2026-11-03\",\"2026-11-04\",\"2026-11-05\",\"2026-11-06\",\"2026-11-07\"]},\"generationtime_ms\":0.12,\"latitude\":31.55,\"longitude\":74.34,\"timezone\":\"Asia/Karachi\",\"utc_offset_seconds\":18000}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about current.wind_speed_10m.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+      "probe_checks": [
+        "field current.wind_speed_10m is present",
+        "field current.wind_speed_10m has type number",
+        "value at current.wind_speed_10m is within the plausible range",
+        "unit at current_units.wind_speed_10m matches km"
+      ]
+    }
+  ],
+  "coverage": {
+    "total_claims": 4,
+    "probeable_claims": 4,
+    "probed_claims": 4,
+    "coverage_percent": 100.0,
+    "probeable_coverage_percent": 100.0,
+    "per_tool": {
+      "open-meteo": 100.0
+    },
+    "probe_sources": {
+      "fixture": 4
+    },
+    "notes": [
+      "Drift check mode=full; alerts=0.",
+      "Probe source is an offline fixture; these are not live-probe results.",
+      "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/open-meteo/2026-12-16T15-50-11.483_00-00.json."
+    ]
+  },
+  "started_at": "2026-12-16T15:50:11.482+00:00",
+  "finished_at": "2026-12-16T15:50:11.591+00:00",
+  "duration_ms": 108.727,
+  "probe_source": "fixture",
+  "notes": [
+    "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/open-meteo/2026-12-16T15-50-11.483_00-00.json.",
+    "Drift check mode=full; alerts=0.",
+    "Probe source is an offline fixture; these are not live-probe results."
+  ],
+  "probe_artifact": "probes/open-meteo/2026-12-16T15-50-11.483_00-00.json",
+  "probe_status_code": 200,
+  "probe_latency_ms": 0.0,
+  "probe_valid": true,
+  "drift_alerts": [],
+  "type": "VerifyResult"
+}

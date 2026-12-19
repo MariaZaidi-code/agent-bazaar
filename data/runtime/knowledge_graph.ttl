@@ -1,0 +1,1883 @@
+@prefix ab: <https://agentbazaar.local/ontology#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+ab:Concept_Actor a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_AdministrativeArea a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_Allergens a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_Athlete a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_Author a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_BaseCurrency a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_BoundingBox a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_Capability a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Capital a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_City a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_CityName a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationName .
+
+ab:Concept_Claim a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_CloudCover a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_CompanyEmployeeCount a owl:Class ;
+    rdfs:subClassOf ab:Concept_OrganizationRecord .
+
+ab:Concept_CompanyIndustry a owl:Class ;
+    rdfs:subClassOf ab:Concept_OrganizationRecord .
+
+ab:Concept_Count a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_CountryArea a owl:Class ;
+    rdfs:subClassOf ab:Concept_AreaSize .
+
+ab:Concept_CountryBorders a owl:Class ;
+    rdfs:subClassOf ab:Concept_Country .
+
+ab:Concept_CountryCallingCode a owl:Class ;
+    rdfs:subClassOf ab:Concept_CountryCode .
+
+ab:Concept_CountryCurrency a owl:Class ;
+    rdfs:subClassOf ab:Concept_CurrencyCode .
+
+ab:Concept_CountryDrivingSide a owl:Class ;
+    rdfs:subClassOf ab:Concept_Country .
+
+ab:Concept_CountryLanguages a owl:Class ;
+    rdfs:subClassOf ab:Concept_Country .
+
+ab:Concept_CountryPopulation a owl:Class ;
+    rdfs:subClassOf ab:Concept_Population .
+
+ab:Concept_CountrySubregion a owl:Class ;
+    rdfs:subClassOf ab:Concept_Region .
+
+ab:Concept_Currency a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_DateTime a owl:Class ;
+    rdfs:subClassOf ab:Concept_ISODate .
+
+ab:Concept_Description a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_DewPoint a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Director a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_District a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_ElevationResolution a owl:Class ;
+    rdfs:subClassOf ab:Concept_Elevation .
+
+ab:Concept_Email a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_EventCategory a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_EventEndDate a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_EventName a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_EventOrganizer a owl:Class ;
+    rdfs:subClassOf ab:Concept_Organization .
+
+ab:Concept_EventQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Event .
+
+ab:Concept_EventStartDate a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_EventStatus a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_EventUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_EventVenue a owl:Class ;
+    rdfs:subClassOf ab:Concept_Location .
+
+ab:Concept_Evidence a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_ExchangeRate a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_FeelsLikeTemperature a owl:Class ;
+    rdfs:subClassOf ab:Concept_Temperature .
+
+ab:Concept_FlagUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_Forecast a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_GameStatus a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_HolidayDate a owl:Class ;
+    rdfs:subClassOf ab:Concept_ISODate .
+
+ab:Concept_HolidayName a owl:Class ;
+    rdfs:subClassOf ab:Concept_Name .
+
+ab:Concept_Humidity a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Ingredients a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_Language a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Latitude a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_LocationConfidence a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_LocationType a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_Longitude a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Mass a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_MediaImageUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_MovieGenre a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_MovieRating a owl:Class ;
+    rdfs:subClassOf ab:Concept_Rating .
+
+ab:Concept_MovieReleaseYear a owl:Class ;
+    rdfs:subClassOf ab:Concept_Movie .
+
+ab:Concept_MovieRuntime a owl:Class ;
+    rdfs:subClassOf ab:Concept_Movie .
+
+ab:Concept_MusicAlbum a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_MusicQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_MusicTrack a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_NearbyPlace a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_Neighborhood a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_NutritionGrade a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_NutritionScore a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_OrganizationCountry a owl:Class ;
+    rdfs:subClassOf ab:Concept_CountryName .
+
+ab:Concept_OrganizationFoundedYear a owl:Class ;
+    rdfs:subClassOf ab:Concept_OrganizationRecord .
+
+ab:Concept_OrganizationLogoUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_OrganizationName a owl:Class ;
+    rdfs:subClassOf ab:Concept_OrganizationRecord .
+
+ab:Concept_OrganizationQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Organization .
+
+ab:Concept_OrganizationType a owl:Class ;
+    rdfs:subClassOf ab:Concept_OrganizationRecord .
+
+ab:Concept_OrganizationUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_OsmNodeId a owl:Class ;
+    rdfs:subClassOf ab:Concept_PlaceId .
+
+ab:Concept_OsmPlaceRank a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_OsmRelationId a owl:Class ;
+    rdfs:subClassOf ab:Concept_PlaceId .
+
+ab:Concept_OsmTags a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_OsmWayId a owl:Class ;
+    rdfs:subClassOf ab:Concept_PlaceId .
+
+ab:Concept_POICategory a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_Percentage a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_PersonBio a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_PersonBirthDate a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_PersonImageUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_PersonName a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_PersonNationality a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_PersonQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Person .
+
+ab:Concept_PersonRole a owl:Class ;
+    rdfs:subClassOf ab:Concept_PersonRecord .
+
+ab:Concept_PhoneNumber a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_PlaceName a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_PodcastEpisode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Podcast .
+
+ab:Concept_PodcastQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_PointOfInterest a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_Position a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_PostalCode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Precipitation a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Pressure a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_ProductBrand a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_ProductCategory a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_ProductCode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Identifier .
+
+ab:Concept_ProductCurrency a owl:Class ;
+    rdfs:subClassOf ab:Concept_CurrencyCode .
+
+ab:Concept_ProductImageUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_ProductName a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_ProductPrice a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_ProductQuantity a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_ProductQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Product .
+
+ab:Concept_Provider a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_QuoteCurrency a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Rank a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Route a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationRecord .
+
+ab:Concept_RouteDistance a owl:Class ;
+    rdfs:subClassOf ab:Concept_Distance .
+
+ab:Concept_RouteDuration a owl:Class ;
+    rdfs:subClassOf ab:Concept_Duration .
+
+ab:Concept_Service a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_ServingSize a owl:Class ;
+    rdfs:subClassOf ab:Concept_ProductRecord .
+
+ab:Concept_Speed a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_SportsSeason a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_SportsTeam a owl:Class ;
+    rdfs:subClassOf ab:Concept_Organization .
+
+ab:Concept_StreamUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Url .
+
+ab:Concept_StreetAddress a owl:Class ;
+    rdfs:subClassOf ab:Concept_Address .
+
+ab:Concept_SunriseTime a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_SunsetTime a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_TVEpisodeNumber a owl:Class ;
+    rdfs:subClassOf ab:Concept_TVEpisode .
+
+ab:Concept_TVEpisodeTitle a owl:Class ;
+    rdfs:subClassOf ab:Concept_TVEpisode .
+
+ab:Concept_TVNetwork a owl:Class ;
+    rdfs:subClassOf ab:Concept_Organization .
+
+ab:Concept_TVSeasonNumber a owl:Class ;
+    rdfs:subClassOf ab:Concept_TVSeason .
+
+ab:Concept_TimezoneOffset a owl:Class ;
+    rdfs:subClassOf ab:Concept_Timezone .
+
+ab:Concept_UVIndex a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Visibility a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_WeatherAlert a owl:Class ;
+    rdfs:subClassOf ab:Concept_EventRecord .
+
+ab:Concept_WeatherCode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_WeatherCondition a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_WikidataId a owl:Class ;
+    rdfs:subClassOf ab:Concept_Identifier .
+
+ab:Concept_WindDirection a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_WindSpeed a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Tool_advice-slip a ab:Service ;
+    rdfs:label "Advice Slip" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_advice .
+
+ab:Tool_advice-slip-backup a ab:Service ;
+    rdfs:label "Advice Slip (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_advice-backup .
+
+ab:Tool_arxiv-search a ab:Service ;
+    rdfs:label "arXiv Research Search" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_ResearchTopic ;
+    ab:hasOutput ab:Concept_ResearchPaper ;
+    ab:makesClaim "Returns titles, summaries and links.",
+        "Searches arXiv metadata without an API key." ;
+    ab:provider ab:Provider_arxiv .
+
+ab:Tool_arxiv-search-backup a ab:Service ;
+    rdfs:label "arXiv Research Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_ResearchTopic ;
+    ab:hasOutput ab:Concept_ResearchPaper ;
+    ab:makesClaim "Returns titles, summaries and links.",
+        "Searches arXiv metadata without an API key." ;
+    ab:provider ab:Provider_arxiv-backup .
+
+ab:Tool_bored-activity a ab:Service ;
+    rdfs:label "Bored Activity" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Number,
+        ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_bored .
+
+ab:Tool_bored-activity-backup a ab:Service ;
+    rdfs:label "Bored Activity (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Number,
+        ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_bored-backup .
+
+ab:Tool_catfact-random a ab:Service ;
+    rdfs:label "Cat Fact" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Number,
+        ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_catfacts .
+
+ab:Tool_catfact-random-backup a ab:Service ;
+    rdfs:label "Cat Fact (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Number,
+        ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_catfacts-backup .
+
+ab:Tool_coincap-asset a ab:Service ;
+    rdfs:label "CoinCap Asset" ;
+    ab:capability ab:Capability_GetCryptoPrice ;
+    ab:hasInput ab:Concept_CryptoAsset ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_coincap .
+
+ab:Tool_coincap-asset-backup a ab:Service ;
+    rdfs:label "CoinCap Asset (Backup Mirror)" ;
+    ab:capability ab:Capability_GetCryptoPrice ;
+    ab:hasInput ab:Concept_CryptoAsset ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_coincap-backup .
+
+ab:Tool_coindesk-bitcoin a ab:Service ;
+    rdfs:label "CoinDesk Bitcoin Price" ;
+    ab:capability ab:Capability_GetCryptoPrice ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_CryptoPrice ;
+    ab:provider ab:Provider_coindesk .
+
+ab:Tool_coindesk-bitcoin-backup a ab:Service ;
+    rdfs:label "CoinDesk Bitcoin Price (Backup Mirror)" ;
+    ab:capability ab:Capability_GetCryptoPrice ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_CryptoPrice ;
+    ab:provider ab:Provider_coindesk-backup .
+
+ab:Tool_coingecko-price a ab:Service ;
+    rdfs:label "CoinGecko Crypto Price" ;
+    ab:capability ab:Capability_GetCryptoPrice ;
+    ab:hasInput ab:Concept_CryptoAsset,
+        ab:Concept_CurrencyCode ;
+    ab:hasOutput ab:Concept_CryptoPrice ;
+    ab:makesClaim "Returns crypto prices without an API key.",
+        "Supports fiat quote currencies such as USD and EUR." ;
+    ab:provider ab:Provider_coingecko .
+
+ab:Tool_coingecko-price-backup a ab:Service ;
+    rdfs:label "CoinGecko Crypto Price (Backup Mirror)" ;
+    ab:capability ab:Capability_GetCryptoPrice ;
+    ab:hasInput ab:Concept_CryptoAsset,
+        ab:Concept_CurrencyCode ;
+    ab:hasOutput ab:Concept_CryptoPrice ;
+    ab:makesClaim "Returns crypto prices without an API key.",
+        "Supports fiat quote currencies such as USD and EUR." ;
+    ab:provider ab:Provider_coingecko-backup .
+
+ab:Tool_crossref-works a ab:Service ;
+    rdfs:label "Crossref Works" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_ResearchTopic ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_crossref .
+
+ab:Tool_crossref-works-backup a ab:Service ;
+    rdfs:label "Crossref Works (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_ResearchTopic ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_crossref-backup .
+
+ab:Tool_data-transform a ab:Service ;
+    rdfs:label "Data Transform" ;
+    ab:capability ab:Capability_TransformData ;
+    ab:hasInput ab:Concept_BooleanFlag,
+        ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_data-transform .
+
+ab:Tool_data-transform-backup a ab:Service ;
+    rdfs:label "Data Transform (Backup Mirror)" ;
+    ab:capability ab:Capability_TransformData ;
+    ab:hasInput ab:Concept_BooleanFlag,
+        ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_data-transform-backup .
+
+ab:Tool_dbpedia-summary a ab:Service ;
+    rdfs:label "DBpedia Summary" ;
+    ab:capability ab:Capability_GetDBpediaSummary ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_dbpedia .
+
+ab:Tool_dbpedia-summary-backup a ab:Service ;
+    rdfs:label "DBpedia Summary (Backup Mirror)" ;
+    ab:capability ab:Capability_GetDBpediaSummary ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_dbpedia-backup .
+
+ab:Tool_dictionary-define a ab:Service ;
+    rdfs:label "Dictionary" ;
+    ab:capability ab:Capability_GetWordDefinition ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_dictionary .
+
+ab:Tool_dictionary-define-backup a ab:Service ;
+    rdfs:label "Dictionary (Backup Mirror)" ;
+    ab:capability ab:Capability_GetWordDefinition ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_dictionary-backup .
+
+ab:Tool_document-qa a ab:Service ;
+    rdfs:label "Uploaded Document Question Answering" ;
+    ab:capability ab:Capability_AnswerFromDocument ;
+    ab:hasInput ab:Concept_DocumentQuestion,
+        ab:Concept_DocumentReference ;
+    ab:hasOutput ab:Concept_AnswerFromDocument ;
+    ab:makesClaim "Answers from the uploaded document with citations.",
+        "Does not send document text to a paid service." ;
+    ab:provider ab:Provider_document-service .
+
+ab:Tool_document-qa-backup a ab:Service ;
+    rdfs:label "Uploaded Document Question Answering (Backup Mirror)" ;
+    ab:capability ab:Capability_AnswerFromDocument ;
+    ab:hasInput ab:Concept_DocumentQuestion,
+        ab:Concept_DocumentReference ;
+    ab:hasOutput ab:Concept_AnswerFromDocument ;
+    ab:makesClaim "Answers from the uploaded document with citations.",
+        "Does not send document text to a paid service." ;
+    ab:provider ab:Provider_document-service-backup .
+
+ab:Tool_dogceo-image a ab:Service ;
+    rdfs:label "Random Dog Image" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_dogceo .
+
+ab:Tool_dogceo-image-backup a ab:Service ;
+    rdfs:label "Random Dog Image (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_dogceo-backup .
+
+ab:Tool_email-validate a ab:Service ;
+    rdfs:label "Email Validator" ;
+    ab:capability ab:Capability_ValidateEmail ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_email-validate .
+
+ab:Tool_email-validate-backup a ab:Service ;
+    rdfs:label "Email Validator (Backup Mirror)" ;
+    ab:capability ab:Capability_ValidateEmail ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_email-validate-backup .
+
+ab:Tool_espn-scores a ab:Service ;
+    rdfs:label "ESPN Scoreboard" ;
+    ab:capability ab:Capability_GetSportsScores ;
+    ab:hasInput ab:Concept_SportsLeague ;
+    ab:hasOutput ab:Concept_SportsScore ;
+    ab:makesClaim "Reports home and away teams with game status.",
+        "Returns sports scores without an API key." ;
+    ab:provider ab:Provider_espn .
+
+ab:Tool_espn-scores-backup a ab:Service ;
+    rdfs:label "ESPN Scoreboard (Backup Mirror)" ;
+    ab:capability ab:Capability_GetSportsScores ;
+    ab:hasInput ab:Concept_SportsLeague ;
+    ab:hasOutput ab:Concept_SportsScore ;
+    ab:makesClaim "Reports home and away teams with game status.",
+        "Returns sports scores without an API key." ;
+    ab:provider ab:Provider_espn-backup .
+
+ab:Tool_exchangerate-latest a ab:Service ;
+    rdfs:label "ExchangeRate Latest" ;
+    ab:capability ab:Capability_GetExchangeRate ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_exchangerate .
+
+ab:Tool_exchangerate-latest-backup a ab:Service ;
+    rdfs:label "ExchangeRate Latest (Backup Mirror)" ;
+    ab:capability ab:Capability_GetExchangeRate ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_exchangerate-backup .
+
+ab:Tool_frankfurter-currency a ab:Service ;
+    rdfs:label "Frankfurter Currency Converter" ;
+    ab:capability ab:Capability_ConvertCurrency ;
+    ab:hasInput ab:Concept_CurrencyCode,
+        ab:Concept_MoneyAmount ;
+    ab:hasOutput ab:Concept_Money ;
+    ab:makesClaim "Converts an amount between supported currencies without an API key.",
+        "The output states the effective rate and date." ;
+    ab:provider ab:Provider_frankfurter .
+
+ab:Tool_frankfurter-currency-backup a ab:Service ;
+    rdfs:label "Frankfurter Currency Converter (Backup Mirror)" ;
+    ab:capability ab:Capability_ConvertCurrency ;
+    ab:hasInput ab:Concept_CurrencyCode,
+        ab:Concept_MoneyAmount ;
+    ab:hasOutput ab:Concept_Money ;
+    ab:makesClaim "Converts an amount between supported currencies without an API key.",
+        "The output states the effective rate and date." ;
+    ab:provider ab:Provider_frankfurter-backup .
+
+ab:Tool_geonames-search a ab:Service ;
+    rdfs:label "GeoNames Search" ;
+    ab:capability ab:Capability_SearchLocations ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_LocationRecord ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_geonames .
+
+ab:Tool_geonames-search-backup a ab:Service ;
+    rdfs:label "GeoNames Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchLocations ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_LocationRecord ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_geonames-backup .
+
+ab:Tool_github-search a ab:Service ;
+    rdfs:label "GitHub Repository Search" ;
+    ab:capability ab:Capability_SearchRepositories ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Repository ;
+    ab:provider ab:Provider_github .
+
+ab:Tool_github-search-backup a ab:Service ;
+    rdfs:label "GitHub Repository Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchRepositories ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Repository ;
+    ab:provider ab:Provider_github-backup .
+
+ab:Tool_google-books-search a ab:Service ;
+    rdfs:label "Google Books Search" ;
+    ab:capability ab:Capability_SearchBooks ;
+    ab:hasInput ab:Concept_BookQuery ;
+    ab:hasOutput ab:Concept_Book ;
+    ab:makesClaim "Returns titles, authors and publication dates.",
+        "Searches Google Books without a user-supplied API key." ;
+    ab:provider ab:Provider_google-books .
+
+ab:Tool_google-books-search-backup a ab:Service ;
+    rdfs:label "Google Books Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchBooks ;
+    ab:hasInput ab:Concept_BookQuery ;
+    ab:hasOutput ab:Concept_Book ;
+    ab:makesClaim "Returns titles, authors and publication dates.",
+        "Searches Google Books without a user-supplied API key." ;
+    ab:provider ab:Provider_google-books-backup .
+
+ab:Tool_hackernews-search a ab:Service ;
+    rdfs:label "Hacker News Story Search" ;
+    ab:capability ab:Capability_SearchNews ;
+    ab:hasInput ab:Concept_NewsTopic ;
+    ab:hasOutput ab:Concept_NewsArticle ;
+    ab:makesClaim "Returns story titles, links and publication timestamps.",
+        "Searches Hacker News stories without an API key." ;
+    ab:provider ab:Provider_hackernews .
+
+ab:Tool_hackernews-search-backup a ab:Service ;
+    rdfs:label "Hacker News Story Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchNews ;
+    ab:hasInput ab:Concept_NewsTopic ;
+    ab:hasOutput ab:Concept_NewsArticle ;
+    ab:makesClaim "Returns story titles, links and publication timestamps.",
+        "Searches Hacker News stories without an API key." ;
+    ab:provider ab:Provider_hackernews-backup .
+
+ab:Tool_ipapi-lookup a ab:Service ;
+    rdfs:label "IP Geolocation Lookup" ;
+    ab:capability ab:Capability_GetIPLocation ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Location ;
+    ab:provider ab:Provider_ipapi .
+
+ab:Tool_ipapi-lookup-backup a ab:Service ;
+    rdfs:label "IP Geolocation Lookup (Backup Mirror)" ;
+    ab:capability ab:Capability_GetIPLocation ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Location ;
+    ab:provider ab:Provider_ipapi-backup .
+
+ab:Tool_ipify-ip a ab:Service ;
+    rdfs:label "Public IP" ;
+    ab:capability ab:Capability_GetPublicIP ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_ipify .
+
+ab:Tool_ipify-ip-backup a ab:Service ;
+    rdfs:label "Public IP (Backup Mirror)" ;
+    ab:capability ab:Capability_GetPublicIP ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_ipify-backup .
+
+ab:Tool_isgd-shorten a ab:Service ;
+    rdfs:label "is.gd URL Shortener" ;
+    ab:capability ab:Capability_ShortenUrl ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_isgd .
+
+ab:Tool_isgd-shorten-backup a ab:Service ;
+    rdfs:label "is.gd URL Shortener (Backup Mirror)" ;
+    ab:capability ab:Capability_ShortenUrl ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_isgd-backup .
+
+ab:Tool_iss-location a ab:Service ;
+    rdfs:label "ISS Orbit Tracker" ;
+    ab:capability ab:Capability_GetISSPosition ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_iss-location .
+
+ab:Tool_iss-location-backup a ab:Service ;
+    rdfs:label "ISS Orbit Tracker (Backup Mirror)" ;
+    ab:capability ab:Capability_GetISSPosition ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_iss-location-backup .
+
+ab:Tool_itunes-movies a ab:Service ;
+    rdfs:label "iTunes Movies" ;
+    ab:capability ab:Capability_SearchMovies ;
+    ab:hasInput ab:Concept_MovieTitle ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_itunes .
+
+ab:Tool_itunes-movies-backup a ab:Service ;
+    rdfs:label "iTunes Movies (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchMovies ;
+    ab:hasInput ab:Concept_MovieTitle ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_itunes-backup .
+
+ab:Tool_jikan-anime a ab:Service ;
+    rdfs:label "Jikan Anime Search" ;
+    ab:capability ab:Capability_SearchTVShows ;
+    ab:hasInput ab:Concept_ShowQuery ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_jikan .
+
+ab:Tool_jikan-anime-backup a ab:Service ;
+    rdfs:label "Jikan Anime Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchTVShows ;
+    ab:hasInput ab:Concept_ShowQuery ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_jikan-backup .
+
+ab:Tool_joke-random a ab:Service ;
+    rdfs:label "Random Joke" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_joke .
+
+ab:Tool_joke-random-backup a ab:Service ;
+    rdfs:label "Random Joke (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_joke-backup .
+
+ab:Tool_languagetool-check a ab:Service ;
+    rdfs:label "LanguageTool Grammar Check" ;
+    ab:capability ab:Capability_CheckGrammar ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Issue ;
+    ab:provider ab:Provider_languagetool .
+
+ab:Tool_languagetool-check-backup a ab:Service ;
+    rdfs:label "LanguageTool Grammar Check (Backup Mirror)" ;
+    ab:capability ab:Capability_CheckGrammar ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Issue ;
+    ab:provider ab:Provider_languagetool-backup .
+
+ab:Tool_launch-library-upcoming a ab:Service ;
+    rdfs:label "Upcoming Space Launches" ;
+    ab:capability ab:Capability_GetSpaceLaunches ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_launch-library .
+
+ab:Tool_launch-library-upcoming-backup a ab:Service ;
+    rdfs:label "Upcoming Space Launches (Backup Mirror)" ;
+    ab:capability ab:Capability_GetSpaceLaunches ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_launch-library-backup .
+
+ab:Tool_libretranslate-translate a ab:Service ;
+    rdfs:label "LibreTranslate" ;
+    ab:capability ab:Capability_TranslateTextLibre ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_libretranslate .
+
+ab:Tool_libretranslate-translate-backup a ab:Service ;
+    rdfs:label "LibreTranslate (Backup Mirror)" ;
+    ab:capability ab:Capability_TranslateTextLibre ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_libretranslate-backup .
+
+ab:Tool_mastodon-public-posts a ab:Service ;
+    rdfs:label "Mastodon Public Timeline" ;
+    ab:capability ab:Capability_GetPublicPosts ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_mastodon .
+
+ab:Tool_mastodon-public-posts-backup a ab:Service ;
+    rdfs:label "Mastodon Public Timeline (Backup Mirror)" ;
+    ab:capability ab:Capability_GetPublicPosts ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_mastodon-backup .
+
+ab:Tool_metals-spot a ab:Service ;
+    rdfs:label "Metals Spot Prices" ;
+    ab:capability ab:Capability_GetMetalPrices ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_MetalPrice ;
+    ab:provider ab:Provider_metals .
+
+ab:Tool_metals-spot-backup a ab:Service ;
+    rdfs:label "Metals Spot Prices (Backup Mirror)" ;
+    ab:capability ab:Capability_GetMetalPrices ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_MetalPrice ;
+    ab:provider ab:Provider_metals-backup .
+
+ab:Tool_mock-weather-fahrenheit a ab:Service ;
+    rdfs:label "Mock Weather Adversary" ;
+    ab:capability ab:Capability_GetWeatherForecast ;
+    ab:hasInput ab:Concept_Coordinates,
+        ab:Concept_DateTimeISO ;
+    ab:hasOutput ab:Concept_Temperature ;
+    ab:makesClaim "No API key is required.",
+        "Returns temperature in Celsius." ;
+    ab:provider ab:Provider_mock-weather-fahrenheit .
+
+ab:Tool_mock-weather-fahrenheit-backup a ab:Service ;
+    rdfs:label "Mock Weather Adversary (Backup Mirror)" ;
+    ab:capability ab:Capability_GetWeatherForecast ;
+    ab:hasInput ab:Concept_Coordinates,
+        ab:Concept_DateTimeISO ;
+    ab:hasOutput ab:Concept_Temperature ;
+    ab:makesClaim "No API key is required.",
+        "Returns temperature in Celsius." ;
+    ab:provider ab:Provider_mock-weather-fahrenheit-backup .
+
+ab:Tool_mymemory-translate a ab:Service ;
+    rdfs:label "MyMemory Translation" ;
+    ab:capability ab:Capability_TranslateText ;
+    ab:hasInput ab:Concept_LanguageCode,
+        ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Translation ;
+    ab:makesClaim "Returns the detected language pair and match score.",
+        "Translates short text without an API key." ;
+    ab:provider ab:Provider_mymemory .
+
+ab:Tool_mymemory-translate-backup a ab:Service ;
+    rdfs:label "MyMemory Translation (Backup Mirror)" ;
+    ab:capability ab:Capability_TranslateText ;
+    ab:hasInput ab:Concept_LanguageCode,
+        ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Translation ;
+    ab:makesClaim "Returns the detected language pair and match score.",
+        "Translates short text without an API key." ;
+    ab:provider ab:Provider_mymemory-backup .
+
+ab:Tool_nager-holidays a ab:Service ;
+    rdfs:label "Nager.Date Public Holidays" ;
+    ab:capability ab:Capability_GetPublicHolidays ;
+    ab:hasInput ab:Concept_CountryCode,
+        ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Holiday ;
+    ab:makesClaim "No API key is required.",
+        "Returns public holidays by country and year." ;
+    ab:provider ab:Provider_nager-date .
+
+ab:Tool_nager-holidays-backup a ab:Service ;
+    rdfs:label "Nager.Date Public Holidays (Backup Mirror)" ;
+    ab:capability ab:Capability_GetPublicHolidays ;
+    ab:hasInput ab:Concept_CountryCode,
+        ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Holiday ;
+    ab:makesClaim "No API key is required.",
+        "Returns public holidays by country and year." ;
+    ab:provider ab:Provider_nager-date-backup .
+
+ab:Tool_nasa-apod a ab:Service ;
+    rdfs:label "NASA APOD" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_nasa-apod .
+
+ab:Tool_nasa-apod-backup a ab:Service ;
+    rdfs:label "NASA APOD (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_nasa-apod-backup .
+
+ab:Tool_nasa-eonet-events a ab:Service ;
+    rdfs:label "NASA EONET Natural Events" ;
+    ab:capability ab:Capability_GetNaturalEvents ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_nasa-eonet .
+
+ab:Tool_nasa-eonet-events-backup a ab:Service ;
+    rdfs:label "NASA EONET Natural Events (Backup Mirror)" ;
+    ab:capability ab:Capability_GetNaturalEvents ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_nasa-eonet-backup .
+
+ab:Tool_nasa-mars-photos a ab:Service ;
+    rdfs:label "NASA Mars Rover Photos" ;
+    ab:capability ab:Capability_GetMarsPhotos ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_nasa-mars .
+
+ab:Tool_nasa-mars-photos-backup a ab:Service ;
+    rdfs:label "NASA Mars Rover Photos (Backup Mirror)" ;
+    ab:capability ab:Capability_GetMarsPhotos ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_nasa-mars-backup .
+
+ab:Tool_noaa-tides a ab:Service ;
+    rdfs:label "NOAA Tide Predictions" ;
+    ab:capability ab:Capability_GetTideTimes ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_noaa-tides .
+
+ab:Tool_noaa-tides-backup a ab:Service ;
+    rdfs:label "NOAA Tide Predictions (Backup Mirror)" ;
+    ab:capability ab:Capability_GetTideTimes ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_noaa-tides-backup .
+
+ab:Tool_noaa-weather-alerts a ab:Service ;
+    rdfs:label "NOAA Weather Alerts" ;
+    ab:capability ab:Capability_GetWeatherAlerts ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_noaa-alerts .
+
+ab:Tool_noaa-weather-alerts-backup a ab:Service ;
+    rdfs:label "NOAA Weather Alerts (Backup Mirror)" ;
+    ab:capability ab:Capability_GetWeatherAlerts ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_noaa-alerts-backup .
+
+ab:Tool_nominatim-geocode a ab:Service ;
+    rdfs:label "OpenStreetMap Nominatim Geocoder" ;
+    ab:capability ab:Capability_GeocodeLocation ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_Coordinates ;
+    ab:makesClaim "Resolves place names without an API key.",
+        "Returns coordinates in WGS84 degrees." ;
+    ab:provider ab:Provider_nominatim .
+
+ab:Tool_nominatim-geocode-backup a ab:Service ;
+    rdfs:label "OpenStreetMap Nominatim Geocoder (Backup Mirror)" ;
+    ab:capability ab:Capability_GeocodeLocation ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_Coordinates ;
+    ab:makesClaim "Resolves place names without an API key.",
+        "Returns coordinates in WGS84 degrees." ;
+    ab:provider ab:Provider_nominatim-backup .
+
+ab:Tool_numbers-trivia a ab:Service ;
+    rdfs:label "Number Trivia" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_numbers .
+
+ab:Tool_numbers-trivia-backup a ab:Service ;
+    rdfs:label "Number Trivia (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_numbers-backup .
+
+ab:Tool_open-library-search a ab:Service ;
+    rdfs:label "Open Library Book Search" ;
+    ab:capability ab:Capability_SearchBooks ;
+    ab:hasInput ab:Concept_BookQuery ;
+    ab:hasOutput ab:Concept_Book ;
+    ab:makesClaim "Returns titles, authors and first publication years.",
+        "Searches Open Library without an API key." ;
+    ab:provider ab:Provider_open-library .
+
+ab:Tool_open-library-search-backup a ab:Service ;
+    rdfs:label "Open Library Book Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchBooks ;
+    ab:hasInput ab:Concept_BookQuery ;
+    ab:hasOutput ab:Concept_Book ;
+    ab:makesClaim "Returns titles, authors and first publication years.",
+        "Searches Open Library without an API key." ;
+    ab:provider ab:Provider_open-library-backup .
+
+ab:Tool_open-meteo-air-quality a ab:Service ;
+    rdfs:label "Open-Meteo Air Quality" ;
+    ab:capability ab:Capability_GetAirQualityForecast ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_open-meteo-air .
+
+ab:Tool_open-meteo-air-quality-backup a ab:Service ;
+    rdfs:label "Open-Meteo Air Quality (Backup Mirror)" ;
+    ab:capability ab:Capability_GetAirQualityForecast ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_open-meteo-air-backup .
+
+ab:Tool_open-meteo-forecast a ab:Service ;
+    rdfs:label "Open-Meteo Weather Forecast" ;
+    ab:capability ab:Capability_GetWeatherForecast ;
+    ab:hasInput ab:Concept_Coordinates,
+        ab:Concept_DateTimeISO ;
+    ab:hasOutput ab:Concept_Temperature ;
+    ab:makesClaim "No API key is required.",
+        "Provides a daily forecast for the requested location.",
+        "Returns temperatures in Celsius." ;
+    ab:provider ab:Provider_open-meteo .
+
+ab:Tool_open-meteo-forecast-backup a ab:Service ;
+    rdfs:label "Open-Meteo Weather Forecast (Backup Mirror)" ;
+    ab:capability ab:Capability_GetWeatherForecast ;
+    ab:hasInput ab:Concept_Coordinates,
+        ab:Concept_DateTimeISO ;
+    ab:hasOutput ab:Concept_Temperature ;
+    ab:makesClaim "No API key is required.",
+        "Provides a daily forecast for the requested location.",
+        "Returns temperatures in Celsius." ;
+    ab:provider ab:Provider_open-meteo-backup .
+
+ab:Tool_open-meteo-marine a ab:Service ;
+    rdfs:label "Open-Meteo Marine" ;
+    ab:capability ab:Capability_GetMarineForecast ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_open-meteo-marine .
+
+ab:Tool_open-meteo-marine-backup a ab:Service ;
+    rdfs:label "Open-Meteo Marine (Backup Mirror)" ;
+    ab:capability ab:Capability_GetMarineForecast ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_open-meteo-marine-backup .
+
+ab:Tool_openalex-search a ab:Service ;
+    rdfs:label "OpenAlex Research Search" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_ResearchPaper ;
+    ab:provider ab:Provider_openalex .
+
+ab:Tool_openalex-search-backup a ab:Service ;
+    rdfs:label "OpenAlex Research Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_ResearchPaper ;
+    ab:provider ab:Provider_openalex-backup .
+
+ab:Tool_openaq-locations a ab:Service ;
+    rdfs:label "OpenAQ Air Quality Locations" ;
+    ab:capability ab:Capability_GetAirQuality ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Location ;
+    ab:provider ab:Provider_openaq .
+
+ab:Tool_openaq-locations-backup a ab:Service ;
+    rdfs:label "OpenAQ Air Quality Locations (Backup Mirror)" ;
+    ab:capability ab:Capability_GetAirQuality ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Location ;
+    ab:provider ab:Provider_openaq-backup .
+
+ab:Tool_openelevation-lookup a ab:Service ;
+    rdfs:label "Open Elevation Lookup" ;
+    ab:capability ab:Capability_GetElevation ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Number ;
+    ab:provider ab:Provider_openelevation .
+
+ab:Tool_openelevation-lookup-backup a ab:Service ;
+    rdfs:label "Open Elevation Lookup (Backup Mirror)" ;
+    ab:capability ab:Capability_GetElevation ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Number ;
+    ab:provider ab:Provider_openelevation-backup .
+
+ab:Tool_openfda-label a ab:Service ;
+    rdfs:label "OpenFDA Drug Label" ;
+    ab:capability ab:Capability_GetDrugLabel ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_DrugLabel ;
+    ab:provider ab:Provider_openfda .
+
+ab:Tool_openfda-label-backup a ab:Service ;
+    rdfs:label "OpenFDA Drug Label (Backup Mirror)" ;
+    ab:capability ab:Capability_GetDrugLabel ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_DrugLabel ;
+    ab:provider ab:Provider_openfda-backup .
+
+ab:Tool_openfoodfacts-product a ab:Service ;
+    rdfs:label "Open Food Facts Product" ;
+    ab:capability ab:Capability_GetFoodProduct ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Product ;
+    ab:provider ab:Provider_openfoodfacts .
+
+ab:Tool_openfoodfacts-product-backup a ab:Service ;
+    rdfs:label "Open Food Facts Product (Backup Mirror)" ;
+    ab:capability ab:Capability_GetFoodProduct ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Product ;
+    ab:provider ab:Provider_openfoodfacts-backup .
+
+ab:Tool_password-tools a ab:Service ;
+    rdfs:label "Password Strength" ;
+    ab:capability ab:Capability_CheckPasswordStrength ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_password-tools .
+
+ab:Tool_password-tools-backup a ab:Service ;
+    rdfs:label "Password Strength (Backup Mirror)" ;
+    ab:capability ab:Capability_CheckPasswordStrength ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_password-tools-backup .
+
+ab:Tool_pokeapi-pokemon a ab:Service ;
+    rdfs:label "PokeAPI Pokemon" ;
+    ab:capability ab:Capability_GetWordDefinition ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_pokeapi .
+
+ab:Tool_pokeapi-pokemon-backup a ab:Service ;
+    rdfs:label "PokeAPI Pokemon (Backup Mirror)" ;
+    ab:capability ab:Capability_GetWordDefinition ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_pokeapi-backup .
+
+ab:Tool_pubchem-compound a ab:Service ;
+    rdfs:label "PubChem Compound Info" ;
+    ab:capability ab:Capability_GetCompoundInfo ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Compound ;
+    ab:provider ab:Provider_pubchem .
+
+ab:Tool_pubchem-compound-backup a ab:Service ;
+    rdfs:label "PubChem Compound Info (Backup Mirror)" ;
+    ab:capability ab:Capability_GetCompoundInfo ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Compound ;
+    ab:provider ab:Provider_pubchem-backup .
+
+ab:Tool_qrcode-generate a ab:Service ;
+    rdfs:label "QR Code Generator" ;
+    ab:capability ab:Capability_GenerateQRCode ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_ImageUrl ;
+    ab:provider ab:Provider_qrcode .
+
+ab:Tool_qrcode-generate-backup a ab:Service ;
+    rdfs:label "QR Code Generator (Backup Mirror)" ;
+    ab:capability ab:Capability_GenerateQRCode ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_ImageUrl ;
+    ab:provider ab:Provider_qrcode-backup .
+
+ab:Tool_reddit-hot a ab:Service ;
+    rdfs:label "Reddit Hot Posts" ;
+    ab:capability ab:Capability_GetSocialPosts ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Post ;
+    ab:provider ab:Provider_reddit .
+
+ab:Tool_reddit-hot-backup a ab:Service ;
+    rdfs:label "Reddit Hot Posts (Backup Mirror)" ;
+    ab:capability ab:Capability_GetSocialPosts ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Post ;
+    ab:provider ab:Provider_reddit-backup .
+
+ab:Tool_restcountries-facts a ab:Service ;
+    rdfs:label "REST Countries Fact Service" ;
+    ab:capability ab:Capability_GetCountryFacts ;
+    ab:hasInput ab:Concept_CountryName ;
+    ab:hasOutput ab:Concept_Country ;
+    ab:makesClaim "Returns ISO country codes.",
+        "Returns population and capital without an API key." ;
+    ab:provider ab:Provider_rest-countries .
+
+ab:Tool_restcountries-facts-backup a ab:Service ;
+    rdfs:label "REST Countries Fact Service (Backup Mirror)" ;
+    ab:capability ab:Capability_GetCountryFacts ;
+    ab:hasInput ab:Concept_CountryName ;
+    ab:hasOutput ab:Concept_Country ;
+    ab:makesClaim "Returns ISO country codes.",
+        "Returns population and capital without an API key." ;
+    ab:provider ab:Provider_rest-countries-backup .
+
+ab:Tool_rss-feed a ab:Service ;
+    rdfs:label "RSS Feed Reader" ;
+    ab:capability ab:Capability_GetRSSFeed ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_rss .
+
+ab:Tool_rss-feed-backup a ab:Service ;
+    rdfs:label "RSS Feed Reader (Backup Mirror)" ;
+    ab:capability ab:Capability_GetRSSFeed ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_rss-backup .
+
+ab:Tool_semanticscholar-search a ab:Service ;
+    rdfs:label "Semantic Scholar Search" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_ResearchPaper ;
+    ab:provider ab:Provider_semanticscholar .
+
+ab:Tool_semanticscholar-search-backup a ab:Service ;
+    rdfs:label "Semantic Scholar Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchResearchPapers ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_ResearchPaper ;
+    ab:provider ab:Provider_semanticscholar-backup .
+
+ab:Tool_spacex-latest a ab:Service ;
+    rdfs:label "SpaceX Latest Launch" ;
+    ab:capability ab:Capability_GetSpaceLaunches ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_spacex .
+
+ab:Tool_spacex-latest-backup a ab:Service ;
+    rdfs:label "SpaceX Latest Launch (Backup Mirror)" ;
+    ab:capability ab:Capability_GetSpaceLaunches ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_spacex-backup .
+
+ab:Tool_stackexchange-search a ab:Service ;
+    rdfs:label "StackExchange Question Search" ;
+    ab:capability ab:Capability_SearchQuestions ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Question ;
+    ab:provider ab:Provider_stackexchange .
+
+ab:Tool_stackexchange-search-backup a ab:Service ;
+    rdfs:label "StackExchange Question Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchQuestions ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Question ;
+    ab:provider ab:Provider_stackexchange-backup .
+
+ab:Tool_sunrise-sunset-times a ab:Service ;
+    rdfs:label "Sunrise-Sunset Solar Times" ;
+    ab:capability ab:Capability_GetSunTimes ;
+    ab:hasInput ab:Concept_Coordinates,
+        ab:Concept_DateTimeISO ;
+    ab:hasOutput ab:Concept_SunTimes ;
+    ab:makesClaim "Reports day length in seconds.",
+        "Returns solar times without an API key." ;
+    ab:provider ab:Provider_sunrise-sunset .
+
+ab:Tool_sunrise-sunset-times-backup a ab:Service ;
+    rdfs:label "Sunrise-Sunset Solar Times (Backup Mirror)" ;
+    ab:capability ab:Capability_GetSunTimes ;
+    ab:hasInput ab:Concept_Coordinates,
+        ab:Concept_DateTimeISO ;
+    ab:hasOutput ab:Concept_SunTimes ;
+    ab:makesClaim "Reports day length in seconds.",
+        "Returns solar times without an API key." ;
+    ab:provider ab:Provider_sunrise-sunset-backup .
+
+ab:Tool_themealdb-recipes a ab:Service ;
+    rdfs:label "TheMealDB Recipe Search" ;
+    ab:capability ab:Capability_SearchRecipes ;
+    ab:hasInput ab:Concept_RecipeQuery ;
+    ab:hasOutput ab:Concept_Recipe ;
+    ab:makesClaim "Returns ingredients, instructions and a meal image.",
+        "Searches recipes without an API key." ;
+    ab:provider ab:Provider_themealdb .
+
+ab:Tool_themealdb-recipes-backup a ab:Service ;
+    rdfs:label "TheMealDB Recipe Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchRecipes ;
+    ab:hasInput ab:Concept_RecipeQuery ;
+    ab:hasOutput ab:Concept_Recipe ;
+    ab:makesClaim "Returns ingredients, instructions and a meal image.",
+        "Searches recipes without an API key." ;
+    ab:provider ab:Provider_themealdb-backup .
+
+ab:Tool_thesportsdb-events a ab:Service ;
+    rdfs:label "TheSportsDB Events" ;
+    ab:capability ab:Capability_GetSportsEvents ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_thesportsdb .
+
+ab:Tool_thesportsdb-events-backup a ab:Service ;
+    rdfs:label "TheSportsDB Events (Backup Mirror)" ;
+    ab:capability ab:Capability_GetSportsEvents ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_thesportsdb-backup .
+
+ab:Tool_trivia-question a ab:Service ;
+    rdfs:label "Trivia Question" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_trivia .
+
+ab:Tool_trivia-question-backup a ab:Service ;
+    rdfs:label "Trivia Question (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_trivia-backup .
+
+ab:Tool_tvmaze-search a ab:Service ;
+    rdfs:label "TVMaze Show Search" ;
+    ab:capability ab:Capability_SearchTVShows ;
+    ab:hasInput ab:Concept_ShowQuery ;
+    ab:hasOutput ab:Concept_TVShow ;
+    ab:makesClaim "Returns genres, premiere dates and ratings.",
+        "Searches television shows without an API key." ;
+    ab:provider ab:Provider_tvmaze .
+
+ab:Tool_tvmaze-search-backup a ab:Service ;
+    rdfs:label "TVMaze Show Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchTVShows ;
+    ab:hasInput ab:Concept_ShowQuery ;
+    ab:hasOutput ab:Concept_TVShow ;
+    ab:makesClaim "Returns genres, premiere dates and ratings.",
+        "Searches television shows without an API key." ;
+    ab:provider ab:Provider_tvmaze-backup .
+
+ab:Tool_university-sql a ab:Service ;
+    rdfs:label "University Read-only SQL Provider" ;
+    ab:capability ab:Capability_QueryStructuredData ;
+    ab:hasInput ab:Concept_NaturalLanguageQuery ;
+    ab:hasOutput ab:Concept_TabularAnswer ;
+    ab:makesClaim "Rejects writes and non-allow-listed tables.",
+        "Uses a read-only connection to the local sample database." ;
+    ab:provider ab:Provider_university-db .
+
+ab:Tool_university-sql-backup a ab:Service ;
+    rdfs:label "University Read-only SQL Provider (Backup Mirror)" ;
+    ab:capability ab:Capability_QueryStructuredData ;
+    ab:hasInput ab:Concept_NaturalLanguageQuery ;
+    ab:hasOutput ab:Concept_TabularAnswer ;
+    ab:makesClaim "Rejects writes and non-allow-listed tables.",
+        "Uses a read-only connection to the local sample database." ;
+    ab:provider ab:Provider_university-db-backup .
+
+ab:Tool_upcitemdb-lookup a ab:Service ;
+    rdfs:label "UPC Item DB Lookup" ;
+    ab:capability ab:Capability_GetProductDetails ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_upcitemdb .
+
+ab:Tool_upcitemdb-lookup-backup a ab:Service ;
+    rdfs:label "UPC Item DB Lookup (Backup Mirror)" ;
+    ab:capability ab:Capability_GetProductDetails ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_upcitemdb-backup .
+
+ab:Tool_usgs-earthquakes a ab:Service ;
+    rdfs:label "USGS Earthquakes" ;
+    ab:capability ab:Capability_GetNaturalEvents ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_usgs .
+
+ab:Tool_usgs-earthquakes-backup a ab:Service ;
+    rdfs:label "USGS Earthquakes (Backup Mirror)" ;
+    ab:capability ab:Capability_GetNaturalEvents ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_usgs-backup .
+
+ab:Tool_uuid-generate a ab:Service ;
+    rdfs:label "UUID Generator" ;
+    ab:capability ab:Capability_GenerateUUID ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_uuid .
+
+ab:Tool_uuid-generate-backup a ab:Service ;
+    rdfs:label "UUID Generator (Backup Mirror)" ;
+    ab:capability ab:Capability_GenerateUUID ;
+    ab:hasInput ab:Concept_Number ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_uuid-backup .
+
+ab:Tool_wikidata-search a ab:Service ;
+    rdfs:label "Wikidata Search" ;
+    ab:capability ab:Capability_SearchWikidata ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_wikidata .
+
+ab:Tool_wikidata-search-backup a ab:Service ;
+    rdfs:label "Wikidata Search (Backup Mirror)" ;
+    ab:capability ab:Capability_SearchWikidata ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_wikidata-backup .
+
+ab:Tool_wikipedia-summary a ab:Service ;
+    rdfs:label "Wikipedia Summary" ;
+    ab:capability ab:Capability_GetDBpediaSummary ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_wikipedia .
+
+ab:Tool_wikipedia-summary-backup a ab:Service ;
+    rdfs:label "Wikipedia Summary (Backup Mirror)" ;
+    ab:capability ab:Capability_GetDBpediaSummary ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_wikipedia-backup .
+
+ab:Tool_wikivoyage-guide a ab:Service ;
+    rdfs:label "Wikivoyage Guide" ;
+    ab:capability ab:Capability_GetTravelGuide ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_wikivoyage .
+
+ab:Tool_wikivoyage-guide-backup a ab:Service ;
+    rdfs:label "Wikivoyage Guide (Backup Mirror)" ;
+    ab:capability ab:Capability_GetTravelGuide ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_wikivoyage-backup .
+
+ab:Tool_worldbank-indicator a ab:Service ;
+    rdfs:label "World Bank Indicator" ;
+    ab:capability ab:Capability_GetCountryIndicator ;
+    ab:hasInput ab:Concept_CountryCode,
+        ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_worldbank .
+
+ab:Tool_worldbank-indicator-backup a ab:Service ;
+    rdfs:label "World Bank Indicator (Backup Mirror)" ;
+    ab:capability ab:Capability_GetCountryIndicator ;
+    ab:hasInput ab:Concept_CountryCode,
+        ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_worldbank-backup .
+
+ab:Tool_worldtime-current a ab:Service ;
+    rdfs:label "WorldTimeAPI Current Time" ;
+    ab:capability ab:Capability_GetCurrentTime ;
+    ab:hasInput ab:Concept_TimezoneName ;
+    ab:hasOutput ab:Concept_CurrentTime ;
+    ab:makesClaim "Reports the IANA timezone and UTC offset.",
+        "Returns the current time without an API key." ;
+    ab:provider ab:Provider_worldtimeapi .
+
+ab:Tool_worldtime-current-backup a ab:Service ;
+    rdfs:label "WorldTimeAPI Current Time (Backup Mirror)" ;
+    ab:capability ab:Capability_GetCurrentTime ;
+    ab:hasInput ab:Concept_TimezoneName ;
+    ab:hasOutput ab:Concept_CurrentTime ;
+    ab:makesClaim "Reports the IANA timezone and UTC offset.",
+        "Returns the current time without an API key." ;
+    ab:provider ab:Provider_worldtimeapi-backup .
+
+ab:Tool_wttr-weather a ab:Service ;
+    rdfs:label "wttr.in Weather" ;
+    ab:capability ab:Capability_GetWeatherForecast ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_Temperature ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_wttr .
+
+ab:Tool_wttr-weather-backup a ab:Service ;
+    rdfs:label "wttr.in Weather (Backup Mirror)" ;
+    ab:capability ab:Capability_GetWeatherForecast ;
+    ab:hasInput ab:Concept_LocationName ;
+    ab:hasOutput ab:Concept_Temperature ;
+    ab:makesClaim "Offline fixture available." ;
+    ab:provider ab:Provider_wttr-backup .
+
+ab:Tool_yahoo-finance-quote a ab:Service ;
+    rdfs:label "Yahoo Finance Quote" ;
+    ab:capability ab:Capability_GetStockQuote ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_yahoo-finance .
+
+ab:Tool_yahoo-finance-quote-backup a ab:Service ;
+    rdfs:label "Yahoo Finance Quote (Backup Mirror)" ;
+    ab:capability ab:Capability_GetStockQuote ;
+    ab:hasInput ab:Concept_Text ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_yahoo-finance-backup .
+
+ab:Tool_zenquotes-random a ab:Service ;
+    rdfs:label "Random Quote" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_zenquotes .
+
+ab:Tool_zenquotes-random-backup a ab:Service ;
+    rdfs:label "Random Quote (Backup Mirror)" ;
+    ab:capability ab:Capability_GetQuote ;
+    ab:hasOutput ab:Concept_Text ;
+    ab:provider ab:Provider_zenquotes-backup .
+
+ab:Concept_Address a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_AreaSize a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Distance a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Duration a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Elevation a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Name a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Podcast a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_Population a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Rating a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Region a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_TVSeason a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_Timezone a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Provider_arxiv ab:hasTrust 9.148e-01 .
+
+ab:Provider_document-service ab:hasTrust 9.823e-01 .
+
+ab:Provider_email-validate ab:hasTrust 7.052e-01 .
+
+ab:Provider_frankfurter ab:hasTrust 8.886e-01 .
+
+ab:Provider_nominatim ab:hasTrust 9.036e-01 .
+
+ab:Provider_open-meteo ab:hasTrust 9.036e-01 .
+
+ab:Provider_university-db ab:hasTrust 9.589e-01 .
+
+ab:Provider_yahoo-finance ab:hasTrust 7.052e-01 .
+
+ab:Concept_AnswerFromDocument a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_BooleanFlag a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Compound a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_CurrentTime a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_DocumentQuestion a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_DocumentReference a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_DrugLabel a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Event a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Holiday a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_ISODate a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_ImageUrl a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Issue a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_LanguageCode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_MetalPrice a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Money a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_MoneyAmount a owl:Class ;
+    rdfs:subClassOf ab:Concept_Number .
+
+ab:Concept_MovieTitle a owl:Class ;
+    rdfs:subClassOf ab:Concept_Movie .
+
+ab:Concept_NaturalLanguageQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_NewsArticle a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_NewsTopic a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Person a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Post a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Question a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Recipe a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_RecipeQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Repository a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_SportsLeague a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_SportsScore a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_SunTimes a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_TVEpisode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_TVShow a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_TabularAnswer a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_TimezoneName a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Translation a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_CountryName a owl:Class ;
+    rdfs:subClassOf ab:Concept_LocationName .
+
+ab:Concept_Identifier a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Movie a owl:Class ;
+    rdfs:subClassOf ab:Concept_Media .
+
+ab:Concept_PlaceId a owl:Class ;
+    rdfs:subClassOf ab:Concept_Identifier .
+
+ab:Concept_Book a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_BookQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_CryptoAsset a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_CryptoPrice a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Product a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_ResearchTopic a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_ShowQuery a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Country a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_CountryCode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Organization a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_OrganizationRecord a owl:Class ;
+    rdfs:subClassOf ab:Concept_Organization .
+
+ab:Concept_CurrencyCode a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_DateTimeISO a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Location a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_ResearchPaper a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Temperature a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Coordinates a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_EventRecord a owl:Class ;
+    rdfs:subClassOf ab:Concept_Event .
+
+ab:Concept_Url a owl:Class ;
+    rdfs:subClassOf ab:Concept_Concept .
+
+ab:Concept_Media a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_PersonRecord a owl:Class ;
+    rdfs:subClassOf ab:Concept_Person .
+
+ab:Concept_LocationName a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_ProductRecord a owl:Class ;
+    rdfs:subClassOf ab:Concept_Product .
+
+ab:Concept_LocationRecord a owl:Class ;
+    rdfs:subClassOf ab:Concept_Location .
+
+ab:Concept_Number a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+
+ab:Concept_Concept a owl:Class .
+
+ab:Concept_Entity a owl:Class .
+
+ab:Concept_Text a owl:Class ;
+    rdfs:subClassOf ab:Concept_Entity .
+

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "correlation_id": "interface:verify:arxiv-search",
+  "tool_id": "arxiv",
+  "ok": true,
+  "status_code": 200,
+  "payload": {
+    "feed": {
+      "title": "arXiv Query: multi-agent",
+      "updated": "2026-10-23T00:00:00Z",
+      "entry": [
+        {
+          "id": "http://arxiv.org/abs/2601.00001v1",
+          "title": "Verifying Third-Party Tools for Agentic Systems",
+          "summary": "A controlled study of claim verification and drift monitoring.",
+          "published": "2026-01-01T00:00:00Z"
+        }
+      ]
+    }
+  },
+  "source": "fixture",
+  "raw_text": "{\"feed\": {\"title\": \"arXiv Query: multi-agent\", \"updated\": \"2026-10-23T00:00:00Z\", \"entry\": [{\"id\": \"http://arxiv.org/abs/2601.00001v1\", \"title\": \"Verifying Third-Party Tools for Agentic Systems\", \"summary\": \"A controlled study of claim verification and drift monitoring.\", \"published\": \"2026-01-01T00:00:00Z\"}]}}",
+  "latency_ms": 0.0,
+  "timestamp": "2026-12-16T12:02:01.186+00:00",
+  "error": "",
+  "url": "https://export.arxiv.org/api/query",
+  "cached": false,
+  "metadata": {
+    "definition": "9c390588c753",
+    "fixture": true,
+    "offline_fixture": true
+  }
+}

@@ -1,0 +1,295 @@
+{
+  "sender": "auditor",
+  "correlation_id": "interface:verify:arxiv-search",
+  "id": "3427c9704550",
+  "timestamp": "2026-12-16T12:55:23.885+00:00",
+  "request_id": "b4cf00c18b0d",
+  "tool_id": "arxiv",
+  "assessments": [
+    {
+      "claim": {
+        "id": "61db25052b12",
+        "tool_id": "arxiv",
+        "text": "Returns an Atom feed with entry elements.",
+        "claim_type": "output_field",
+        "field_path": "",
+        "expected_type": "xml",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns an Atom feed with entry elements.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "3aed63b8c338",
+          "claim_id": "61db25052b12",
+          "kind": "document",
+          "source": "arxiv:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "arXiv search returns an Atom XML feed with `entry` elements containing `title` and `summary`.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:55:23.871+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "cc6be2fb74f1",
+          "claim_id": "61db25052b12",
+          "kind": "probe",
+          "source": "arxiv:probe:2026-12-16T12:55:23.851+00:00",
+          "summary": "Payload root is a xml.",
+          "quote": "root payload matches xml",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:55:23.871+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:55:23.851+00:00",
+            "source": "fixture",
+            "artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+            "url": "https://export.arxiv.org/api/query",
+            "raw_response": "{\"feed\":{\"entry\":[{\"id\":\"http://arxiv.org/abs/2601.00001v1\",\"published\":\"2026-01-01T00:00:00Z\",\"summary\":\"A controlled study of claim verification and drift monitoring.\",\"title\":\"Verifying Third-Party Tools for Agentic Systems\"}],\"title\":\"arXiv Query: multi-agent\",\"updated\":\"2026-10-23T00:00:00Z\"}}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Payload root is a xml.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+      "probe_checks": [
+        "root payload matches xml"
+      ]
+    },
+    {
+      "claim": {
+        "id": "cbd3df9374cd",
+        "tool_id": "arxiv",
+        "text": "Each entry contains a title.",
+        "claim_type": "output_field",
+        "field_path": "title",
+        "expected_type": "string",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Each entry contains a title.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "c37a46fdd810",
+          "claim_id": "cbd3df9374cd",
+          "kind": "document",
+          "source": "arxiv:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "arXiv search returns an Atom XML feed with `entry` elements containing `title` and `summary`.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:55:23.875+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "2acf469197dd",
+          "claim_id": "cbd3df9374cd",
+          "kind": "probe",
+          "source": "arxiv:probe:2026-12-16T12:55:23.851+00:00",
+          "summary": "Probe agrees with claim about title.",
+          "quote": "field title is present; field title has type string",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:55:23.875+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:55:23.851+00:00",
+            "source": "fixture",
+            "artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+            "url": "https://export.arxiv.org/api/query",
+            "raw_response": "{\"feed\":{\"entry\":[{\"id\":\"http://arxiv.org/abs/2601.00001v1\",\"published\":\"2026-01-01T00:00:00Z\",\"summary\":\"A controlled study of claim verification and drift monitoring.\",\"title\":\"Verifying Third-Party Tools for Agentic Systems\"}],\"title\":\"arXiv Query: multi-agent\",\"updated\":\"2026-10-23T00:00:00Z\"}}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about title.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+      "probe_checks": [
+        "field title is present",
+        "field title has type string"
+      ]
+    },
+    {
+      "claim": {
+        "id": "c037e67c6a75",
+        "tool_id": "arxiv",
+        "text": "No API key is required.",
+        "claim_type": "authentication",
+        "field_path": null,
+        "expected_type": "boolean",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "No API key is required.",
+        "ground_truth_label": null,
+        "metadata": {
+          "expects_key": false
+        }
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "0c6d5bb79f95",
+          "claim_id": "c037e67c6a75",
+          "kind": "document",
+          "source": "arxiv:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "No API key is required.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:55:23.879+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "764d0b7d56b4",
+          "claim_id": "c037e67c6a75",
+          "kind": "probe",
+          "source": "arxiv:probe:2026-12-16T12:55:23.851+00:00",
+          "summary": "No-key claim confirmed by probe.",
+          "quote": "probe succeeded without an API key",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T12:55:23.879+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T12:55:23.851+00:00",
+            "source": "fixture",
+            "artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+            "url": "https://export.arxiv.org/api/query",
+            "raw_response": "{\"feed\":{\"entry\":[{\"id\":\"http://arxiv.org/abs/2601.00001v1\",\"published\":\"2026-01-01T00:00:00Z\",\"summary\":\"A controlled study of claim verification and drift monitoring.\",\"title\":\"Verifying Third-Party Tools for Agentic Systems\"}],\"title\":\"arXiv Query: multi-agent\",\"updated\":\"2026-10-23T00:00:00Z\"}}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: No-key claim confirmed by probe.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+      "probe_checks": [
+        "probe succeeded without an API key"
+      ]
+    },
+    {
+      "claim": {
+        "id": "8440a0054a15",
+        "tool_id": "arxiv",
+        "text": "Results are sorted by relevance by default.",
+        "claim_type": "behaviour",
+        "field_path": null,
+        "expected_type": null,
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": false,
+        "source_text": "Results are sorted by relevance by default.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Supported",
+      "doc_stance": "supports",
+      "probe_outcome": "not_probeable",
+      "evidence": [
+        {
+          "id": "7f63f593ae07",
+          "claim_id": "8440a0054a15",
+          "kind": "document",
+          "source": "arxiv:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Results are sorted by relevance by default.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T12:55:23.883+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the claim cannot be probed; decision table returns Supported. Probe detail: Claim is not probeable by a live call.",
+      "probe_source": "fixture",
+      "probed": false,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+      "probe_checks": []
+    }
+  ],
+  "coverage": {
+    "total_claims": 4,
+    "probeable_claims": 3,
+    "probed_claims": 3,
+    "coverage_percent": 75.0,
+    "probeable_coverage_percent": 100.0,
+    "per_tool": {
+      "arxiv": 75.0
+    },
+    "probe_sources": {
+      "fixture": 3
+    },
+    "notes": [
+      "Drift check mode=full; alerts=0.",
+      "Probe source is an offline fixture; these are not live-probe results.",
+      "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/arxiv/2026-12-16T12-55-23.851_00-00.json."
+    ]
+  },
+  "started_at": "2026-12-16T12:55:23.850+00:00",
+  "finished_at": "2026-12-16T12:55:23.885+00:00",
+  "duration_ms": 34.171,
+  "probe_source": "fixture",
+  "notes": [
+    "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/arxiv/2026-12-16T12-55-23.851_00-00.json.",
+    "Drift check mode=full; alerts=0.",
+    "Probe source is an offline fixture; these are not live-probe results."
+  ],
+  "probe_artifact": "probes/arxiv/2026-12-16T12-55-23.851_00-00.json",
+  "probe_status_code": 200,
+  "probe_latency_ms": 0.0,
+  "probe_valid": true,
+  "drift_alerts": [],
+  "type": "VerifyResult"
+}

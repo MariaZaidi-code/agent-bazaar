@@ -1,0 +1,227 @@
+{
+  "sender": "auditor",
+  "correlation_id": "task_5dc9da6dd5c1",
+  "id": "e52b8be1ccdd",
+  "timestamp": "2026-12-16T14:07:41.357+00:00",
+  "request_id": "f00ed5b85fe6",
+  "tool_id": "frankfurter",
+  "assessments": [
+    {
+      "claim": {
+        "id": "bb858cac0d1a",
+        "tool_id": "frankfurter",
+        "text": "Returns exchange rates as a JSON object.",
+        "claim_type": "output_field",
+        "field_path": "rates",
+        "expected_type": "object",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "Returns exchange rates as a JSON object.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "a48b38b7a276",
+          "claim_id": "bb858cac0d1a",
+          "kind": "document",
+          "source": "frankfurter:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Frankfurter converts currencies using reference exchange rates.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T14:07:41.348+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "6cb64a164fe7",
+          "claim_id": "bb858cac0d1a",
+          "kind": "probe",
+          "source": "frankfurter:probe:2026-12-16T14:07:41.332+00:00",
+          "summary": "Probe agrees with claim about rates.",
+          "quote": "field rates is present; field rates has type object",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T14:07:41.348+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T14:07:41.332+00:00",
+            "source": "fixture",
+            "artifact": "probes/frankfurter/2026-12-16T14-07-41.332_00-00.json",
+            "url": "https://api.frankfurter.app/latest",
+            "raw_response": "{\"amount\":1.0,\"base\":\"USD\",\"date\":\"2026-10-23\",\"rates\":{\"EUR\":0.92,\"GBP\":0.79,\"PKR\":278.5}}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: Probe agrees with claim about rates.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/frankfurter/2026-12-16T14-07-41.332_00-00.json",
+      "probe_checks": [
+        "field rates is present",
+        "field rates has type object"
+      ]
+    },
+    {
+      "claim": {
+        "id": "0dde82d62e88",
+        "tool_id": "frankfurter",
+        "text": "No API key is required.",
+        "claim_type": "authentication",
+        "field_path": null,
+        "expected_type": "boolean",
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": true,
+        "source_text": "No API key is required.",
+        "ground_truth_label": null,
+        "metadata": {
+          "expects_key": false
+        }
+      },
+      "label": "Verified",
+      "doc_stance": "supports",
+      "probe_outcome": "agrees",
+      "evidence": [
+        {
+          "id": "786a757b78bc",
+          "claim_id": "0dde82d62e88",
+          "kind": "document",
+          "source": "frankfurter:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "No API key is required.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T14:07:41.352+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        },
+        {
+          "id": "3e803cd902b5",
+          "claim_id": "0dde82d62e88",
+          "kind": "probe",
+          "source": "frankfurter:probe:2026-12-16T14:07:41.332+00:00",
+          "summary": "No-key claim confirmed by probe.",
+          "quote": "probe succeeded without an API key",
+          "doc_stance": null,
+          "probe_outcome": "agrees",
+          "created_at": "2026-12-16T14:07:41.352+00:00",
+          "metadata": {
+            "status_code": 200,
+            "latency_ms": 0.0,
+            "timestamp": "2026-12-16T14:07:41.332+00:00",
+            "source": "fixture",
+            "artifact": "probes/frankfurter/2026-12-16T14-07-41.332_00-00.json",
+            "url": "https://api.frankfurter.app/latest",
+            "raw_response": "{\"amount\":1.0,\"base\":\"USD\",\"date\":\"2026-10-23\",\"rates\":{\"EUR\":0.92,\"GBP\":0.79,\"PKR\":278.5}}",
+            "error": ""
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the probe agrees; decision table returns Verified. Probe detail: No-key claim confirmed by probe.",
+      "probe_source": "fixture",
+      "probed": true,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/frankfurter/2026-12-16T14-07-41.332_00-00.json",
+      "probe_checks": [
+        "probe succeeded without an API key"
+      ]
+    },
+    {
+      "claim": {
+        "id": "189c01e3a534",
+        "tool_id": "frankfurter",
+        "text": "Rates are updated on working days.",
+        "claim_type": "availability",
+        "field_path": null,
+        "expected_type": null,
+        "expected_unit": null,
+        "expected_min": null,
+        "expected_max": null,
+        "expected_limit": null,
+        "probeable": false,
+        "source_text": "Rates are updated on working days.",
+        "ground_truth_label": null,
+        "metadata": {}
+      },
+      "label": "Supported",
+      "doc_stance": "supports",
+      "probe_outcome": "not_probeable",
+      "evidence": [
+        {
+          "id": "140c8a66eaa4",
+          "claim_id": "189c01e3a534",
+          "kind": "document",
+          "source": "frankfurter:documentation[0]",
+          "summary": "Document evidence supports",
+          "quote": "Reference rates are published on working days.",
+          "doc_stance": "supports",
+          "probe_outcome": null,
+          "created_at": "2026-12-16T14:07:41.356+00:00",
+          "metadata": {
+            "documentation_chunks": 3
+          }
+        }
+      ],
+      "rationale": "documentation supports the claim; the claim cannot be probed; decision table returns Supported. Probe detail: Claim is not probeable by a live call.",
+      "probe_source": "fixture",
+      "probed": false,
+      "probe_error": "",
+      "probe_status_code": 200,
+      "probe_latency_ms": 0.0,
+      "probe_artifact": "probes/frankfurter/2026-12-16T14-07-41.332_00-00.json",
+      "probe_checks": []
+    }
+  ],
+  "coverage": {
+    "total_claims": 3,
+    "probeable_claims": 2,
+    "probed_claims": 2,
+    "coverage_percent": 66.67,
+    "probeable_coverage_percent": 100.0,
+    "per_tool": {
+      "frankfurter": 66.67
+    },
+    "probe_sources": {
+      "fixture": 2
+    },
+    "notes": [
+      "Drift check mode=full; alerts=0.",
+      "Probe source is an offline fixture; these are not live-probe results.",
+      "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/frankfurter/2026-12-16T14-07-41.332_00-00.json."
+    ]
+  },
+  "started_at": "2026-12-16T14:07:41.332+00:00",
+  "finished_at": "2026-12-16T14:07:41.357+00:00",
+  "duration_ms": 26.158,
+  "probe_source": "fixture",
+  "notes": [
+    "Probe source=fixture; status=200; latency_ms=0.00; artifact=probes/frankfurter/2026-12-16T14-07-41.332_00-00.json.",
+    "Drift check mode=full; alerts=0.",
+    "Probe source is an offline fixture; these are not live-probe results."
+  ],
+  "probe_artifact": "probes/frankfurter/2026-12-16T14-07-41.332_00-00.json",
+  "probe_status_code": 200,
+  "probe_latency_ms": 0.0,
+  "probe_valid": true,
+  "drift_alerts": [],
+  "type": "VerifyResult"
+}

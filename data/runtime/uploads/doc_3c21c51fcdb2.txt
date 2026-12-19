@@ -1,0 +1,25 @@
+AgentBazaar Retail Group — Q4 2026 Quarterly Report (internal draft)
+
+1. Headline results
+Revenue for Q4 2026 was USD 4.28 million, up 12.4% on Q4 2025 (USD 3.81 million).
+Gross margin improved from 38.1% to 41.6%, driven by lower logistics costs.
+Operating profit was USD 512,000. Net profit was USD 361,000.
+Cash at the end of the quarter was USD 1.94 million.
+
+2. Main financial risks
+Currency risk: 34% of purchases are billed in EUR while 96% of revenue is in USD.
+A 5% move in EUR/USD would change gross margin by about 1.7 points.
+Supplier concentration: the top two suppliers deliver 61% of units. A stoppage at
+either supplier would delay about three weeks of orders.
+Credit risk: 18% of receivables are more than 60 days overdue, up from 11% last year.
+Inventory risk: stock cover rose to 92 days from 71 days, tying up USD 610,000 in working capital.
+
+3. Recommendations
+Hedge 70% of expected EUR purchases over the next two quarters.
+Qualify a third supplier for the two highest-volume components before the end of Q1.
+Tighten credit terms for customers with overdue balances and run a weekly collections review.
+Cut reorder quantities on the four slowest-moving products to bring stock cover back to 70 days.
+
+4. Segment performance
+Wholesale revenue was USD 2.61 million (+8.2%). Direct-to-consumer revenue was USD 1.67 million (+19.6%).
+The D2C gross margin was 47.3%, compared with 37.9% for wholesale.
