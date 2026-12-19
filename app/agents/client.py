@@ -193,8 +193,9 @@ class ClientAgent:
         approved: bool = False,
         allowed_tool_ids: Sequence[str] | None = None,
         follow_up_result: TaskResult | None = None,
+        task_id: str | None = None,
     ) -> TaskResult:
-        task_id = new_id("task")
+        task_id = task_id or new_id("task")
         started = time.perf_counter()
         _tok0 = int(getattr(self.planner.llm, "tokens_total", 0) or 0)
         reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")

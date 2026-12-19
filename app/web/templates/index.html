@@ -4,11 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#29332E">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Agent Bazaar">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/static/pwa/apple-touch-icon.png">
   <title>AgentBazaar | Discover. Collaborate. Execute.</title>
   <link rel="stylesheet" href="/static/agentbazaar/styles.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/agentbazaar/design.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/agentbazaar/pages.css?v={{ asset_version }}">
   <link rel="stylesheet" href="/static/agentbazaar/fx.css?v={{ asset_version }}">
+  <link rel="stylesheet" href="/static/agentbazaar/enhance.css?v={{ asset_version }}">
 </head>
 <body>
   <svg id="ab-sprite" hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -138,5 +145,6 @@
   <script src="/static/agentbazaar/app.js?v={{ asset_version }}"></script>
   <script src="/static/agentbazaar/immersive3d.js?v={{ asset_version }}"></script>
   <script src="/static/agentbazaar/fx.js?v={{ asset_version }}"></script>
+  <script src="/static/agentbazaar/enhance.js?v={{ asset_version }}"></script>
 </body>
 </html>

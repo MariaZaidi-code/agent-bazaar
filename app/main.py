@@ -33,6 +33,12 @@ from starlette.responses import StreamingResponse
 from app.core.observability import RequestMetrics
 from app.core.versioning import build_version_manifest
 from app.discovery.api import register_discovery_routes
+from app.enhancements import (
+    build_task_insights,
+    compare_runs,
+    repair_request,
+    workflow_graph_from_result,
+)
 from app.platform import (
     GUEST_COOKIE,
     SESSION_COOKIE,
@@ -74,7 +80,7 @@ ASSET_VERSION = str(
                     STATIC_DIR / name for name in ("styles.css", "premium.css", "platform.css", "app.js", "platform.js")
                 ) + tuple(
                     STATIC_DIR / "agentbazaar" / name
-                    for name in ("styles.css", "design.css", "pages.css", "fx.css", "fx.js", "app.js", "immersive3d.js", "immersive3d.css")
+                    for name in ("styles.css", "design.css", "pages.css", "fx.css", "fx.js", "enhance.css", "enhance.js", "app.js", "immersive3d.js", "immersive3d.css")
                 )
                 if path.exists()
             ),
@@ -92,6 +98,11 @@ class TaskInput(BaseModel):
     document_ids: list[str] = Field(default_factory=list, max_length=20)
     reasoning_mode: Literal["none", "llm", "hybrid"] | None = None
     follow_up_task_id: str | None = Field(default=None, min_length=1, max_length=80)
+
+
+class TaskCompareInput(BaseModel):
+    task: str = Field(min_length=3, max_length=1500)
+    modes: list[Literal["none", "llm", "hybrid"]] = Field(default_factory=lambda: ["hybrid", "none"], max_length=2)
 
 
 class FailNextInput(BaseModel):
@@ -5513,6 +5524,237 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "a": {"version_id": a, "metrics": latest_a["metrics"], "created_at": latest_a["created_at"]},
             "b": {"version_id": b, "metrics": latest_b["metrics"], "created_at": latest_b["created_at"]},
             "delta_pass_rate": round(rate_b - rate_a, 4),
+        }
+
+    @application.get("/api/tasks/{task_id}/insights")
+    async def task_insights(task_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, _ = session_context(request)
+        result = state.traces.get_result(task_id, str(user["user_id"]), workspace_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        payload = result.model_dump(mode="json")
+        payload["trace"] = [event.model_dump(mode="json") for event in state.traces.events(task_id)]
+        return {"task_id": task_id, "task": result.task, **build_task_insights(payload)}
+
+    @application.post("/api/tasks/{task_id}/retry")
+    async def retry_task_repaired(task_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, _ = session_context(request)
+        original = state.traces.get_result(task_id, str(user["user_id"]), workspace_id)
+        if original is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        repaired_task, changes, next_mode = repair_request(str(original.task), original.model_dump(mode="json"))
+        _token = set_current_workspace(workspace_id)
+        try:
+            result = await state.client.run(repaired_task, reasoning_mode=next_mode)
+        finally:
+            reset_current_workspace(_token)
+        state.traces.set_owner(result.task_id, str(user["user_id"]), workspace_id)
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "task.repaired_retry", f"{task_id}->{result.task_id}"
+        )
+        return {
+            "original_task_id": task_id,
+            "repair": {"changes": changes, "reasoning_mode": next_mode, "task": repaired_task},
+            "result": result,
+        }
+
+    @application.post("/api/compare")
+    async def compare_task_modes(payload: TaskCompareInput, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, _ = session_context(request)
+        modes = list(dict.fromkeys(payload.modes))[:2]
+        if not modes:
+            modes = ["hybrid", "none"]
+        elif len(modes) == 1:
+            modes.append("none" if modes[0] != "none" else "hybrid")
+        rows: list[dict[str, Any]] = []
+        for mode in modes[:2]:
+            _token = set_current_workspace(workspace_id)
+            try:
+                result = await state.client.run(payload.task, reasoning_mode=mode)
+            finally:
+                reset_current_workspace(_token)
+            state.traces.set_owner(result.task_id, str(user["user_id"]), workspace_id)
+            data = result.model_dump(mode="json")
+            insights = build_task_insights(data)
+            rows.append(
+                {
+                    "task_id": result.task_id,
+                    "reasoning_mode": mode,
+                    "status": str(getattr(result.status, "value", result.status)),
+                    "answer": result.answer,
+                    "duration_ms": round(float(result.duration_ms or 0), 1),
+                    "confidence": insights["confidence"],
+                    "steps": insights["steps"],
+                    "sources": insights["sources"],
+                    "mode": result.mode,
+                }
+            )
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "task.compared", ",".join(r["task_id"] for r in rows)
+        )
+        return {"task": payload.task, "runs": rows, "difference": compare_runs(rows)}
+
+    @application.post("/api/tasks/{task_id}/save-as-workflow")
+    async def save_execution_as_workflow(task_id: str, request: Request) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to save an execution as a workflow.")
+        result = state.traces.get_result(task_id, str(user["user_id"]), workspace_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Task not found")
+        name, graph = workflow_graph_from_result(result.model_dump(mode="json"))
+        if graph is None:
+            raise HTTPException(
+                status_code=422,
+                detail="This execution has no completed tool steps to save as a workflow.",
+            )
+        ordered, errors = validate_workflow_graph(graph, state.platform, workspace_id, str(user["user_id"]), state.graph)
+        if errors:
+            raise HTTPException(
+                status_code=422,
+                detail={"message": "Workflow needs changes before it can be saved.", "errors": errors},
+            )
+        graph_payload: dict[str, Any] = {"nodes": ordered, "metadata": {"created_from_task": task_id}}
+        try:
+            workflow = state.platform.create_workflow_graph(str(user["user_id"]), workspace_id, name, graph_payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        state.platform.audit(
+            str(user["user_id"]), workspace_id, "workflow.saved_from_execution", f"{task_id}:{workflow['workflow_id']}"
+        )
+        return {"workflow": workflow, "source_task_id": task_id}
+
+    async def _run_task_in_background(
+        state: AppServices,
+        task_id: str,
+        user_id: str,
+        workspace_id: str,
+        task: str,
+        document_ids: list[str],
+        reasoning_mode: str | None,
+        follow_up_result: TaskResult | None,
+    ) -> None:
+        token = set_current_workspace(workspace_id)
+        try:
+            result = await state.client.run(
+                task,
+                task_id=task_id,
+                document_ids=document_ids,
+                reasoning_mode=reasoning_mode,
+                follow_up_result=follow_up_result,
+            )
+        except Exception as exc:  # noqa: BLE001 - report the failure as a stored result
+            result = TaskResult(
+                task_id=task_id,
+                task=task,
+                status="failed",
+                error=str(exc),
+                answer=f"I could not complete the task: {exc}",
+            )
+            state.traces.save_result(result)
+        finally:
+            reset_current_workspace(token)
+        state.traces.set_owner(result.task_id, user_id, workspace_id)
+        events = getattr(state, "events", None)
+        if events is not None:
+            events.publish(
+                workspace_id,
+                "task_completed" if result.status == "completed" else "task_failed",
+                kind="TaskOutcome",
+                task_id=result.task_id,
+                status=result.status,
+                duration_ms=result.duration_ms,
+            )
+        state.platform.audit(user_id, workspace_id, "task.completed", result.task_id)
+        live = getattr(application.state, "live_tasks", None)
+        if live is not None:
+            live.pop(task_id, None)
+
+    @application.post("/api/tasks/start", status_code=202)
+    async def start_task_async(payload: TaskInput, request: Request) -> dict[str, Any]:
+        """Start a task in the background so the UI can follow live trace steps."""
+        state = services(request)
+        user, workspace_id, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in to start a task with live progress.")
+        document_ids = list(
+            dict.fromkeys([*payload.document_ids, *([payload.document_id] if payload.document_id else [])])
+        )
+        if len(document_ids) > 20:
+            raise HTTPException(status_code=422, detail="A task can use at most 20 knowledge sources")
+        missing_documents = [
+            document_id
+            for document_id in document_ids
+            if not state.providers.document_store.can_access(
+                document_id, str(user["user_id"]), workspace_id, authenticated
+            )
+        ]
+        if missing_documents:
+            raise HTTPException(
+                status_code=404, detail={"message": "Knowledge source not found", "ids": missing_documents}
+            )
+        follow_up_result = None
+        if payload.follow_up_task_id:
+            follow_up_result = state.traces.get_result(
+                payload.follow_up_task_id, str(user["user_id"]), workspace_id
+            )
+            if follow_up_result is None:
+                raise HTTPException(
+                    status_code=404, detail={"message": "Previous execution not found in this workspace"}
+                )
+        task_id = new_id("task")
+        live = getattr(application.state, "live_tasks", None)
+        if live is None:
+            live = {}
+            application.state.live_tasks = live
+        live[task_id] = {"user_id": str(user["user_id"]), "workspace_id": workspace_id, "task": payload.task}
+        asyncio.create_task(
+            _run_task_in_background(
+                state,
+                task_id,
+                str(user["user_id"]),
+                workspace_id,
+                payload.task,
+                document_ids,
+                payload.reasoning_mode,
+                follow_up_result,
+            )
+        )
+        return {"task_id": task_id, "status": "running"}
+
+    @application.get("/api/tasks/{task_id}/progress")
+    async def task_progress(task_id: str, request: Request) -> dict[str, Any]:
+        """Live trace steps for an in-flight or finished task owned by this workspace."""
+        state = services(request)
+        user, workspace_id, _ = session_context(request)
+        user_id = str(user["user_id"])
+        result = state.traces.get_result(task_id, user_id, workspace_id)
+        live = getattr(request.app.state, "live_tasks", {}) or {}
+        meta = live.get(task_id)
+        owned_live = bool(meta and meta.get("user_id") == user_id and meta.get("workspace_id") == workspace_id)
+        if result is None and not owned_live:
+            raise HTTPException(status_code=404, detail="Task not found")
+        try:
+            events = state.traces.events(task_id)
+        except Exception:  # noqa: BLE001 - progress is best-effort
+            events = []
+        return {
+            "task_id": task_id,
+            "done": result is not None and not owned_live,
+            "status": str(getattr(result.status, "value", result.status)) if result is not None else "running",
+            "events": [
+                {
+                    "event_type": event.event_type,
+                    "actor": event.actor,
+                    "summary": event.summary,
+                    "timestamp": event.timestamp.isoformat() if hasattr(event.timestamp, "isoformat") else str(event.timestamp),
+                }
+                for event in events[-30:]
+            ],
         }
 
     return application

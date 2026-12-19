@@ -1,0 +1,75 @@
+/* Answer intelligence, mode compare and answer actions. Shares the existing
+   palette from design.css and never uses inline styles. */
+.enh-card{display:flex;flex-direction:column;gap:14px}
+.enh-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.enh-eyebrow{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#68756c;font-weight:600}
+.enh-title{display:block;font-size:16px;color:#202923}
+.enh-conf{position:relative;display:inline-flex;align-items:center;overflow:hidden;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;border:1px solid #e4e9e3;background:#f6f7f4;color:#202923;min-width:150px}
+.enh-conf-bar{position:absolute;left:0;top:0;bottom:0;width:var(--v,0%);border-radius:999px;transition:width .7s cubic-bezier(.2,.7,.2,1)}
+.enh-conf em{position:relative;font-style:normal}
+.enh-conf-high .enh-conf-bar{background:rgba(67,139,114,.24)}
+.enh-conf-med .enh-conf-bar{background:rgba(214,163,77,.28)}
+.enh-conf-low .enh-conf-bar{background:rgba(184,93,89,.24)}
+.enh-block h4{margin:0 0 8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#68756c}
+.enh-facts{margin:0;padding-left:18px;display:grid;gap:6px;color:#202923;font-size:14px;line-height:1.5}
+.enh-facts li::marker{color:#438b72}
+.enh-steps{display:grid;gap:8px}
+.enh-step{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #e4e9e3;border-radius:10px;background:#fbfcfa}
+.enh-step-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#315c48;color:#fff;font-size:12px;font-weight:700;flex:none}
+.enh-step>div{flex:1;min-width:0}
+.enh-step b{display:block;font-size:14px;color:#202923}
+.enh-step small{display:block;font-size:12px;color:#68756c;margin-top:2px;overflow-wrap:anywhere}
+.enh-step small.enh-err{color:#b85d59}
+.enh-step-state{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:3px 8px;border-radius:999px;flex:none}
+.enh-step-state.is-ok{background:#eaf3ee;color:#2f7a55}
+.enh-step-state.is-fail{background:#f8e9e8;color:#b0524e}
+.enh-step-state.is-wait{background:#f7efdf;color:#a9761f}
+.enh-chips{display:flex;flex-wrap:wrap;gap:8px}
+.enh-source{display:inline-flex;align-items:center;gap:6px;border:1px solid #e4e9e3;background:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;color:#202923}
+.enh-source em{font-style:normal;font-weight:500;color:#68756c}
+.enh-links{display:grid;gap:4px;margin-top:8px;font-size:12px;overflow-wrap:anywhere}
+.enh-links a{color:#287d86}
+.enh-chip{border:1px solid #d6ded6;background:#fff;border-radius:999px;padding:7px 12px;font-size:13px;color:#315c48;cursor:pointer;transition:transform .15s ease,background .15s ease,border-color .15s ease}
+.enh-chip:hover{border-color:#438b72;background:#f2f8f4}
+.enh-chip:active{transform:scale(.97)}
+.enh-why p{margin:0;font-size:13px;color:#3e4b43;line-height:1.5}
+.enh-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:4px;border-top:1px dashed #e4e9e3}
+.enh-share-host{flex-basis:100%}
+.enh-share-link{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:#f2f8f4;border:1px solid #cfe3d7;font-size:12px}
+.enh-share-link a{color:#315c48;overflow-wrap:anywhere}
+.enh-dash-host{margin-top:14px}
+.enh-dash-host .enh-card,.enh-exec-panel .enh-card{border-radius:12px;background:#fbfcfa;border:1px solid #e4e9e3;padding:16px}
+.enh-exec-panel{margin-bottom:16px}
+.enh-compare-form{display:grid;gap:10px;margin:10px 0}
+.enh-compare-form textarea{width:100%;border:1px solid #d6ded6;border-radius:10px;padding:10px 12px;font:inherit;resize:vertical;background:#fff;color:#202923}
+.enh-compare-form label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#68756c}
+.enh-compare-form select{border:1px solid #d6ded6;border-radius:8px;padding:6px 8px;background:#fff;color:#202923;font:inherit}
+.enh-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.enh-compare-col{border:1px solid #e4e9e3;border-radius:12px;padding:14px;background:#fbfcfa;display:flex;flex-direction:column;gap:8px}
+.enh-compare-col header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.enh-compare-meta{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:#68756c}
+.enh-compare-col p{margin:0;font-size:13px;line-height:1.5;color:#202923;overflow-wrap:anywhere}
+.enh-compare-diff{margin-top:10px}
+.enh-loading{display:flex;align-items:center;gap:6px;font-size:13px;color:#68756c;padding:12px 0}
+.enh-loading i{width:8px;height:8px;border-radius:50%;background:#438b72;animation:enh-pulse 1s ease-in-out infinite}
+.enh-loading i:nth-child(2){animation-delay:.15s}
+.enh-loading i:nth-child(3){animation-delay:.3s;margin-right:6px}
+.enh-clip{position:fixed;left:-9999px;top:0;opacity:0}
+@keyframes enh-pulse{0%,100%{transform:translateY(0);opacity:.4}50%{transform:translateY(-4px);opacity:1}}
+@media (prefers-reduced-motion:reduce){.enh-conf-bar,.enh-chip{transition:none}.enh-loading i{animation:none}}
+
+/* Live progress while a task runs (real trace events, polled). */
+.enh-progress{margin-top:12px;border:1px solid #cfe3d7;background:#f4faf6;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;animation:enh-rise .25s ease}
+.enh-progress[hidden]{display:none}
+.enh-progress-head{display:flex;align-items:center;gap:8px;font-size:14px;color:#202923}
+.enh-elapsed{margin-left:auto;font-variant-numeric:tabular-nums;font-size:12px;color:#68756c}
+.enh-progress-steps{display:grid;gap:6px;max-height:220px;overflow:auto}
+.enh-pstep{display:flex;gap:8px;align-items:flex-start;font-size:13px;color:#3e4b43;line-height:1.45}
+.enh-pstep b{color:#315c48;text-transform:capitalize}
+.enh-pmark{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#e4f0e9;color:#2f7a55;font-size:11px;font-weight:700}
+.enh-spin{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid #cfe3d7;border-top-color:#315c48;animation:enh-rot .8s linear infinite;display:inline-block}
+.enh-spin.sm{width:11px;height:11px;border-width:2px}
+.enh-install{white-space:nowrap}
+@keyframes enh-rot{to{transform:rotate(360deg)}}
+@keyframes enh-rise{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.enh-spin{animation:none}.enh-progress{animation:none}}
