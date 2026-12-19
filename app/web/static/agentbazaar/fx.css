@@ -140,3 +140,150 @@ body.auth-locked .login-wrap{position:relative}
   #ab-fx-bg .ab-fx-blob,#fx-progress,.dash2-hero h1,.dash2-spark,.dash2-send,.brand-mark,
   .sidebar .nav-item.active::after,.status::before,.help-orbit,.login-wrap::before,.login-wrap::after{animation:none!important}
 }
+
+/* ==========================================================================
+   Round 2: extra polish requested — palette, tour, confetti, flow dots,
+   skeletons, empty-state art, status pulses, card previews, glass, scroll motion.
+   ========================================================================== */
+
+/* ---------- 11. Gradient headings + frosted topbar ---------- */
+.page-heading h1{background:linear-gradient(110deg,#1d2b24 0%,#1d2b24 30%,#2f6f58 48%,#287d86 58%,#1d2b24 76%,#1d2b24 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:#202522;animation:fxText 11s ease-in-out infinite}
+.topbar{background:rgba(248,250,247,.74)!important;backdrop-filter:blur(16px) saturate(1.35);-webkit-backdrop-filter:blur(16px) saturate(1.35);box-shadow:0 1px 0 rgba(49,92,72,.06),0 10px 30px rgba(41,51,46,.05)}
+.topbar::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,#8fb5a0,#287d86,transparent);opacity:.45;pointer-events:none}
+.panel{background-image:linear-gradient(180deg,rgba(255,255,255,.65),rgba(255,255,255,0) 120px)}
+.login-panel h3{background:linear-gradient(110deg,#1d2b24,#2f6f58 45%,#287d86 65%,#1d2b24);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:fxText 8s ease-in-out infinite}
+
+/* ---------- 12. Dashboard 3D agent map tooltip ---------- */
+.fx-orb-tip{position:absolute;left:0;top:0;z-index:4;pointer-events:none;opacity:0;transform:translate(var(--tx,0px),var(--ty,0px)) scale(.94);transition:opacity .16s ease,transform .12s ease;background:rgba(29,43,36,.9);color:#eef5ef;font-size:10.5px;font-weight:600;letter-spacing:.01em;padding:5px 9px;border-radius:8px;white-space:nowrap;box-shadow:0 8px 20px rgba(20,35,28,.25);backdrop-filter:blur(6px)}
+.fx-orb-tip.show{opacity:1;transform:translate(var(--tx,0px),var(--ty,0px)) scale(1)}
+.dash2-orb-wrap{cursor:default}
+
+/* ---------- 13. Workflow + communication graph flow dots ---------- */
+.fx-edge-flow{animation:fxEdgeGlow 2.8s ease-in-out infinite}
+@keyframes fxEdgeGlow{0%,100%{filter:drop-shadow(0 0 0 rgba(67,139,114,0))}50%{filter:drop-shadow(0 0 3px rgba(67,139,114,.55))}}
+.fx-edge-dot{fill:#5fd0a8;filter:drop-shadow(0 0 4px rgba(67,139,114,.9));pointer-events:none}
+path.dag-edge--active.fx-edge-flow,path.comm-edge.fx-edge-flow{stroke-dasharray:7 5;animation:fxDash 1.4s linear infinite,fxEdgeGlow 2.8s ease-in-out infinite}
+.fx-edge-fast{animation:fxDash .8s linear infinite,fxEdgeGlow 2s ease-in-out infinite}
+@keyframes fxDash{to{stroke-dashoffset:-24}}
+#studio-edges path.fx-edge-flow{stroke-dasharray:8 5;animation:fxDash 1.6s linear infinite}
+
+/* ---------- 14. Shimmer loading skeletons ---------- */
+.fx-loading{display:grid!important;gap:6px;min-height:14px;padding:2px 0}
+.fx-skel{display:block;height:11px;border-radius:6px;background:linear-gradient(90deg,#e7ece6 20%,#f6faf6 50%,#e7ece6 80%);background-size:220% 100%;animation:fxShimmer 1.2s linear infinite}
+.fx-skel.w1{width:88%}.fx-skel.w2{width:66%}.fx-skel.w3{width:44%}
+@keyframes fxShimmer{to{background-position:-220% 0}}
+
+/* ---------- 15. Animated empty-state illustration ---------- */
+.empty,.dash2-empty,.state{position:relative;overflow:hidden}
+.fx-empty-art{display:block;position:relative;width:64px;height:44px;margin:0 auto 10px}
+.fx-empty-art i{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;border:2px solid #438b72;opacity:.7;animation:fxEmptyOrbit 3.6s ease-in-out infinite}
+.fx-empty-art i:nth-child(1){width:44px;height:44px;margin:-22px 0 0 -22px;border-style:dashed;opacity:.35;animation-duration:9s}
+.fx-empty-art i:nth-child(2){background:rgba(40,125,134,.28);border-color:#287d86;animation-delay:-1.2s}
+.fx-empty-art i:nth-child(3){background:rgba(214,163,77,.32);border-color:#d6a34d;width:9px;height:9px;margin:-4px 0 0 -4px;animation-delay:-2.4s}
+@keyframes fxEmptyOrbit{0%,100%{transform:translate(-16px,-4px) scale(1)}33%{transform:translate(14px,-10px) scale(1.12)}66%{transform:translate(6px,8px) scale(.9)}}
+
+/* ---------- 16. Agent cards: accent glow + live preview ---------- */
+.agent-card,.mkt-card,.mp2-card{position:relative;transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+.agent-card:hover,.mkt-card:hover,.mp2-card:hover{transform:translateY(-4px);border-color:#b7d3c2;box-shadow:0 18px 42px color-mix(in srgb,var(--fx-accent,#438b72) 22%,transparent),0 0 0 1px color-mix(in srgb,var(--fx-accent,#438b72) 30%,transparent)}
+.agent-card .agent-icon,.mkt-card .mp2-tile,.mp2-card .mp2-tile{background:linear-gradient(145deg,color-mix(in srgb,var(--fx-accent,#438b72) 22%,#fff),color-mix(in srgb,var(--fx-accent,#438b72) 8%,#fff));color:var(--fx-accent,#438b72);border-color:color-mix(in srgb,var(--fx-accent,#438b72) 35%,transparent);transition:transform .25s ease,box-shadow .25s ease}
+.agent-card:hover .agent-icon,.mkt-card:hover .mp2-tile,.mp2-card:hover .mp2-tile{transform:rotate(-6deg) scale(1.1);box-shadow:0 0 0 4px color-mix(in srgb,var(--fx-accent,#438b72) 16%,transparent)}
+.fx-card-preview{position:relative;height:36px;display:flex;align-items:flex-end;gap:4px;padding:6px 8px;border-radius:9px;overflow:hidden;background:linear-gradient(180deg,color-mix(in srgb,var(--fx-accent,#438b72) 6%,#fff),color-mix(in srgb,var(--fx-accent,#438b72) 2%,#fff));border:1px solid color-mix(in srgb,var(--fx-accent,#438b72) 12%,transparent)}
+.fx-card-preview i{flex:1;display:block;height:100%;border-radius:3px 3px 1px 1px;background:linear-gradient(180deg,var(--fx-accent,#438b72),color-mix(in srgb,var(--fx-accent,#438b72) 40%,transparent));opacity:.55;transform-origin:bottom;animation:fxBars 2.6s ease-in-out infinite}
+.fx-card-preview i:nth-of-type(1){animation-delay:-.2s;height:55%}
+.fx-card-preview i:nth-of-type(2){animation-delay:-.7s;height:80%}
+.fx-card-preview i:nth-of-type(3){animation-delay:-1.1s;height:45%}
+.fx-card-preview i:nth-of-type(4){animation-delay:-1.5s;height:90%}
+.fx-card-preview i:nth-of-type(5){animation-delay:-1.9s;height:65%}
+@keyframes fxBars{0%,100%{transform:scaleY(.55);opacity:.45}50%{transform:scaleY(1);opacity:.9}}
+.fx-card-preview .fx-scan{position:absolute;top:0;bottom:0;width:38%;left:-40%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--fx-accent,#438b72) 20%,transparent),transparent);animation:fxScan 3.2s ease-in-out infinite}
+@keyframes fxScan{0%{left:-40%}60%,100%{left:110%}}
+
+/* ---------- 17. Status pulses ---------- */
+.status.fx-done{animation:fxDone 2.6s ease-in-out infinite}
+@keyframes fxDone{0%,100%{box-shadow:0 0 0 0 rgba(67,139,114,.0)}50%{box-shadow:0 0 0 4px rgba(67,139,114,.16)}}
+.status.fx-done::before{animation:fxDoneDot 2.2s ease-in-out infinite}
+@keyframes fxDoneDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.8)}}
+.status.fx-run{position:relative;padding-left:22px}
+.status.fx-run::before{display:none}
+.status.fx-run::after{content:"";position:absolute;left:8px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;border:2px solid rgba(40,125,134,.22);border-top-color:#287d86;animation:fxRing .8s linear infinite}
+@keyframes fxRing{to{transform:rotate(360deg)}}
+.status.fx-wait::before{animation:fxWaitDot 1.5s ease-in-out infinite}
+@keyframes fxWaitDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(1.25)}}
+.pulse{animation:fxConn 1.8s ease-in-out infinite}
+@keyframes fxConn{0%,100%{box-shadow:0 0 0 4px rgba(243,189,93,.13)}50%{box-shadow:0 0 0 8px rgba(243,189,93,0)}}
+
+/* ---------- 18. Micro interaction feedback ---------- */
+.btn:active{transform:translateY(0) scale(.96)!important;transition-duration:.06s}
+.icon-button,.profile,.nav-item,.dash-more summary{transition:transform .14s ease,background .18s ease,color .18s ease,box-shadow .18s ease}
+.icon-button:active,.profile:active{transform:scale(.94)}
+.nav-item:active{transform:translateX(2px) scale(.97)}
+input[type=checkbox],input[type=radio]{accent-color:#438b72}
+input[type=checkbox]:checked,input[type=radio]:checked{animation:fxTick .22s cubic-bezier(.2,.9,.3,1.4)}
+@keyframes fxTick{0%{transform:scale(.7)}70%{transform:scale(1.18)}100%{transform:scale(1)}}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid rgba(67,139,114,.55);outline-offset:1px}
+
+/* ---------- 19. Toasts: slide in, progress shrink, slide out ---------- */
+.toast-region{position:fixed;right:22px;bottom:22px;z-index:150;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{position:relative;overflow:hidden;pointer-events:auto;border-radius:12px!important;background:linear-gradient(135deg,#22362c,#2f5450)!important;box-shadow:0 14px 34px rgba(20,35,28,.32)!important;animation:fxToastIn .34s cubic-bezier(.2,.85,.3,1.1) both!important;transition:transform .28s ease,opacity .28s ease}
+@keyframes fxToastIn{from{opacity:0;transform:translateX(40px) scale(.95)}to{opacity:1;transform:none}}
+.toast::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:100%;background:linear-gradient(90deg,#7fd3b0,#d6a34d);transform-origin:left;animation:fxToastBar 3.2s linear forwards}
+@keyframes fxToastBar{to{transform:scaleX(0)}}
+.toast.fx-leaving{opacity:0;transform:translateX(30px) scale(.96)}
+
+/* ---------- 20. Confetti on completed runs ---------- */
+#fx-confetti{position:fixed;inset:0;z-index:170;pointer-events:none;overflow:hidden}
+.fx-conf{position:absolute;display:block;border-radius:2px;opacity:0;transform:translate(-50%,-50%);animation:fxConf 1.5s cubic-bezier(.16,.74,.35,1) forwards}
+@keyframes fxConf{0%{opacity:0;transform:translate(-50%,-50%) rotate(0) scale(.5)}10%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),calc(-50% + var(--dy,0px))) rotate(var(--rot,180deg)) scale(.8)}}
+.fx-check-burst{position:absolute;left:50%;top:34%;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#438b72,#287d86);box-shadow:0 14px 40px rgba(49,92,72,.4),0 0 0 8px rgba(67,139,114,.16);animation:fxCheckPop 1.4s cubic-bezier(.2,.9,.3,1.2) both}
+.fx-check-burst svg{width:34px;height:34px;stroke-dasharray:30;stroke-dashoffset:30;animation:fxCheckDraw .45s .22s ease forwards}
+@keyframes fxCheckPop{0%{opacity:0;transform:scale(.3)}30%{opacity:1;transform:scale(1.1)}50%{transform:scale(1)}85%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.7) translateY(-18px)}}
+@keyframes fxCheckDraw{to{stroke-dashoffset:0}}
+
+/* ---------- 21. Command palette ---------- */
+#fx-palette{position:fixed;inset:0;z-index:180;display:flex;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;opacity:0;pointer-events:none;transition:opacity .18s ease}
+#fx-palette.open{opacity:1;pointer-events:auto}
+.fx-pal-backdrop{position:absolute;inset:0;background:rgba(18,28,23,.46);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.fx-pal-panel{position:relative;width:min(600px,100%);border-radius:18px;background:rgba(252,253,251,.96);border:1px solid #d5e4d9;box-shadow:0 30px 80px rgba(20,35,28,.32);overflow:hidden;transform:translateY(0) scale(.94);opacity:.6;transition:transform .26s cubic-bezier(.2,.9,.3,1.15),opacity .2s ease}
+#fx-palette.open .fx-pal-panel{transform:none;opacity:1}
+.fx-pal-panel::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,#315c48,#438b72,#287d86,#d6a34d);background-size:220% 100%;animation:fxText 5s ease-in-out infinite}
+.fx-pal-search{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid #e5ece5;color:#4c6356}
+.fx-pal-search .ic{width:18px;height:18px;flex:none}
+.fx-pal-search input{flex:1;border:0;outline:0;background:transparent;font-size:15px;color:#1d2b24;padding:4px 0}
+.fx-pal-list{max-height:min(52vh,420px);overflow:auto;padding:8px}
+.fx-pal-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;text-align:left;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:600;color:#2a3a30;opacity:0;transform:translateY(8px);animation:fxPalItem .3s cubic-bezier(.2,.8,.3,1) forwards;animation-delay:calc(var(--i,0) * 32ms)}
+.fx-pal-item:nth-child(1){--i:0}.fx-pal-item:nth-child(2){--i:1}.fx-pal-item:nth-child(3){--i:2}.fx-pal-item:nth-child(4){--i:3}.fx-pal-item:nth-child(5){--i:4}.fx-pal-item:nth-child(6){--i:5}.fx-pal-item:nth-child(7){--i:6}.fx-pal-item:nth-child(8){--i:7}.fx-pal-item:nth-child(9){--i:8}.fx-pal-item:nth-child(10){--i:9}
+@keyframes fxPalItem{to{opacity:1;transform:none}}
+.fx-pal-item.active,.fx-pal-item:hover{background:linear-gradient(100deg,#e8f3ec,#eef7f5);color:#1d3a2c}
+.fx-pal-glyph{width:26px;height:26px;flex:none;border-radius:8px;display:grid;place-items:center;font-size:12px;color:#315c48;background:#e8f3ec}
+.fx-pal-none{padding:16px;margin:0;font-size:12px;color:#68756c;text-align:center}
+.fx-pal-foot{display:flex;gap:16px;padding:9px 16px;border-top:1px solid #e5ece5;font-size:10.5px;color:#7a887f;background:rgba(240,245,240,.6)}
+.fx-pal-foot kbd{margin-right:3px}
+
+/* ---------- 22. Guided tour ---------- */
+#fx-tour{position:fixed;inset:0;z-index:160;pointer-events:none}
+.fx-tour-ring{position:absolute;left:0;top:0;width:var(--tw,0);height:var(--th,0);transform:translate(var(--tx,0px),var(--ty,0px));border-radius:14px;border:2px solid #438b72;box-shadow:0 0 0 9999px rgba(18,28,23,.5),0 0 0 4px rgba(67,139,114,.22);transition:transform .35s cubic-bezier(.2,.8,.3,1),width .35s cubic-bezier(.2,.8,.3,1),height .35s cubic-bezier(.2,.8,.3,1)}
+.fx-tour-ring.fx-tour-pulse{animation:fxTourPulse 1.6s ease-out infinite}
+@keyframes fxTourPulse{0%{outline:0 solid rgba(67,139,114,.5);outline-offset:0}100%{outline:10px solid rgba(67,139,114,0);outline-offset:10px}}
+.fx-tour-card{position:absolute;left:0;top:0;width:var(--cw,340px);transform:translate(var(--tx,20px),var(--ty,20px));pointer-events:auto;background:rgba(252,253,251,.97);border:1px solid #cfe1d5;border-radius:16px;padding:16px 18px;box-shadow:0 22px 60px rgba(20,35,28,.32)}
+.fx-tour-card.fx-tour-pop{animation:fxTourPop .32s cubic-bezier(.2,.85,.3,1.15) both}
+@keyframes fxTourPop{from{opacity:0;transform:translate(var(--tx,20px),calc(var(--ty,20px) + 8px)) scale(.96)}to{opacity:1;transform:translate(var(--tx,20px),var(--ty,20px)) scale(1)}}
+.fx-tour-count{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#287d86;margin-bottom:6px}
+.fx-tour-card h4{margin:0 0 6px;font-size:15px;color:#1d2b24}
+.fx-tour-card p{margin:0 0 12px;font-size:12.5px;line-height:1.55;color:#4c5c52}
+.fx-tour-btns{display:flex;justify-content:flex-end;gap:8px}
+
+/* ---------- 23. Scroll-linked motion (progressive) ---------- */
+@supports (animation-timeline: view()){
+  @media (min-width:900px) and (prefers-reduced-motion:no-preference){
+    .dash2-grid>.panel,.grid>.panel,.stat-strip>.stat-cell,.agent-grid>.agent-card{animation:fxViewIn linear both;animation-timeline:view();animation-range:entry 0% entry 55%}
+    .dash2-orb-wrap{animation:fxScenParallax linear both;animation-timeline:scroll(root block);animation-range:0 500px}
+    @keyframes fxViewIn{from{opacity:.35;transform:translateY(18px) scale(.99)}to{opacity:1;transform:none}}
+    @keyframes fxScenParallax{from{transform:translateY(0)}to{transform:translateY(-18px)}}
+  }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .page-heading h1,.login-panel h3,.fx-pal-panel::before,.fx-edge-flow,.fx-skel,.fx-empty-art i,.fx-card-preview i,.fx-card-preview .fx-scan,.status.fx-done,.status.fx-done::before,.status.fx-run::after,.status.fx-wait::before,.pulse,.fx-tour-ring.fx-tour-pulse,.fx-tour-card.fx-tour-pop{animation:none!important}
+  .fx-pal-panel,.fx-pal-item{transform:none!important;opacity:1!important}
+  #ab-fx-bg{display:none}
+}
