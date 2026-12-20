@@ -184,15 +184,23 @@ def _llm_synthesis(task: str, usable: list[dict[str, Any]], llm: Any) -> tuple[s
             f"{_clean(item.get('answer'))[:2500]}"
         )
     system = (
-        "You are a business analyst. Use ONLY the specialist outputs given. Never invent numbers, "
-        "sources or facts. If a section has no evidence, say that clearly. Reply in markdown with "
-        "exactly these headings:\n" + "\n".join(f"## {title}" for title in SECTION_TITLES)
+        "You are a thorough analyst. Use ONLY the specialist outputs given. Never invent numbers, "
+        "links, sources or facts. If a section has no evidence, say that clearly. "
+        "Write a complete, useful final answer: report the concrete research findings; for every "
+        "repository describe its name, stars, language and what it provides; compare the results "
+        "when several are given and state which fits the request best and why; include the "
+        "relevant source links exactly as returned by the specialists; and state the limitations "
+        "and missing information. Reply in markdown with exactly these headings:\n"
+        + "\n".join(f"## {title}" for title in SECTION_TITLES)
     )
-    prompt = f"Business question: {task}\n\nSpecialist outputs:\n\n" + "\n\n".join(blocks)
+    prompt = f"User request: {task}\n\nSpecialist outputs:\n\n" + "\n\n".join(blocks)
     try:
-        result = asyncio.run(llm.complete(prompt, system=system, max_tokens=1600))
+        asyncio.get_running_loop()
     except RuntimeError:
+        result = asyncio.run(llm.complete(prompt, system=system, max_tokens=1600))
+    else:
         # An event loop is already running (async caller): use a fresh one in a thread.
+        # Check the loop first so no coroutine is created and leaked unawaited.
         import concurrent.futures
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:

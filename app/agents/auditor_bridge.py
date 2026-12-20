@@ -437,6 +437,50 @@ class AuditorBridge:
         payload["alerts"] = [alert.model_dump(mode="json") for alert in alerts]
         return payload
 
+    def review_handoffs(self, task: str, handoffs: list[dict[str, Any]]) -> dict[str, Any]:
+        """Check specialist handoff results before synthesis.
+
+        Deterministic review of real handoff records only: failed or empty
+        results, unanswered capabilities, and answers that are suspiciously
+        short.  It never invents a verdict about content it cannot see.
+        """
+        issues: list[str] = []
+        checks: list[dict[str, Any]] = []
+        if not handoffs:
+            issues.append("No specialist returned a result.")
+        for handoff in handoffs:
+            recipient = str(handoff.get("recipient") or "specialist")
+            capability = str(handoff.get("capability") or "")
+            answer = str(handoff.get("answer") or "").strip()
+            status = str(handoff.get("status") or "")
+            ok = True
+            problem = ""
+            if handoff.get("error") or handoff.get("kind") == "error":
+                ok = False
+                problem = str(handoff.get("error") or "handoff failed")
+            elif status not in {"completed", "success"}:
+                ok = False
+                problem = f"status is {status or 'unknown'}"
+            elif not answer:
+                ok = False
+                problem = "empty answer"
+            elif len(answer) < 25:
+                ok = False
+                problem = "answer is too short to be useful"
+            if not ok:
+                issues.append(f"{recipient} ({capability}): {problem}")
+            checks.append(
+                {
+                    "recipient": recipient,
+                    "capability": capability,
+                    "status": status,
+                    "answer_chars": len(answer),
+                    "ok": ok,
+                    "problem": problem,
+                }
+            )
+        return {"ok": not issues, "checks": checks, "issues": issues, "task": task}
+
     def trust_payload(self) -> dict[str, Any]:
         return {
             "leaderboard": self.auditor.trust_snapshot(),

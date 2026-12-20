@@ -101,6 +101,7 @@ CURATED_CAPABILITIES: tuple[str, ...] = (
     "SearchResearchPapers",
     "QueryStructuredData",
     "AnswerFromDocument",
+    "ModifyCodeWorkspace",
     "SearchNews",
     "GetCryptoPrice",
     "SearchTVShows",

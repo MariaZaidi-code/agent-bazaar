@@ -35,6 +35,7 @@ class LLMClient:
         self.settings = settings
         self.cache = cache
         self.tokens_total = 0
+        self.last_probe: dict[str, Any] | None = None
         self.provider = settings.llm_provider.strip().lower()
         base_url = settings.llm_base_url.rstrip("/")
         if self.provider in self.PRESETS and base_url == self.PRESETS["openrouter"]:
@@ -44,6 +45,76 @@ class LLMClient:
     @property
     def enabled(self) -> bool:
         return self.provider in self.PRESETS and bool(self.settings.llm_api_key)
+
+    def status_snapshot(self) -> dict[str, Any]:
+        """Safe, key-free view of the provider configuration for health pages."""
+        if self.provider not in self.PRESETS:
+            status = "disabled"
+            detail = "No language-model provider is configured."
+        elif not self.settings.llm_api_key:
+            status = "missing_api_key"
+            detail = "No API key reached the server process. Set the project secret GROQ_API_KEY."
+        elif self.last_probe:
+            status = str(self.last_probe.get("status") or "configured")
+            detail = str(self.last_probe.get("detail") or "")
+        else:
+            status = "configured"
+            detail = "API key is present; authentication has not been checked yet."
+        return {
+            "provider": self.provider or "none",
+            "model": self.settings.llm_model or "",
+            "enabled": self.enabled,
+            "status": status,
+            "detail": detail,
+            "latency_ms": (self.last_probe or {}).get("latency_ms"),
+            "model_available": (self.last_probe or {}).get("model_available"),
+            "checked": bool(self.last_probe),
+        }
+
+    async def probe(self) -> dict[str, Any]:
+        """Check provider authentication with a real request; never returns the key."""
+        import time as _time
+
+        snapshot = self.status_snapshot()
+        if snapshot["status"] in {"disabled", "missing_api_key"}:
+            self.last_probe = {"status": snapshot["status"], "detail": snapshot["detail"], "latency_ms": None}
+            return {**snapshot, **self.last_probe, "checked": True}
+        started = _time.perf_counter()
+        headers = {"Authorization": f"Bearer {self.settings.llm_api_key}"}
+        status = "provider_unavailable"
+        detail = ""
+        model_available: bool | None = None
+        try:
+            async with httpx.AsyncClient(timeout=min(float(self.settings.llm_timeout_seconds or 10.0), 10.0)) as client:
+                response = await client.get(f"{self.base_url}/models", headers=headers)
+            if response.status_code == 200:
+                status = "ready"
+                detail = "Authentication succeeded."
+                try:
+                    ids = {
+                        str(item.get("id") or "").removeprefix("models/")
+                        for item in (response.json().get("data") or [])
+                        if isinstance(item, dict)
+                    }
+                    ids.discard("")
+                    if ids:
+                        model_available = self.settings.llm_model.removeprefix("models/") in ids
+                        if not model_available:
+                            detail = f"Authentication succeeded, but the configured model {self.settings.llm_model!r} is not in the provider model list."
+                except (ValueError, TypeError):
+                    pass
+            elif response.status_code in {401, 403}:
+                status = "auth_failed"
+                detail = f"Provider rejected the API key (HTTP {response.status_code})."
+            else:
+                status = "provider_unavailable"
+                detail = f"Provider returned HTTP {response.status_code} on the model list check."
+        except httpx.HTTPError as exc:
+            status = "provider_unavailable"
+            detail = f"Provider could not be reached: {type(exc).__name__}."
+        latency_ms = round((_time.perf_counter() - started) * 1000, 2)
+        self.last_probe = {"status": status, "detail": detail, "latency_ms": latency_ms, "model_available": model_available}
+        return {**snapshot, **self.last_probe, "checked": True}
 
     async def complete(
         self,

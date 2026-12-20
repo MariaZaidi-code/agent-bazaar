@@ -51,8 +51,8 @@ def test_agents_endpoints(tmp_path) -> None:
         payload = api.get("/api/agents").json()
         # Persisted user definitions are separate from the legacy in-memory agents.
         assert payload["agents"] == []
-        # Eight core runtime agents plus four named specialists exposed for A2A.
-        assert len(payload["runtime_agents"]) == 12
+        # Eight core runtime agents plus five named specialists exposed for A2A.
+        assert len(payload["runtime_agents"]) == 13
         runtime_names = {agent["name"] for agent in payload["runtime_agents"]}
         assert {
             "research-agent",

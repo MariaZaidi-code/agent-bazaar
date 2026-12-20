@@ -26,14 +26,15 @@ def test_mcp_and_agents(tmp_path) -> None:
 
         payload = api.get("/api/agents").json()
         assert payload["agents"] == []
-        # Eight core runtime agents plus four named specialists exposed for A2A.
+        # Eight core runtime agents plus five named specialists exposed for A2A.
         runtime_names = {agent["name"] for agent in payload["runtime_agents"]}
-        assert len(payload["runtime_agents"]) == 12
+        assert len(payload["runtime_agents"]) == 13
         assert {
             "research-agent",
             "data-analyst-agent",
             "api-integration-agent",
             "document-intelligence-agent",
+            "code-agent",
         } <= runtime_names
         register_workspace_user(api)
         # The canned "success" agent runner is retired; real execution goes

@@ -474,3 +474,4 @@ class HealthResponse(BaseModel):
     llm_enabled: bool
     llm_provider: str = "none"
     llm_model: str = ""
+    llm_status: str = "unknown"
