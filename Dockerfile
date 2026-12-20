@@ -23,11 +23,12 @@ RUN useradd --create-home --shell /usr/sbin/nologin appuser \
     && mkdir -p /app/data/runtime /app/data/out \
     && chown -R appuser:appuser /app
 
-USER appuser
+COPY deploy/railway_entrypoint.py /usr/local/bin/railway_entrypoint.py
 
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD curl --fail --silent http://127.0.0.1:8000/readyz || exit 1
+    CMD curl --fail --silent http://127.0.0.1:${AB_PORT:-8000}/readyz || exit 1
 
+ENTRYPOINT ["python", "/usr/local/bin/railway_entrypoint.py"]
 CMD ["python", "run.py"]
