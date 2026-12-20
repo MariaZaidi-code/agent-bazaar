@@ -583,12 +583,18 @@ def build_services(settings: Settings | None = None) -> AppServices:
             return {"drift": services.auditor.monitor_tool(tool_id)}
         return {"alerts": services.auditor.snapshot()}
 
-    def _run_specialist_sync(task: str, allowed_tool_ids: list[str], document_ids: list[str] | None = None) -> dict[str, Any]:
+    def _run_specialist_sync(
+        task: str,
+        allowed_tool_ids: list[str],
+        document_ids: list[str] | None = None,
+        context: str = "",
+    ) -> dict[str, Any]:
         async def _run() -> dict[str, Any]:
             result = await services.client.run(
                 task,
                 document_ids=document_ids or [],
                 allowed_tool_ids=allowed_tool_ids,
+                context=context,
             )
             return result.model_dump(mode="json")
 
@@ -602,13 +608,16 @@ def build_services(settings: Settings | None = None) -> AppServices:
         return _run_specialist_sync(
             task,
             ["arxiv-search", "semanticscholar-search", "openalex-search", "crossref-works", "wikipedia-summary", "wikidata-search"],
+            context=str(payload.get("context") or ""),
         )
 
     def _op_data_agent(payload: dict[str, Any]) -> dict[str, Any]:
         task = str(payload.get("task") or "")
         if not task:
             raise ValueError("task is required")
-        return _run_specialist_sync(task, ["university-sql", "data-transform"])
+        return _run_specialist_sync(
+            task, ["university-sql", "data-transform"], context=str(payload.get("context") or "")
+        )
 
     def _op_api_agent(payload: dict[str, Any]) -> dict[str, Any]:
         task = str(payload.get("task") or "")
@@ -617,6 +626,7 @@ def build_services(settings: Settings | None = None) -> AppServices:
         return _run_specialist_sync(
             task,
             ["github-search", "stackexchange-search", "rss-feed", "email-validate", "data-transform"],
+            context=str(payload.get("context") or ""),
         )
 
     def _op_document_agent(payload: dict[str, Any]) -> dict[str, Any]:
@@ -626,7 +636,17 @@ def build_services(settings: Settings | None = None) -> AppServices:
             raise ValueError("task is required")
         if not document_ids:
             raise ValueError("document_ids are required")
-        return _run_specialist_sync(task, ["document-qa"], document_ids)
+        return _run_specialist_sync(
+            task, ["document-qa"], document_ids, context=str(payload.get("context") or "")
+        )
+
+    def _op_code_agent(payload: dict[str, Any]) -> dict[str, Any]:
+        task = str(payload.get("task") or "")
+        if not task:
+            raise ValueError("task is required")
+        return _run_specialist_sync(
+            task, ["code-workspace"], context=str(payload.get("context") or "")
+        )
 
     agent_registry = AgentRegistry()
     agent_registry.register(AgentSpec("planner", "plan", "Decompose a task into sub-goals", _op_planner))
@@ -669,8 +689,18 @@ def build_services(settings: Settings | None = None) -> AppServices:
             _op_document_agent,
         )
     )
+    agent_registry.register(
+        AgentSpec(
+            "code-agent",
+            "Programming",
+            "Analyze, modify and test code in an explicitly selected workspace",
+            _op_code_agent,
+        )
+    )
     services.agents = agent_registry
     services.broker = Broker(agent_registry)
+    # The top-level Client Agent routes multi-specialist plans through this broker.
+    client.broker = services.broker
     marketplace = CapabilityMarketplace(services.broker)
     _trust_rows = {r["provider_id"]: r for r in services.trust.all()}
     for _entry in services.providers.status():

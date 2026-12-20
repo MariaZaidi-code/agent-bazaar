@@ -64,6 +64,7 @@ def test_registry_operations_are_real(api: TestClient) -> None:
         "data-analyst-agent",
         "api-integration-agent",
         "document-intelligence-agent",
+        "code-agent",
     }
 
     planned = registry.run("planner", {"task": "What is the weather in Lahore tomorrow?"})

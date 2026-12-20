@@ -12,6 +12,7 @@ from app.providers.base import BaseProvider
 from app.providers.books import GoogleBooksProvider, OpenLibraryProvider
 from app.providers.bored import BoredProvider
 from app.providers.catfacts import CatFactsProvider
+from app.providers.code_workspace import CodeWorkspaceProvider
 from app.providers.countries import CountriesProvider
 from app.providers.crossref import CrossrefProvider
 from app.providers.crypto import CoinGeckoProvider
@@ -214,6 +215,7 @@ class ProviderRegistry:
             "geonames": GeoNamesProvider,
             "coincap": CoinCapProvider,
             "generic": GenericHttpProvider,
+            "code-workspace": CodeWorkspaceProvider,
         }
         if spec.provider_id == "document-service":
             return DocumentQAProvider(

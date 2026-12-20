@@ -4844,5 +4844,122 @@
     ],
     "catalogue_status": "pending_discovery",
     "catalogue_reason": "Discovered; awaiting verification before execution."
+  },
+  {
+    "id": "code-workspace",
+    "name": "Code Workspace Editor and Tester",
+    "provider_id": "code-workspace",
+    "description": "Analyze, modify and test code inside an explicitly selected sandbox workspace. Writes only safe text files inside that workspace and runs pytest only, with no shell access.",
+    "capability": "ModifyCodeWorkspace",
+    "inputs": [
+      {
+        "name": "workspace",
+        "concept": "Identifier",
+        "datatype": "string",
+        "required": true,
+        "description": "Explicitly selected code workspace name (created under the runtime code_workspaces directory)."
+      },
+      {
+        "name": "task",
+        "concept": "Text",
+        "datatype": "string",
+        "required": true,
+        "description": "What to analyze, fix, add or test in the workspace."
+      }
+    ],
+    "outputs": [
+      {
+        "name": "workspace",
+        "concept": "Identifier",
+        "datatype": "string",
+        "description": "Workspace that was operated on."
+      },
+      {
+        "name": "analysis",
+        "concept": "Text",
+        "datatype": "string",
+        "description": "Code analysis and bug identification from the model."
+      },
+      {
+        "name": "summary",
+        "concept": "Text",
+        "datatype": "string",
+        "description": "Summary of the change and the test outcome."
+      },
+      {
+        "name": "files_changed",
+        "concept": "Text",
+        "datatype": "array",
+        "description": "Relative paths of workspace files that actually changed."
+      },
+      {
+        "name": "tests_executed",
+        "concept": "Text",
+        "datatype": "array",
+        "description": "Test node results from the real pytest run (empty if no test ran)."
+      },
+      {
+        "name": "test_results",
+        "concept": "Text",
+        "datatype": "object",
+        "fields": [
+          "exit_code",
+          "passed",
+          "failed",
+          "timed_out",
+          "summary",
+          "output"
+        ],
+        "description": "Collected pytest result details."
+      },
+      {
+        "name": "iterations",
+        "concept": "Number",
+        "datatype": "number",
+        "description": "Number of model edit attempts made."
+      }
+    ],
+    "claims": [
+      {
+        "text": "Changes files only inside the explicitly selected workspace.",
+        "label": "Supported",
+        "evidence": "Workspace and file path validation rejects traversal, hidden files and unsupported types."
+      },
+      {
+        "text": "Runs only pytest without a shell.",
+        "label": "Supported",
+        "evidence": "subprocess.run uses a fixed argv list with shell=False and a timeout."
+      }
+    ],
+    "keywords": [
+      "code",
+      "programming",
+      "bug",
+      "fix",
+      "test",
+      "pytest",
+      "workspace",
+      "refactor",
+      "python",
+      "function"
+    ],
+    "docs_url": "https://docs.pytest.org/en/stable/",
+    "price": 0.0,
+    "pricing_tier": "free",
+    "access_requirement": "keyless",
+    "rating_value": null,
+    "rating_count": 0,
+    "doc_quality": 0.0,
+    "mapping_coverage": 1.0,
+    "licence": "local workspace",
+    "is_executable": true,
+    "probe_eligible": false,
+    "execution": "live",
+    "tags": [
+      "code",
+      "local",
+      "workspace"
+    ],
+    "catalogue_status": "validated"
   }
 ]

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     otel_enabled: bool = False
     sentry_dsn: str = ""
     scheduler_interval_seconds: float = 300.0
+    code_workspaces_dir: Path | None = None
+    code_test_timeout_seconds: int = 60
+    code_max_iterations: int = 2
 
     knowledge_backend: str = "auto"
     knowledge_graph_file: Path = BASE_DIR / "data" / "out" / "graph.ttl"
@@ -82,6 +85,7 @@ class Settings(BaseSettings):
     auditor_live: bool = False
     auditor_persist: bool = True
 
+    multi_agent_routing: bool = True
     use_ontology: bool = True
     use_auditor: bool = True
     use_trust: bool = True
@@ -109,6 +113,13 @@ class Settings(BaseSettings):
     def resolve_path(cls, value: Path) -> Path:
         return value if value.is_absolute() else (BASE_DIR / value).resolve()
 
+    @field_validator("code_workspaces_dir", mode="after")
+    @classmethod
+    def resolve_optional_path(cls, value: Path | None) -> Path | None:
+        if value is None:
+            return None
+        return value if value.is_absolute() else (BASE_DIR / value).resolve()
+
     @model_validator(mode="after")
     def _bridge_groq_env(self) -> Settings:
         """Reuse the operator's existing GROQ_API_KEY (server-side env only).
@@ -122,7 +133,42 @@ class Settings(BaseSettings):
         """
         provider = (self.llm_provider or "none").strip().lower()
         self.llm_provider = provider
-        groq_key = (os.environ.get("GROQ_API_KEY") or "").strip() or None
+        groq_key_env = (os.environ.get("GROQ_API_KEY") or "").strip() or None
+        groq_key = groq_key_env
+        gemini_key_env = (os.environ.get("GEMINI_API_KEY") or "").strip() or None
+
+        def _read_env_file_value(name: str) -> str | None:
+            env_path = BASE_DIR / ".env"
+            if not env_path.exists():
+                return None
+            try:
+                for line in env_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    stripped = line.strip()
+                    if stripped.startswith(f"{name}="):
+                        value = stripped.split("=", 1)[1].strip().strip("\"'")
+                        return value or None
+            except OSError:
+                return None
+            return None
+
+        # Process environment wins; fall back to a filled-in .env value so the
+        # key works whether it arrives as a project secret or in .env.
+        if not groq_key:
+            groq_key = _read_env_file_value("GROQ_API_KEY")
+        gemini_key = gemini_key_env or _read_env_file_value("GEMINI_API_KEY")
+        gemini_base = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+        def _apply_gemini_defaults() -> None:
+            if (self.llm_model or "").strip() in {
+                "",
+                "meta-llama/llama-3.3-70b-instruct:free",
+                "llama-3.3-70b-versatile",
+            }:
+                # gemini-2.5-flash is closed to new keys; this model answered
+                # a real chat completion during the provider check.
+                self.llm_model = "gemini-3.1-flash-lite"
+            if self.llm_base_url.rstrip("/") == "https://openrouter.ai/api/v1":
+                self.llm_base_url = gemini_base
 
         def _env_file_has(name: str) -> bool:
             env_path = BASE_DIR / ".env"
@@ -151,12 +197,28 @@ class Settings(BaseSettings):
             if not self.llm_api_key and groq_key:
                 self.llm_api_key = groq_key
             _apply_groq_defaults()
-        elif provider in {"none", ""} and not self.offline_mode and groq_key:
+        elif provider == "gemini":
+            if not self.llm_api_key and gemini_key:
+                self.llm_api_key = gemini_key
+            _apply_gemini_defaults()
+        elif provider in {"none", ""} and not self.offline_mode:
             explicit = "AB_LLM_PROVIDER" in os.environ or _env_file_has("AB_LLM_PROVIDER")
             if not explicit:
-                self.llm_provider = "groq"
-                self.llm_api_key = groq_key
-                _apply_groq_defaults()
+                # A GROQ_API_KEY exported by the process wins; otherwise a
+                # GEMINI_API_KEY (env or .env) is preferred over a .env-only
+                # Groq key when both are present in .env.
+                if groq_key_env:
+                    self.llm_provider = "groq"
+                    self.llm_api_key = groq_key_env
+                    _apply_groq_defaults()
+                elif gemini_key:
+                    self.llm_provider = "gemini"
+                    self.llm_api_key = gemini_key
+                    _apply_gemini_defaults()
+                elif groq_key:
+                    self.llm_provider = "groq"
+                    self.llm_api_key = groq_key
+                    _apply_groq_defaults()
         return self
 
     @property

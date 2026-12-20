@@ -318,7 +318,14 @@ def register_discovery_routes(
         """
         from app.config import BASE_DIR
 
-        uploads_dir = BASE_DIR / "data" / "specs" / "uploads"
+        # Keep spec uploads on the configured runtime volume when one is set
+        # (the production persistent disk); fall back to the repo data dir.
+        runtime_dir = getattr(settings, "runtime_dir", None)
+        uploads_dir = (
+            Path(runtime_dir) / "specs" / "uploads"
+            if runtime_dir is not None
+            else BASE_DIR / "data" / "specs" / "uploads"
+        )
         uploads_dir.mkdir(parents=True, exist_ok=True)
 
         safe_name = Path(file.filename or "openapi.yaml").name
@@ -409,6 +416,12 @@ def register_discovery_routes(
         """List configured discovery sources."""
         from app.config import BASE_DIR
 
+        runtime_dir = getattr(settings, "runtime_dir", None)
+        local_uploads = (
+            Path(runtime_dir) / "specs" / "uploads"
+            if runtime_dir is not None
+            else BASE_DIR / "data" / "specs" / "uploads"
+        )
         return {
             "sources": [
                 {
@@ -421,7 +434,7 @@ def register_discovery_routes(
                     "type": "local",
                     "name": "Local uploads",
                     "description": "User-uploaded specification files",
-                    "path": str(BASE_DIR / "data" / "specs" / "uploads"),
+                    "path": str(local_uploads),
                 },
                 {
                     "type": "openapi-url",

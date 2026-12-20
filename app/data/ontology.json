@@ -2244,6 +2244,17 @@
         "AnswerFromDocument"
       ]
     },
+    "ModifyCodeWorkspace": {
+      "description": "Analyze, modify and test code inside an explicitly selected workspace.",
+      "inputs": [
+        "Identifier",
+        "Text"
+      ],
+      "outputs": [
+        "Text",
+        "Number"
+      ]
+    },
     "SearchNews": {
       "description": "Search recent news stories by topic.",
       "inputs": [

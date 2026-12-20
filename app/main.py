@@ -483,6 +483,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         services = build_services(resolved_settings)
         application.state.services = services
         application.state.settings = services.settings
+        # Safe startup check: runs a real auth probe when an LLM is configured
+        # and logs only the status label (never the key).
+        try:
+            import logging as _startup_logging
+
+            startup_llm = await services.llm.probe()
+            _startup_logging.getLogger(__name__).info(
+                "LLM startup check: provider=%s model=%s status=%s",
+                startup_llm.get("provider"),
+                startup_llm.get("model"),
+                startup_llm.get("status"),
+            )
+        except Exception:  # noqa: BLE001 - startup must survive a probe failure
+            pass
         application.state.ontology_governance = services.ontology_governance
         application.state.started_at = time.time()
         if services.scheduler is not None:
@@ -903,6 +917,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/documents", response_class=HTMLResponse)
     async def documents(request: Request) -> HTMLResponse:
         return render_page(request, "documents", "Your files")
+
+    @application.get("/code-workspace", response_class=HTMLResponse)
+    async def code_workspace_page(request: Request) -> HTMLResponse:
+        return render_page(request, "code-workspace", "Code workspace")
 
     @application.get("/docs", response_class=HTMLResponse)
     async def documentation(request: Request) -> HTMLResponse:
@@ -2418,7 +2436,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             llm_enabled=state.llm.enabled,
             llm_provider=(state.llm.provider or state.settings.llm_provider or "none").strip().lower(),
             llm_model=state.settings.llm_model or "",
+            llm_status=str(state.llm.status_snapshot().get("status") or "unknown"),
         )
+
+    @application.get("/api/llm/status")
+    async def llm_status(request: Request, probe: bool = True) -> dict[str, Any]:
+        """Safe provider status. Never returns the key; probes auth only on request."""
+        state = services(request)
+        return await state.llm.probe() if probe else state.llm.status_snapshot()
 
     @application.get("/readyz")
     async def readyz(request: Request) -> JSONResponse:
@@ -5296,6 +5321,92 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         document.pop("owner_user_id", None)
         document.pop("owner_workspace_id", None)
         return {"document": document}
+
+    # -- code workspaces (permission-controlled file edits and pytest) -----
+    def _code_manager(request: Request):
+        from app.providers.code_workspace import CodeWorkspaceManager
+
+        return CodeWorkspaceManager(services(request).settings)
+
+    @application.get("/api/code/workspaces")
+    async def list_code_workspaces(request: Request) -> dict[str, Any]:
+        manager = _code_manager(request)
+        return {
+            "workspaces": [
+                {"name": name, "files": manager.list_files(name)}
+                for name in manager.list_workspaces()
+            ]
+        }
+
+    @application.post("/api/code/workspaces")
+    async def create_code_workspace(payload: dict[str, Any], request: Request) -> dict[str, Any]:
+        from app.providers.code_workspace import WorkspaceError
+
+        _, _, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in before creating a code workspace.")
+        manager = _code_manager(request)
+        try:
+            workspace = manager.create_workspace(
+                str(payload.get("name") or ""), payload.get("files") or {}
+            )
+        except WorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return workspace
+
+    @application.get("/api/code/workspaces/{name}")
+    async def get_code_workspace(name: str, request: Request) -> dict[str, Any]:
+        from app.providers.code_workspace import WorkspaceError
+
+        manager = _code_manager(request)
+        try:
+            return {"workspace": name, "files": manager.list_files(name)}
+        except WorkspaceError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.get("/api/code/workspaces/{name}/files/{path:path}")
+    async def read_code_file(name: str, path: str, request: Request) -> dict[str, Any]:
+        from app.providers.code_workspace import WorkspaceError
+
+        manager = _code_manager(request)
+        try:
+            return {"workspace": name, "path": path, "content": manager.read_file(name, path)}
+        except WorkspaceError as exc:
+            message = str(exc)
+            status_code = 404 if "not exist" in message or "not found" in message else 422
+            raise HTTPException(status_code=status_code, detail=message) from exc
+
+    @application.put("/api/code/workspaces/{name}/files/{path:path}")
+    async def write_code_file(
+        name: str, path: str, payload: dict[str, Any], request: Request
+    ) -> dict[str, Any]:
+        from app.providers.code_workspace import WorkspaceError
+
+        _, _, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in before editing a code workspace.")
+        manager = _code_manager(request)
+        try:
+            manager.write_file(name, path, str(payload.get("content") or ""))
+        except WorkspaceError as exc:
+            status_code = 404 if "not exist" in str(exc) else 422
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+        return {"workspace": name, "path": path, "saved": True}
+
+    @application.post("/api/code/workspaces/{name}/run")
+    async def run_code_workspace_tests(name: str, request: Request) -> dict[str, Any]:
+        from app.providers.code_workspace import WorkspaceError
+
+        _, _, authenticated = session_context(request)
+        if not authenticated:
+            raise HTTPException(status_code=401, detail="Sign in before running workspace tests.")
+        manager = _code_manager(request)
+        try:
+            result = manager.run_tests(name)
+        except WorkspaceError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        result.pop("tests", None)
+        return {"workspace": name, "test_results": result}
 
     @application.post("/api/corrections")
     async def submit_correction(payload: CorrectionRequest, request: Request) -> dict[str, Any]:
