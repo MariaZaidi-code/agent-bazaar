@@ -106,7 +106,7 @@ def services(discovery_env: tuple[TestClient, AppServices]) -> AppServices:
 
 
 def test_upload_strips_path_traversal_from_filename(
-    client: TestClient, tmp_path, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, services: AppServices, tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     base = tmp_path / "base"
     monkeypatch.setattr(app_config, "BASE_DIR", base)
@@ -123,8 +123,8 @@ def test_upload_strips_path_traversal_from_filename(
     assert ".." not in payload["uploaded"]
     assert "/" not in payload["uploaded"]
 
-    uploads = base / "data" / "specs" / "uploads"
-    stored = [path for path in base.rglob("*") if path.is_file()]
+    uploads = services.settings.runtime_dir / "specs" / "uploads"
+    stored = [path for path in uploads.rglob("*") if path.is_file()]
     assert stored, "the upload should have been written somewhere"
     # Everything that was written stayed inside the uploads directory.
     assert all(path.parent == uploads for path in stored), stored
@@ -140,7 +140,9 @@ def test_upload_rejects_empty_file(client: TestClient, tmp_path, monkeypatch: py
     assert "empty" in response.json()["detail"].lower()
 
 
-def test_upload_rejects_file_over_10mb(client: TestClient, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_upload_rejects_file_over_10mb(
+    client: TestClient, services: AppServices, tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     base = tmp_path / "base"
     monkeypatch.setattr(app_config, "BASE_DIR", base)
 
@@ -148,7 +150,7 @@ def test_upload_rejects_file_over_10mb(client: TestClient, tmp_path, monkeypatch
     response = client.post("/api/discovery/upload", files={"file": ("huge.yaml", oversized, "text/yaml")})
     assert response.status_code == 413, response.text
 
-    uploads = base / "data" / "specs" / "uploads"
+    uploads = services.settings.runtime_dir / "specs" / "uploads"
     assert not uploads.exists() or not any(uploads.iterdir()), "oversized uploads must not be persisted"
 
 

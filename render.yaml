@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: agentbazaar
+    runtime: python
+    plan: starter
+    region: oregon
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: "uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'"
+    healthCheckPath: /readyz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: AB_OFFLINE_MODE
+        value: "false"
+      - key: AB_LLM_PROVIDER
+        value: gemini
+      - key: AB_LLM_MODEL
+        value: gemini-3.1-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AB_SECRET_KEY
+        generateValue: true
+      - key: AB_RUNTIME_DIR
+        value: /var/data
+      - key: AB_SESSION_COOKIE_SECURE
+        value: "true"
+      - key: AB_CSRF_ENABLED
+        value: "true"
+      - key: AB_AUDITOR_LIVE
+        value: "false"
+      - key: AB_SCHEDULER_ENABLED
+        value: "true"
+    disk:
+      name: agentbazaar-data
+      mountPath: /var/data
+      sizeGB: 1
