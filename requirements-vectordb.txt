@@ -1,0 +1,3 @@
+# Optional vector database backend (off by default).
+# Install this file only if AB_VECTOR_DB_ENABLED=true.
+qdrant-client>=1.10,<2.0

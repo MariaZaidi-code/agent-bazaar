@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from agent_bazaar.config import EmbeddingSettings, Settings
+from agent_bazaar.config import EmbeddingSettings, PathSettings, Settings, VectorDBSettings
 from agent_bazaar.protocols import CORRECTIONS, ONTOLOGY_TERMS, TOOL_DESCRIPTIONS, IndexItem
-from agent_bazaar.vec import VectorService, build_vector_service
+from agent_bazaar.vec import QdrantVectorIndex, VectorService, build_vector_service
 from agent_bazaar.vec.embedder import HashingEmbedder
 from agent_bazaar.vec.index import VectorIndex
 
@@ -126,3 +126,71 @@ def test_service_load_or_create_roundtrip(tmp_path: Path) -> None:
     restored = VectorService.load_or_create(directory=tmp_path, settings=settings, force_fallback=True)
     assert restored.count(CORRECTIONS) == 1
     assert restored.search(CORRECTIONS, "unit mismatch correction", k=1)[0].id == "c1"
+
+
+def _vectordb_settings(tmp_path: Path, *, enabled: bool = True, provider: str = "qdrant") -> Settings:
+    return Settings(
+        embedding=EmbeddingSettings(fallback_dim=24),
+        vector_db=VectorDBSettings(enabled=enabled, provider=provider),
+        paths=PathSettings(
+            data_dir=tmp_path,
+            specs_dir=tmp_path / "specs",
+            cache_dir=tmp_path / "cache",
+            out_dir=tmp_path / "out",
+            memory_dir=tmp_path / "memory",
+            staging_dir=tmp_path / "staging",
+            vectors_dir=tmp_path / "vectors",
+            vector_db_dir=tmp_path / "vector_db",
+        ),
+    )
+
+
+def test_vector_db_is_off_by_default() -> None:
+    settings = Settings()
+    assert settings.vector_db.enabled is False
+    service = build_vector_service(settings=settings, force_fallback=True)
+    assert type(service.index) is VectorIndex
+
+
+def test_qdrant_backend_roundtrip(tmp_path: Path) -> None:
+    pytest.importorskip("qdrant_client")
+    settings = _vectordb_settings(tmp_path)
+    service = build_vector_service(settings=settings, force_fallback=True)
+    assert isinstance(service.index, QdrantVectorIndex)
+    items = [
+        IndexItem(id="term-customer", text="customer identifier client id"),
+        IndexItem(id="term-weight", text="shipment weight kilograms"),
+        IndexItem(id="term-currency", text="invoice currency iso code"),
+    ]
+    assert service.upsert(ONTOLOGY_TERMS, items) == 3
+    assert service.count(ONTOLOGY_TERMS) == 3
+    assert service.index.collections() == [ONTOLOGY_TERMS]
+    hits = service.search(ONTOLOGY_TERMS, "customer identifier", k=2)
+    assert len(hits) == 2
+    assert hits[0].id == "term-customer"
+    assert service.index.get(ONTOLOGY_TERMS, "term-weight") == items[1]
+    assert service.index.remove(ONTOLOGY_TERMS, "term-currency") is True
+    assert service.index.remove(ONTOLOGY_TERMS, "term-currency") is False
+    assert service.count(ONTOLOGY_TERMS) == 2
+    service.persist()
+    service.index.close()
+
+    restored = VectorService.load_or_create(settings=settings, force_fallback=True)
+    assert isinstance(restored.index, QdrantVectorIndex)
+    assert restored.count(ONTOLOGY_TERMS) == 2
+    assert restored.search(ONTOLOGY_TERMS, "shipment weight", k=1)[0].id == "term-weight"
+    restored.index.clear(ONTOLOGY_TERMS)
+    assert restored.count(ONTOLOGY_TERMS) == 0
+    restored.index.close()
+
+
+def test_unknown_vector_db_provider_raises(tmp_path: Path) -> None:
+    settings = _vectordb_settings(tmp_path, provider="unknown")
+    with pytest.raises(ValueError, match="Unsupported vector DB provider"):
+        build_vector_service(settings=settings, force_fallback=True)
+
+
+def test_app_vector_db_is_off_by_default() -> None:
+    from app.config import Settings as AppSettings
+
+    assert AppSettings().vector_db_enabled is False

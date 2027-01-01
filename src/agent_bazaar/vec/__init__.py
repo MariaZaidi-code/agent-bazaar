@@ -8,6 +8,7 @@ from agent_bazaar.vec.embedder import (
 )
 from agent_bazaar.vec.index import VectorIndex, VectorService
 from agent_bazaar.vec.service import build_vector_service
+from agent_bazaar.vec.vectordb import QdrantVectorIndex, build_vector_db_index
 
 __all__ = [
     "Embedder",
@@ -17,4 +18,6 @@ __all__ = [
     "VectorIndex",
     "VectorService",
     "build_vector_service",
+    "QdrantVectorIndex",
+    "build_vector_db_index",
 ]

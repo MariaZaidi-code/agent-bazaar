@@ -42,6 +42,14 @@ class EmbeddingSettings:
 
 
 @dataclass(frozen=True)
+class VectorDBSettings:
+    """Optional external-style vector database backend. Off by default."""
+
+    enabled: bool = False
+    provider: str = "qdrant"
+
+
+@dataclass(frozen=True)
 class MapperSettings:
     max_repair_attempts: int = 3
     top_k_terms: int = 12
@@ -65,6 +73,7 @@ class PathSettings:
     memory_dir: Path = REPO_ROOT / "data" / "memory"
     staging_dir: Path = REPO_ROOT / "data" / "staging"
     vectors_dir: Path = REPO_ROOT / "data" / "vectors"
+    vector_db_dir: Path = REPO_ROOT / "data" / "vector_db"
 
     @property
     def ontology_path(self) -> Path:
@@ -83,6 +92,7 @@ class PathSettings:
 class Settings:
     llm: LLMSettings = field(default_factory=LLMSettings)
     embedding: EmbeddingSettings = field(default_factory=EmbeddingSettings)
+    vector_db: VectorDBSettings = field(default_factory=VectorDBSettings)
     mapper: MapperSettings = field(default_factory=MapperSettings)
     ingestion: IngestionSettings = field(default_factory=IngestionSettings)
     paths: PathSettings = field(default_factory=PathSettings)
@@ -92,7 +102,16 @@ def _resolve_paths(raw: dict, root: Path) -> PathSettings:
     base = PathSettings()
     paths = raw or {}
     kwargs = {}
-    for key in ("data_dir", "specs_dir", "cache_dir", "out_dir", "memory_dir", "staging_dir", "vectors_dir"):
+    for key in (
+        "data_dir",
+        "specs_dir",
+        "cache_dir",
+        "out_dir",
+        "memory_dir",
+        "staging_dir",
+        "vectors_dir",
+        "vector_db_dir",
+    ):
         if key in paths:
             value = Path(paths[key])
             kwargs[key] = value if value.is_absolute() else root / value
@@ -106,6 +125,7 @@ def _resolve_paths(raw: dict, root: Path) -> PathSettings:
             memory_dir=kwargs.get("memory_dir", kwargs.get("data_dir", base.data_dir) / "memory"),
             staging_dir=kwargs.get("staging_dir", kwargs.get("data_dir", base.data_dir) / "staging"),
             vectors_dir=kwargs.get("vectors_dir", kwargs.get("data_dir", base.data_dir) / "vectors"),
+            vector_db_dir=kwargs.get("vector_db_dir", kwargs.get("data_dir", base.data_dir) / "vector_db"),
         )
     return merged
 
@@ -119,6 +139,9 @@ def load_settings(path: Path | None = None) -> Settings:
     embedding = EmbeddingSettings(
         **{k: v for k, v in (raw.get("embedding") or {}).items() if k in EmbeddingSettings.__dataclass_fields__}
     )
+    vector_db = VectorDBSettings(
+        **{k: v for k, v in (raw.get("vector_db") or {}).items() if k in VectorDBSettings.__dataclass_fields__}
+    )
     mapper = MapperSettings(
         **{k: v for k, v in (raw.get("mapper") or {}).items() if k in MapperSettings.__dataclass_fields__}
     )
@@ -126,7 +149,14 @@ def load_settings(path: Path | None = None) -> Settings:
         **{k: v for k, v in (raw.get("ingestion") or {}).items() if k in IngestionSettings.__dataclass_fields__}
     )
     paths = _resolve_paths(raw.get("paths") or {}, REPO_ROOT)
-    return Settings(llm=llm, embedding=embedding, mapper=mapper, ingestion=ingestion, paths=paths)
+    return Settings(
+        llm=llm,
+        embedding=embedding,
+        vector_db=vector_db,
+        mapper=mapper,
+        ingestion=ingestion,
+        paths=paths,
+    )
 
 
 @lru_cache(maxsize=1)
@@ -144,6 +174,7 @@ def ensure_directories(settings: Settings | None = None) -> Settings:
         settings.paths.memory_dir,
         settings.paths.staging_dir,
         settings.paths.vectors_dir,
+        settings.paths.vector_db_dir,
     ):
         directory.mkdir(parents=True, exist_ok=True)
     return settings

@@ -232,7 +232,11 @@ class VectorService:
         return self.index.count(collection)
 
     def persist(self, directory: str | Path | None = None) -> Path:
-        target = Path(directory) if directory is not None else get_settings().paths.vectors_dir
+        if directory is None:
+            settings = get_settings()
+            target = settings.paths.vector_db_dir if settings.vector_db.enabled else settings.paths.vectors_dir
+        else:
+            target = Path(directory)
         return self.index.persist(target)
 
     @classmethod
@@ -243,8 +247,12 @@ class VectorService:
         force_fallback: bool = False,
     ) -> VectorService:
         resolved = settings or get_settings()
-        target = Path(directory) if directory is not None else resolved.paths.vectors_dir
         embedder = build_embedder(settings=resolved, force_fallback=force_fallback)
+        if resolved.vector_db.enabled:
+            from agent_bazaar.vec.vectordb import build_vector_db_index
+
+            return cls(embedder=embedder, index=build_vector_db_index(resolved, embedder.dim))
+        target = Path(directory) if directory is not None else resolved.paths.vectors_dir
         persisted_dim = VectorIndex.persisted_dim(target)
         if persisted_dim == embedder.dim:
             try:

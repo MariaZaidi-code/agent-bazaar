@@ -11,7 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from agent_bazaar.config import PathSettings, Settings as KnowledgeSettings, ensure_directories
+from agent_bazaar.config import (
+    PathSettings,
+    Settings as KnowledgeSettings,
+    VectorDBSettings,
+    ensure_directories,
+)
 from agent_bazaar.ingestion.utility import IngestionUtility
 from agent_bazaar.kg import KgStore
 from agent_bazaar.mapper.agent import MapperAgent
@@ -45,8 +50,13 @@ def _knowledge_settings(settings: Settings) -> KnowledgeSettings:
         memory_dir=root / "memory",
         staging_dir=root / "staging",
         vectors_dir=root / "vectors",
+        vector_db_dir=root / "vector_db",
     )
-    knowledge = KnowledgeSettings(paths=paths)
+    vector_db = VectorDBSettings(
+        enabled=settings.vector_db_enabled,
+        provider=settings.vector_db_provider,
+    )
+    knowledge = KnowledgeSettings(paths=paths, vector_db=vector_db)
     return ensure_directories(knowledge)
 
 

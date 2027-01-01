@@ -17,6 +17,12 @@ embedding:
   # use_fallback: auto | never | always
   use_fallback: auto
 
+vector_db:
+  # Optional Qdrant backend in local file mode. Off by default: the app uses
+  # local numpy vector files unless this is true and qdrant-client is installed.
+  enabled: false
+  provider: qdrant
+
 mapper:
   max_repair_attempts: 3
   top_k_terms: 12
@@ -36,3 +42,4 @@ paths:
   memory_dir: data/memory
   staging_dir: data/staging
   vectors_dir: data/vectors
+  vector_db_dir: data/vector_db

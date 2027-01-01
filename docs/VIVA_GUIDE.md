@@ -299,8 +299,13 @@ workspace it is honestly the right tool.
   into **384 numbers** by hashing its words and 3-letter fragments into fixed buckets
   and weighting them (rare/heavier terms count more). Same text → same numbers, every
   time, with no model to download.
-- The vectors are stored as **local files** under `data/runtime/knowledge/vectors/`
-  (a manifest plus numpy arrays), searched with numpy similarity.
+- By default, the vectors are stored as **local files** under
+  `data/runtime/knowledge/vectors/` (a manifest plus numpy arrays), searched with
+  numpy similarity.
+- An **optional Qdrant** vector DB backend exists in `src/agent_bazaar/vec/vectordb.py`
+  (local file mode, no server). It is **off by default**. To turn it on, install
+  `requirements-vectordb.txt` and set `AB_VECTOR_DB_ENABLED=true`. Vectors then live
+  in `data/runtime/knowledge/vector_db/`.
 - A `sentence-transformers` backend exists as an option, but the app explicitly forces
   the hashing fallback (`app/integration/runtime.py:69`, `force_fallback=True`) for
   reproducibility and offline running.
@@ -325,9 +330,9 @@ hashing fallback.
 | `data/out/*.ttl` | RDF ontology + tool graph (knowledge layer) |
 | `data/runtime/knowledge/vectors/` | vector index files |
 
-**No Pinecone/Chroma/Milvus/pgvector** — everything is local, which keeps the demo
-self-contained. (Honest limitation: a PostgreSQL provider is not built; SQLite was the
-deliberate choice for a single-process app.)
+**Default: no external vector DB is running.** The optional Qdrant backend is off by
+default, so the demo uses local files. A PostgreSQL provider is not built; SQLite was
+the deliberate choice for a single-process app.
 
 ---
 

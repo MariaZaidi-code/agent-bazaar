@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     knowledge_backend: str = "auto"
     knowledge_graph_file: Path = BASE_DIR / "data" / "out" / "graph.ttl"
     knowledge_ontology_file: Path = BASE_DIR / "data" / "out" / "ontology.ttl"
+    vector_db_enabled: bool = False
+    vector_db_provider: str = "qdrant"
 
     llm_provider: str = "none"
     llm_api_key: str | None = None
