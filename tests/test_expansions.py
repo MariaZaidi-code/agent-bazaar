@@ -308,6 +308,28 @@ def test_installed_public_agent_can_be_evaluated_by_another_workspace(api, monke
     assert result.json()["metrics"]["tested"] == 1
 
 
+def test_installed_agent_stays_evaluable_after_owner_makes_it_private(api) -> None:
+    register_workspace_user(api, "private-owner@test.example")
+    created = api.post("/api/agents", json={
+        "name": "Installed Private Later", "summary": "Public then private",
+        "instructions": "Do the work.", "capabilities": ["github-search"],
+        "visibility": "public",
+    })
+    agent_id = created.json()["agent"]["agent_id"]
+    assert api.post(f"/api/agents/{agent_id}/publish").status_code == 200
+
+    register_workspace_user(api, "private-installer@test.example")
+    assert api.post(f"/api/agents/{agent_id}/install", json={}).status_code == 200
+
+    assert api.post("/api/auth/login", json={"email": "private-owner@test.example", "password": "correct-horse"}).status_code == 200
+    assert api.patch(f"/api/agents/{agent_id}", json={"visibility": "private"}).status_code == 200
+    assert api.post("/api/auth/login", json={"email": "private-installer@test.example", "password": "correct-horse"}).status_code == 200
+
+    versions = api.get(f"/api/agents/{agent_id}/versions")
+    assert versions.status_code == 200, versions.text
+    assert len(versions.json()["versions"]) == 1
+
+
 # --------------------------------------------- Phase 7: templates + triggers
 
 def test_workflow_template_publish_install(api) -> None:

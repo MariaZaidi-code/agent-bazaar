@@ -1312,7 +1312,11 @@ class PlatformStore:
             if not agent:
                 return None
             is_owner = agent["owner_user_id"] == user_id and agent["workspace_id"] == workspace_id
-            if not is_owner and agent["visibility"] != "public":
+            is_installed = self._connection.execute(
+                "SELECT 1 FROM agent_installations WHERE agent_id = ? AND workspace_id = ?",
+                (agent_id, workspace_id),
+            ).fetchone() is not None
+            if not is_owner and agent["visibility"] != "public" and not is_installed:
                 return None
             if is_owner:
                 rows = self._connection.execute(
