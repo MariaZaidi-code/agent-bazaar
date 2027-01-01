@@ -88,13 +88,40 @@
     });
   }
 
-  function fillFollowUp(question) {
+  function followUpTaskId(btn) {
+    const card = btn && btn.closest('[data-enh-card]');
+    if (card && card.dataset.enhCard) return card.dataset.enhCard;
     const form = $('#exec-followup-form') || $('#dash-followup-form');
-    if (!form) return;
-    const input = form.querySelector('input[name="followup"]');
-    if (!input) return;
-    input.value = question;
-    if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+    if (form && form.dataset.prev) return form.dataset.prev;
+    const m = location.pathname.match(/^\/executions\/([^/?#]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  let followUpBusy = false;
+  async function fillFollowUp(question, btn) {
+    const q = String(question || '').trim();
+    const form = (btn && btn.closest('form')) || $('#exec-followup-form') || $('#dash-followup-form');
+    const input = form ? form.querySelector('input[name="followup"]') : null;
+    if (input) input.value = q;
+    if (!q) { toast('This suggested question is empty. Type it in the follow-up box.', true); return; }
+    if (followUpBusy) return;
+    followUpBusy = true;
+    const oldText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Asking follow-up…'; }
+    try {
+      const result = await api('/api/tasks', { method: 'POST', body: { task: q, follow_up_task_id: followUpTaskId(btn) || undefined } });
+      toast('Follow-up submitted: ' + (result.status || 'done'), result.status === 'failed');
+      const newId = result.task_id;
+      if (newId) {
+        history.pushState({ page: 'executionDetail' }, '', '/executions/' + encodeURIComponent(newId));
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      }
+    } catch (err) {
+      toast('Follow-up could not be submitted: ' + String(err.message || err), true);
+    } finally {
+      followUpBusy = false;
+      if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = oldText; }
+    }
   }
 
   async function enhanceDashboard() {
@@ -127,7 +154,9 @@
     const host = $('#execution-detail-host');
     if (!match || !host || !host.querySelector('.kv-grid')) return;
     const id = decodeURIComponent(match[1]);
-    if (host.dataset.enhFor === id) return;
+    /* Skip only when the panel for this task is still in the page. A refresh
+       can replace the host content while the data attribute stays behind. */
+    if (host.dataset.enhFor === id && host.querySelector('.enh-exec-panel')) return;
     host.dataset.enhFor = id;
     try {
       const ins = await getInsights(id);
@@ -220,7 +249,7 @@
     const action = btn.dataset.enh;
     const id = btn.dataset.id || '';
     try {
-      if (action === 'followup') { event.preventDefault(); fillFollowUp(btn.dataset.q || ''); return; }
+      if (action === 'followup') { event.preventDefault(); await fillFollowUp(btn.dataset.q || '', btn); return; }
       event.preventDefault();
       event.stopPropagation();
       if (action === 'copy') {
@@ -267,7 +296,7 @@
       toast(String(err.message || err), true);
       if (action === 'retry') { btn.disabled = false; btn.textContent = 'Repair & retry'; }
     }
-  });
+  }, true);
 
   document.addEventListener('submit', async (event) => {
     if (event.target.id !== 'enh-compare-form') return;
