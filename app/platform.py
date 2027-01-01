@@ -1306,12 +1306,15 @@ class PlatformStore:
         """All versions for the owner; published-only for other workspace viewers."""
         with self._lock:
             agent = self._connection.execute(
-                "SELECT owner_user_id, workspace_id FROM agents WHERE agent_id = ? AND archived_at IS NULL",
+                "SELECT owner_user_id, workspace_id, visibility FROM agents WHERE agent_id = ? AND archived_at IS NULL",
                 (agent_id,),
             ).fetchone()
-            if not agent or (agent["owner_user_id"] != user_id and agent["workspace_id"] != workspace_id):
+            if not agent:
                 return None
-            if agent["owner_user_id"] == user_id:
+            is_owner = agent["owner_user_id"] == user_id and agent["workspace_id"] == workspace_id
+            if not is_owner and agent["visibility"] != "public":
+                return None
+            if is_owner:
                 rows = self._connection.execute(
                     "SELECT * FROM agent_versions WHERE agent_id = ? ORDER BY version DESC", (agent_id,)
                 ).fetchall()

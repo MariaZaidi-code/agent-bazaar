@@ -282,6 +282,32 @@ def test_agent_version_evaluation_and_compare(api, monkeypatch: pytest.MonkeyPat
     assert history["count"] >= 2
 
 
+def test_installed_public_agent_can_be_evaluated_by_another_workspace(api, monkeypatch: pytest.MonkeyPatch) -> None:
+    register_workspace_user(api, "public-owner@test.example")
+    created = api.post("/api/agents", json={
+        "name": "Public Evaluated", "summary": "Public agent summary",
+        "instructions": "Do the work.", "capabilities": ["github-search"],
+        "visibility": "public",
+    })
+    assert created.status_code == 200, created.text
+    agent_id = created.json()["agent"]["agent_id"]
+    assert api.post(f"/api/agents/{agent_id}/publish").status_code == 200
+
+    # Another workspace installs the published public agent and evaluates it.
+    register_workspace_user(api, "public-installer@test.example")
+    installed = api.post(f"/api/agents/{agent_id}/install", json={})
+    assert installed.status_code == 200, installed.text
+    assert any(a["agent_id"] == agent_id for a in api.get("/api/agents").json()["agents"])
+    versions = api.get(f"/api/agents/{agent_id}/versions")
+    assert versions.status_code == 200, versions.text
+    assert len(versions.json()["versions"]) >= 1
+
+    monkeypatch.setattr(api.app.state.services.client, "run", _ok_run)
+    result = api.post("/api/evaluations/agent", json={"agent_id": agent_id})
+    assert result.status_code == 200, result.text
+    assert result.json()["metrics"]["tested"] == 1
+
+
 # --------------------------------------------- Phase 7: templates + triggers
 
 def test_workflow_template_publish_install(api) -> None:
