@@ -1405,8 +1405,29 @@
   async function loadEvalVersions(agentId){
     const sel=$('#eval-version');if(!sel)return;
     sel.innerHTML='<option value="">Latest published</option>';
+    loadEvalCompare(agentId);
     if(!agentId)return;
     try{const r=await fetch(API+'/api/agents/'+encodeURIComponent(agentId)+'/versions',{credentials:'same-origin',headers:{Accept:'application/json'}});const vers=r.ok?(await r.json()).versions||[]:[];sel.innerHTML='<option value="">Latest published</option>'+vers.map(v=>`<option value="${esc(v.version_id)}">v${esc(v.version)} · ${esc(v.status)}</option>`).join('')}catch(e){}
+  }
+  async function loadEvalCompare(agentId){
+    const ch=document.querySelector('#eval-compare-host');if(!ch)return;
+    if(!agentId){ch.innerHTML='';return}
+    try{
+      const [hr,vr]=await Promise.all([
+        fetch(API+'/api/evaluations/history?agent_id='+encodeURIComponent(agentId),{credentials:'same-origin',headers:{Accept:'application/json'}}),
+        fetch(API+'/api/agents/'+encodeURIComponent(agentId)+'/versions',{credentials:'same-origin',headers:{Accept:'application/json'}})
+      ]);
+      const hist=hr.ok?(await hr.json()).history||[]:[];
+      const vers=vr.ok?(await vr.json()).versions||[]:[];
+      const vnum={};vers.forEach(v=>{vnum[v.version_id]='v'+v.version});
+      const runs=hist.filter(h=>h.mode==='agent'&&h.run_id);
+      if(runs.length<2){ch.innerHTML=runs.length===1?'<p class="small-note mt8">One evaluation run recorded. Run it again or on another version to compare.</p>':'';return}
+      const fmt=r=>`${vnum[r.version_id]||r.version_id} · ${Math.round(((r.metrics||{}).pass_rate||0)*100)}% · ${String(r.created_at||'').slice(5,16).replace('T',' ')}`;
+      const opts=runs.slice(0,12).map(r=>`<option value="${esc(r.run_id)}">${esc(fmt(r))}</option>`).join('');
+      ch.innerHTML=`<h3>Compare evaluation runs</h3><div class="toolbar"><label class="select-button"><select id="evalcmp-a" aria-label="Earlier evaluation run">${opts}</select></label><label class="select-button"><select id="evalcmp-b" aria-label="Later evaluation run">${opts}</select></label><button class="btn subtle" data-action="eval-compare" data-agent="${esc(agentId)}">Compare</button></div><div id="evalcmp-result"></div>`;
+      const sa=document.querySelector('#evalcmp-a'),sb=document.querySelector('#evalcmp-b');
+      if(sa&&sb){sa.selectedIndex=runs.length>1?1:0;sb.selectedIndex=0;}
+    }catch(e){}
   }
   function evaluations(){
     const reports=state.data.evaluations||[];
@@ -2605,8 +2626,7 @@
           const r=await post('/api/evaluations/agent',{agent_id:aid,version_id:vid});
           const m=r.metrics||{};const probes=((r.detail||{}).probes)||[];
           if(host3)host3.innerHTML=`<div class="setting-row"><span><b>Pass rate ${Math.round((m.pass_rate||0)*100)}%</b><small>${esc(m.passed??'—')}/${esc(m.tests??probes.length)} probes passed · ${esc(m.tokens_total??0)} tokens · skipped: ${esc((m.skipped_capabilities||[]).join(', ')||'none')}</small></span><span class="status ${(m.pass_rate||0)>=1?'':'warn'}">${esc(r.status||'recorded')}</span></div>${probes.map(p=>`<div class="setting-row"><span><b>${esc(p.capability)}</b><small>${esc(p.task)} — ${esc(String(p.answer_excerpt||'').slice(0,160))}</small></span><span class="status ${p.passed?'':'fail'}">${esc(p.status||'')}</span></div>`).join('')}`;
-          const ch=document.querySelector('#eval-compare-host');
-          if(ch){try{const hr=await fetch(API+'/api/evaluations/history?agent_id='+encodeURIComponent(aid),{credentials:'same-origin',headers:{Accept:'application/json'}});const hist=hr.ok?(await hr.json()).history||[]:[];const vids=[...new Set(hist.map(h=>h.version_id).filter(Boolean))];if(vids.length>1){const copts=vids.map(v=>`<option value="${esc(v)}">${esc(v)}</option>`).join('');ch.innerHTML=`<h3>Compare evaluated versions</h3><div class="toolbar"><label class="select-button"><select id="evalcmp-a">${copts}</select></label><label class="select-button"><select id="evalcmp-b">${copts}</select></label><button class="btn subtle" data-action="eval-compare" data-agent="${esc(aid)}">Compare</button></div><div id="evalcmp-result"></div>`} }catch(e){}}
+          await loadEvalCompare(aid);
         }catch(err){if(host3)host3.innerHTML='<p class="small-note">'+esc(err.message)+'</p>'}
         finally{actEl.disabled=false}
       }

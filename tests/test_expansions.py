@@ -281,6 +281,15 @@ def test_agent_version_evaluation_and_compare(api, monkeypatch: pytest.MonkeyPat
     history = api.get(f"/api/evaluations/history?agent_id={agent['agent_id']}").json()
     assert history["count"] >= 2
 
+    # Comparing two runs by run_id works even when both use the same version.
+    run_ids = [row["run_id"] for row in history["history"]]
+    by_run = api.get(
+        f"/api/evaluations/compare?agent_id={agent['agent_id']}&a={run_ids[-1]}&b={run_ids[0]}"
+    )
+    assert by_run.status_code == 200, by_run.text
+    assert by_run.json()["a"]["run_id"] == run_ids[-1]
+    assert by_run.json()["b"]["run_id"] == run_ids[0]
+
 
 def test_installed_public_agent_can_be_evaluated_by_another_workspace(api, monkeypatch: pytest.MonkeyPatch) -> None:
     register_workspace_user(api, "public-owner@test.example")

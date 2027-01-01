@@ -5625,15 +5625,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not authenticated:
             raise HTTPException(status_code=401, detail="Sign in to compare evaluations.")
         rows = state.platform.evaluation_history(workspace_id, agent_id=agent_id)
-        latest_a = next((r for r in rows if r["version_id"] == a), None)
-        latest_b = next((r for r in rows if r["version_id"] == b), None)
+        # Accept either a run_id or a version_id for each side. Run ids let
+        # users compare two runs of the same version (e.g. after a retry).
+        latest_a = next((r for r in rows if r["run_id"] == a), None) or next((r for r in rows if r["version_id"] == a), None)
+        latest_b = next((r for r in rows if r["run_id"] == b), None) or next((r for r in rows if r["version_id"] == b), None)
         if not latest_a or not latest_b:
-            raise HTTPException(status_code=404, detail="Both versions need an evaluation run first.")
+            raise HTTPException(status_code=404, detail="Both evaluations need a run first.")
         rate_a = float((latest_a.get("metrics") or {}).get("pass_rate") or 0)
         rate_b = float((latest_b.get("metrics") or {}).get("pass_rate") or 0)
         return {
-            "a": {"version_id": a, "metrics": latest_a["metrics"], "created_at": latest_a["created_at"]},
-            "b": {"version_id": b, "metrics": latest_b["metrics"], "created_at": latest_b["created_at"]},
+            "a": {"run_id": latest_a["run_id"], "version_id": latest_a["version_id"], "metrics": latest_a["metrics"], "created_at": latest_a["created_at"]},
+            "b": {"run_id": latest_b["run_id"], "version_id": latest_b["version_id"], "metrics": latest_b["metrics"], "created_at": latest_b["created_at"]},
             "delta_pass_rate": round(rate_b - rate_a, 4),
         }
 
