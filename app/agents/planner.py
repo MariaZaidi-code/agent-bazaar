@@ -300,10 +300,10 @@ class TaskPlanner:
             "planner": "deterministic",
             "thought": "",
             "alternatives": [],
-            "examples_used": pattern == "few_shot",
+            "examples_used": pattern in {"one_shot", "few_shot"},
         }
         subgoals = self._deterministic(cleaned, raw_task=task)
-        warnings: list[str] = [f"Reasoning pattern selected: {pattern} (zero_shot/few_shot/react/cot/tot supported)."]
+        warnings: list[str] = [f"Reasoning pattern selected: {pattern} (zero_shot/one_shot/few_shot/react/cot/tot supported)."]
         if subgoals:
             meta["thought"] = "Deterministic rule matched; LLM planning was not required."
             self.last_plan_meta = meta
@@ -1391,7 +1391,8 @@ class TaskPlanner:
         return None
 
     async def _llm_plan(self, task: str, context: str = "", reasoning_pattern: str = "react") -> tuple[list[SubGoal], dict[str, Any]]:
-        from app.reasoning import normalize_pattern, planner_prompts
+        from app.reasoning import normalize_pattern
+        from app.prompts.registry import get_prompt_registry
         pattern = normalize_pattern(reasoning_pattern, getattr(getattr(self, "settings", None), "reasoning_pattern", "react"))
         capabilities = {
             name: {
@@ -1401,7 +1402,7 @@ class TaskPlanner:
             }
             for name, data in self.ontology.capabilities.items()
         }
-        system, prompt = planner_prompts(
+        system, prompt, prompt_meta = get_prompt_registry().planner_prompts(
             task=task,
             pattern=pattern,
             capabilities=json.dumps(capabilities, indent=2),
@@ -1413,21 +1414,30 @@ class TaskPlanner:
             "planner": "llm",
             "thought": "",
             "alternatives": [],
-            "examples_used": pattern == "few_shot",
-            "prompt_template": "app/prompts/planner_system.txt + app/prompts/planner_user.txt",
+            "examples_used": pattern in {"one_shot", "few_shot"},
+            "prompt_template": " + ".join(prompt_meta.get("template_files") or []),
+            "prompt_id": prompt_meta.get("prompt_id"),
+            "prompt_version": prompt_meta.get("version"),
             "llm_error": result.error,
         }
         if not result.ok:
             return [], meta
         payload = self.llm.parse_json_object(result.text)
+        meta["parse_ok"] = isinstance(payload, dict)
+        from app.reasoning import validate_planner_payload
+        try:
+            payload = validate_planner_payload(payload, allowed_capabilities=set(self.ontology.capabilities.keys()), pattern=pattern)
+            meta["schema_valid"] = True
+        except Exception:
+            payload = self._normalize_plan_payload(payload, pattern=pattern)
+            meta["schema_valid"] = False
         if not payload or not isinstance(payload.get("subgoals"), list):
             meta["llm_error"] = meta["llm_error"] or "invalid_json_plan"
             return [], meta
         meta["thought"] = str(payload.get("thought") or "")[:500]
         alts = payload.get("alternatives") if isinstance(payload.get("alternatives"), list) else []
         meta["alternatives"] = [str(x)[:240] for x in alts[:4]]
-        returned_pattern = str(payload.get("reasoning_pattern") or pattern)
-        meta["returned_pattern"] = returned_pattern
+        meta["returned_pattern"] = str(payload.get("reasoning_pattern") or pattern)
         planned: list[SubGoal] = []
         kept_ids: set[str] = set()
         for index, item in enumerate(payload["subgoals"], start=1):
@@ -1435,10 +1445,8 @@ class TaskPlanner:
                 continue
             capability = str(item.get("capability", ""))
             if capability not in self.ontology.capabilities:
-                # The model sometimes names a plausible but unregistered
-                # capability. Dropping just that sub-goal keeps the rest of a
-                # good plan executable; discarding the whole plan would turn a
-                # partial answer into a planning failure.
+                # The model sometimes names a plausible but unregistered capability.
+                # Drop only that sub-goal and keep the rest of the valid plan.
                 continue
             kept_ids.add(f"g{index}")
             slots = item.get("slots") if isinstance(item.get("slots"), dict) else {}
@@ -1453,8 +1461,7 @@ class TaskPlanner:
                     branch=str(item.get("branch") or f"branch{index}"),
                 )
             )
-        # Attach dependencies only to goals that survived, so no sub-goal can
-        # depend on an id the plan no longer contains.
+        # Attach dependencies only to goals that survived.
         for index, item in enumerate(payload["subgoals"], start=1):
             if not isinstance(item, dict):
                 continue
@@ -1462,10 +1469,27 @@ class TaskPlanner:
             if goal is None:
                 continue
             raw_deps = item.get("depends_on") if isinstance(item.get("depends_on"), list) else []
-            goal.depends_on = [
-                str(dep) for dep in raw_deps if str(dep) in kept_ids and str(dep) != goal.id
-            ]
+            goal.depends_on = [str(dep) for dep in raw_deps if str(dep) in kept_ids and str(dep) != goal.id]
+        meta["accepted_subgoals"] = len(planned)
         return planned, meta
+
+    def _normalize_plan_payload(self, payload: dict[str, Any] | None, *, pattern: str) -> dict[str, Any] | None:
+        # Tolerant fallback for common malformed-but-recoverable LLM outputs.
+        if payload is None:
+            return None
+        if isinstance(payload.get("subgoals"), list):
+            payload.setdefault("reasoning_pattern", pattern)
+            payload.setdefault("thought", "")
+            payload.setdefault("alternatives", [])
+            return payload
+        # Some models return {"plan":[...]} or a single object.
+        for key in ("plan", "steps", "goals"):
+            items = payload.get(key)
+            if isinstance(items, list):
+                return {"reasoning_pattern": payload.get("reasoning_pattern", pattern), "thought": payload.get("thought", ""), "alternatives": payload.get("alternatives", []), "subgoals": items}
+        if isinstance(payload.get("capability"), str):
+            return {"reasoning_pattern": payload.get("reasoning_pattern", pattern), "thought": payload.get("thought", ""), "alternatives": payload.get("alternatives", []), "subgoals": [payload]}
+        return None
 
 
 def month_name(number: int) -> str:

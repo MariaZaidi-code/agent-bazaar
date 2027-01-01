@@ -13,11 +13,9 @@ class B1ToolCalling(TfidfBaseline):
         if not self.llm.enabled or not ranked:
             return ranked
         tool_text = "\n".join(f"- {tool.id}: {tool.name}. {tool.description}" for tool in ranked)
-        prompt = (
-            f"Sub-goal: {subgoal.description}\n\nAvailable tools:\n{tool_text}\n\n"
-            'Choose the single best tool. Return JSON {"tool_id": "..."}.'
-        )
-        result = await self.llm.complete(prompt, json_mode=True, max_tokens=200)
+        from app.prompts.registry import get_prompt_registry
+        system, prompt, _meta = get_prompt_registry().b1_tool_selection_prompts(subgoal=subgoal.description, tools_text=tool_text)
+        result = await self.llm.complete(prompt, system=system, json_mode=True, max_tokens=200)
         if not result.ok:
             return ranked
         payload = self.llm.parse_json_object(result.text)

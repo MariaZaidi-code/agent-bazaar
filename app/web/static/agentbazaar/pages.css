@@ -1057,3 +1057,14 @@ small,.small-note{color:#68716C}
 .mp2-row-main .mp2-tile{flex:none}
 @media(max-width:1200px){.mkt2-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.mkt2-grid{grid-template-columns:1fr}.mp2-discover-form{flex-direction:column;align-items:stretch}}
+
+
+/* Reasoning / Decisions */
+.reasoning-grid{display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);gap:16px;align-items:start}
+.reasoning-active{outline:2px solid rgba(45,111,83,.25);background:linear-gradient(180deg,#f5fbf7,#fff)}
+.decision-row{width:100%;text-align:left;border:1px solid var(--ab-line);background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
+.decision-row.active{border-color:#9bc0ab;background:#f4faf7}
+.reasoning-detail-body{display:flex;flex-direction:column;gap:14px}
+.reasoning-steps{margin:8px 0 0 18px;padding:0;display:flex;flex-direction:column;gap:6px}
+.code-scroll{white-space:pre-wrap;word-break:break-word;background:#f7f8f7;border:1px solid var(--ab-line);border-radius:10px;padding:10px;font-size:12px}
+@media(max-width:1100px){.reasoning-grid{grid-template-columns:1fr}}

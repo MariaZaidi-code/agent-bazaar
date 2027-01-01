@@ -6,7 +6,7 @@
   const routes = {
     dashboard:'Dashboard', marketplace:'Agent marketplace', 'my-agents':'My agents',
     providers:'API Marketplace', ontology:'Ontology explorer', executions:'Execution center',
-    trust:'Trust Center', analytics:'Analytics', settings:'Settings & Admin', admin:'Administration',workflows:'Workflow Studio',skills:'Skills',documents:'Documents & Knowledge','code-workspace':'Code workspace','workflow-runs':'Workflow runs',evaluations:'Evaluations',rag:'RAG workspace','provider-catalog':'Provider catalog','tool-catalog':'Tool catalog',collaboration:'Live Agent Collaboration',monitoring:'Monitoring',audit:'Audit Logs',registries:'External registries',schedules:'Schedules','api-keys':'API keys',agentDetail:'Agent details',providerDetail:'Provider details',executionDetail:'Execution details',workflowRunDetail:'Workflow run',help:'Help',docs:'Documentation',approvals:'Approvals',notfound:'Not found'
+    trust:'Trust Center', analytics:'Analytics', settings:'Settings & Admin', admin:'Administration',workflows:'Workflow Studio',skills:'Skills',documents:'Documents & Knowledge','code-workspace':'Code workspace','workflow-runs':'Workflow runs',reasoning:'Reasoning & Decisions',evaluations:'Evaluations',rag:'RAG workspace','provider-catalog':'Provider catalog','tool-catalog':'Tool catalog',collaboration:'Live Agent Collaboration',monitoring:'Monitoring',audit:'Audit Logs',registries:'External registries',schedules:'Schedules','api-keys':'API keys',agentDetail:'Agent details',providerDetail:'Provider details',executionDetail:'Execution details',workflowRunDetail:'Workflow run',help:'Help',docs:'Documentation',approvals:'Approvals',notfound:'Not found'
   };
   const endpoints = {
     health:['/api/health'], agents:['/api/marketplace/agents?page_size=100','/api/agents','/api/marketplace'], 
@@ -101,7 +101,7 @@
         <div class="dash2-hero-main">
         <h1>Your agents. Your workflows.<br>One workspace.</h1>
         <p>AgentBazaar is an ontology-driven multi-agent ecosystem: discover specialist agents in the marketplace, install and configure them, connect real tools and APIs, ground answers in your documents, then coordinate real executions — every result carries its evidence and trace.</p>
-        <form class="dash2-composer" id="task-form"><span class="dash2-spark" aria-hidden="true">✧</span><textarea name="task" required rows="2" aria-label="Describe the outcome you need" placeholder='Try: "Research the latest developments in AI"'></textarea><div class="dash2-composer-controls">${docSelect}<button class="dash2-send" type="submit" aria-label="Run task">➤</button></div></form>
+                <form class="dash2-composer" id="task-form"><span class="dash2-spark" aria-hidden="true">?o?</span><textarea name="task" required rows="2" aria-label="Describe the outcome you need" placeholder='Try: "Research the latest developments in AI"'></textarea><div class="dash2-composer-controls"><select name="reasoning_pattern" class="dash2-doc-select" aria-label="Reasoning strategy" title="Reasoning strategy"><option value="">Strategy: default</option><option value="zero_shot">Zero-shot</option><option value="one_shot">One-shot</option><option value="few_shot">Few-shot</option><option value="react">ReAct</option><option value="cot">Chain of Thought</option><option value="tot">Tree of Thought</option></select>${docSelect}<button class="dash2-send" type="submit" aria-label="Run task">?z?</button></div></form>
         <div class="dash2-examples"><span>Try:</span>${examples.map(p=>`<button type="button" class="dash2-example" data-action="dash-example" data-prompt="${esc(p)}">${esc(p)}</button>`).join('')}</div>
         <div class="dash2-quick"><span>Quick Actions:</span><button type="button" class="dash2-quick-btn" data-action="dash-create-agent">+ Create an Agent</button><button type="button" class="dash2-quick-btn" data-page="marketplace">◈ Explore Agents</button><button type="button" class="dash2-quick-btn" data-page="providers">⌘ Connect an API</button><button type="button" class="dash2-quick-btn" data-page="workflows">⇢ Build a Workflow</button></div>
         </div>
@@ -1339,6 +1339,88 @@
     state.allWfRuns=all;
     host.innerHTML=all.length?`<div class="table-wrap"><table class="table"><thead><tr><th>Workflow</th><th>Status</th><th>Input</th><th>Created</th><th></th></tr></thead><tbody>${all.slice(0,30).map(r=>`<tr class="row-link" data-action="nav-wfrun" data-id="${esc(r.workflow_run_id||r.id||'')}"><td>${esc(r._wfName||r.workflow_id||'')}</td><td><span class="status ${r.status==='awaiting_approval'?'warn':''}">${esc(r.status||'—')}</span></td><td title="${esc(r.input_text||'')}">${esc(String(r.input_text||'').length>70?String(r.input_text).slice(0,70)+'…':(r.input_text||''))}</td><td>${esc((r.created_at||'').slice(0,16).replace('T',' '))}</td><td><button class="btn subtle" data-action="wf-publish-template" data-id="${esc(r.workflow_id||'')}">Publish template</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="state">'+ic('flow','ic-28')+'<b>No workflow runs yet</b><p>Start a run from the Workflows page and it will appear here with its status and input.</p></div>';
   }
+  async function mountReasoning(){
+    const host=document.getElementById('reasoning-page'); if(!host) return;
+    host.innerHTML='<div class="panel"><div class="panel-body small-note">Loading reasoning decisions...</div></div>';
+    try{
+      const [strats,decisions]=await Promise.all([getAny(['/api/reasoning/strategies']),getAny(['/api/reasoning/decisions?limit=25'])]);
+      state.reasoningStrategies=strats||state.reasoningStrategies||{};
+      state.reasoningDecisions=(decisions&&decisions.decisions)||[];
+      renderReasoningPage();
+    }catch(e){ host.innerHTML='<div class="panel"><div class="panel-body small-note">Could not load reasoning decisions: '+esc(e.message||String(e))+'</div></div>'; }
+  }
+  function reasoningPage(){
+    return `<div id="reasoning-page" class="reasoning-layout"><div class="panel"><div class="panel-body small-note">Loading reasoning decisions...</div></div></div>`;
+  }
+  function strategyLabel(id){ const m={zero_shot:'Zero-shot',few_shot:'Few-shot',react:'ReAct',cot:'Chain of Thought',tot:'Tree of Thought'}; return m[id]||id||'react'; }
+  function renderReasoningPage(){
+    const host=document.getElementById('reasoning-page'); if(!host) return;
+    const strategies=((state.reasoningStrategies||{}).strategies)||[];
+    const decisions=state.reasoningDecisions||[];
+    const selectedId=state.selectedReasoningId && decisions.find(d=>d.task_id===state.selectedReasoningId) ? state.selectedReasoningId : (decisions[0]&&decisions[0].task_id);
+    state.selectedReasoningId=selectedId||null;
+    const sel=decisions.find(d=>d.task_id===selectedId)||null;
+    const current=((state.reasoningStrategies||{}).current)||'react';
+    const cards=strategies.map(s=>{
+      const active=s.id===current;
+      return `<div class="kpi ${active?'reasoning-active':''}"><div class="kpi-label">${esc(s.name||s.id)} ${active?'<span class="tag">current default</span>':''}</div><div class="kpi-value" style="font-size:16px">${esc(s.id)}</div><p class="small-note">${esc(s.description||'')}</p><p class="small-note"><b>Use when:</b> ${esc(s.when_to_use||'')}</p></div>`;
+    }).join('');
+    const list=decisions.length?decisions.map(d=>{
+      const p=(d.strategy_event&&d.strategy_event.planner)||{};
+      const steps=(p.thought||[]).length; const alts=(p.alternatives_considered||[]).length;
+      const active=d.task_id===selectedId?'active':'';
+      return `<button class="list-row decision-row ${active}" data-action="reasoning-select" data-id="${esc(d.task_id)}">
+        <div><b>${esc(strategyLabel(d.reasoning_pattern))}</b><div class="small-note">${esc(String(d.task||'').slice(0,90))}</div></div>
+        <div class="tag-row"><span class="tag">${esc(d.status||'?')}</span><span class="tag">${steps} steps</span>${alts?`<span class="tag">${alts} alt</span>`:''}</div>
+      </button>`;
+    }).join(''):'<div class="small-note">No task decisions yet. Run a task to capture a reasoning trace.</div>';
+    const detail=sel?renderReasoningDetail(sel):'<div class="panel-body small-note">Select a decision to inspect its method, steps, evaluation, and outcome.</div>';
+    host.innerHTML=`
+      <div class="section-head"><div><p class="section-kicker">Governance / explainability</p><h2>Reasoning & Decisions</h2><p class="subtle">Dedicated view of how the agent planned, evaluated, and chose outcomes. Strategies are selectable per task and configurable globally.</p></div><div class="tag-row"><span class="tag">default: ${esc(current)}</span><span class="tag">${decisions.length} recent decisions</span></div></div>
+      <div class="kpi-grid">${cards||'<div class="small-note">No strategy metadata available.</div>'}</div>
+      <div class="reasoning-grid">
+        <div class="panel"><div class="panel-head"><div><p class="eyebrow">Recent decisions</p><h3>Decision list</h3></div></div><div class="panel-body list-rows" id="reasoning-list">${list}</div></div>
+        <div class="panel" id="reasoning-detail">${detail}</div>
+      </div>`;
+  }
+  function renderReasoningDetail(d){
+    const p=(d.strategy_event&&d.strategy_event.planner)||{};
+    const refl=(d.reflection)||{};
+    const thoughts=p.thought||[]; const alts=p.alternatives_considered||[]; const selected=p.selected||[];
+    const rawId='raw-'+esc(d.task_id);
+    const outcome=d.final_outcome||{};
+    const metrics=d.metrics||{};
+    return `<div class="panel-head"><div><p class="eyebrow">Decision detail</p><h3>${esc(strategyLabel(d.reasoning_pattern))}</h3><p class="subtle">${esc(String(d.task||''))}</p></div><div class="tag-row"><span class="tag">${esc(d.status||'?')}</span><button class="btn subtle" data-action="nav-exec" data-id="${esc(d.task_id)}">Open execution</button></div></div>
+      <div class="panel-body reasoning-detail-body">
+        <div class="kpi-grid kpi-grid-4">
+          <div class="kpi"><div class="kpi-label">Method</div><div class="kpi-value" style="font-size:18px">${esc(d.reasoning_pattern||'react')}</div></div>
+          <div class="kpi"><div class="kpi-label">Mode</div><div class="kpi-value" style="font-size:18px">${esc(d.reasoning_mode||'hybrid')}</div></div>
+          <div class="kpi"><div class="kpi-label">Confidence</div><div class="kpi-value" style="font-size:18px">${esc(refl.confidence ?? p.confidence ?? 'n/a')}</div></div>
+          <div class="kpi"><div class="kpi-label">Latency</div><div class="kpi-value" style="font-size:18px">${esc(metrics.total_latency_ms ?? 0)} ms</div></div>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-card"><h4>Planner steps / reasoning summary</h4>${thoughts.length?`<ol class="reasoning-steps">${thoughts.map(t=>`<li>${esc(String(t))}</li>`).join('')}</ol>`:'<p class="small-note">No planner steps recorded for this run.</p>'}</div>
+          <div class="detail-card"><h4>Alternatives / branches considered</h4>${alts.length?`<ul class="reasoning-steps">${alts.map(a=>`<li>${esc(String(a))}</li>`).join('')}</ul>`:'<p class="small-note">No alternative branches recorded (common for direct/zero-shot decisions).</p>'}</div>
+        </div>
+        <div class="detail-grid">
+          <div class="detail-card"><h4>Selection / evaluation</h4>
+            <p class="small-note"><b>Selected plan:</b> ${(selected.length?selected.map(s=>`<span class="tag">${esc(String(s))}</span>`).join(' '):'<span class="small-note">n/a</span>')}</p>
+            <p class="small-note"><b>Reflection verdict:</b> ${esc(refl.verdict||'n/a')}</p>
+            <p class="small-note"><b>Should revise:</b> ${esc(String(refl.should_revise ?? 'n/a'))}</p>
+            <p class="small-note"><b>Evaluation notes:</b> ${esc(refl.notes||p.notes||'No evaluation notes recorded.')}</p>
+          </div>
+          <div class="detail-card"><h4>Final outcome</h4>
+            <p class="small-note"><b>Status:</b> ${esc(outcome.status||d.status||'')}</p>
+            <p class="small-note"><b>Answer preview:</b> ${esc(outcome.answer_preview||'')}</p>
+            ${(outcome.warnings||[]).length?`<p class="small-note"><b>Warnings:</b> ${esc((outcome.warnings||[]).join(' | '))}</p>`:''}
+          </div>
+        </div>
+        <details class="detail-card"><summary class="small-note" style="cursor:pointer;font-weight:700">Raw technical trace (optional)</summary>
+          <pre class="code-scroll" id="${rawId}" style="margin-top:8px;max-height:260px;overflow:auto">${esc(JSON.stringify({strategy_event:d.strategy_event,reflection:d.reflection,reasoning_trace:d.reasoning_trace,metrics:d.metrics}, null, 2))}</pre>
+        </details>
+      </div>`;
+  }
+
   function mountPage(page){
     if(page==='marketplace')mountMarketplace();
     else if(page==='agentDetail')fillAgentDetail(state.routeParam);
@@ -1351,6 +1433,7 @@
     else if(page==='collaboration')initCollab();
     else if(page==='executions')mountExecutions();
     else if(page==='workflows'){renderStudio();renderStudioConfig()}
+    else if(page==='reasoning')mountReasoning();
     else if(page==='monitoring')fillMetrics();
     else if(page==='ontology'&&typeof ontoMount==='function')ontoMount();
     else if(page==='code-workspace'&&!state.selectedCodeWorkspace){(state.data.codeWorkspaces||[]).length&&(state.selectedCodeWorkspace=state.data.codeWorkspaces[0].name)}
@@ -2443,7 +2526,7 @@
       });
     },650);
   }
-  const renderers={dashboard,marketplace,'my-agents':myAgents,providers,ontology,executions,trust,analytics,settings,admin,workflows,skills,documents,'code-workspace':codeWorkspacePage,rag:ragPage,'provider-catalog':providerCatalogPage,'tool-catalog':toolCatalogPage,collaboration:collaborationPage,'workflow-runs':workflowRunsPage,evaluations,audit,monitoring,registries,schedules,'api-keys':apiKeysPage,help:helpPage,docs:docsPage,approvals:approvalsPage,agentDetail:agentDetailPage,providerDetail:providerDetailPage,executionDetail:executionDetailPage,workflowRunDetail:workflowRunDetailPage,notfound:()=>`<div class="panel"><div class="panel-body empty"><b>Page not found</b><p class="small-note">That address is not part of AgentBazaar. Nothing was redirected — the page simply does not exist.</p><div class="tag-row mt8"><button class="btn primary" data-page="dashboard">Go to Dashboard</button><button class="btn subtle" data-page="marketplace">Browse Agent Marketplace</button></div></div></div>`};
+  const renderers={dashboard,marketplace,'my-agents':myAgents,providers,ontology,executions,trust,analytics,settings,admin,workflows,skills,documents,'code-workspace':codeWorkspacePage,rag:ragPage,'provider-catalog':providerCatalogPage,'tool-catalog':toolCatalogPage,collaboration:collaborationPage,'workflow-runs':workflowRunsPage,reasoning:reasoningPage,evaluations,audit,monitoring,registries,schedules,'api-keys':apiKeysPage,help:helpPage,docs:docsPage,approvals:approvalsPage,agentDetail:agentDetailPage,providerDetail:providerDetailPage,executionDetail:executionDetailPage,workflowRunDetail:workflowRunDetailPage,notfound:()=>`<div class="panel"><div class="panel-body empty"><b>Page not found</b><p class="small-note">That address is not part of AgentBazaar. Nothing was redirected — the page simply does not exist.</p><div class="tag-row mt8"><button class="btn primary" data-page="dashboard">Go to Dashboard</button><button class="btn subtle" data-page="marketplace">Browse Agent Marketplace</button></div></div></div>`};
   async function loadData(){
     const [health,agents,providers,runs,ontology,analytics,trust,myAgents,proposals,gwAgents,ontVersion,installations,wfGraphs,skillsList,skillsInst,documentsList,evals,auditEntries,monitoring,schedulesList,apiKeysList,externalAgents,a2aAgents,gatewayJobs,discSources,collectionsList,metricsData,apiSpecsList,codeWorkspacesList]=await Promise.all([
       getAny(endpoints.health),getAny(endpoints.agents),getAny(endpoints.providers),getAny(endpoints.runs),
@@ -2455,7 +2538,7 @@
     $('.pulse').style.background=state.apiOnline?'#3ac69a':'#f3bd5d';
     $('#api-state').textContent=state.apiOnline?'API: connected':'API: unavailable / configure endpoints';
   }
-  const PAGE_PATHS={dashboard:'/dashboard',marketplace:'/agent-marketplace','my-agents':'/my-agents',providers:'/providers',skills:'/skills',documents:'/documents','code-workspace':'/code-workspace',ontology:'/ontology','knowledge-graph':'/knowledge-graph',executions:'/executions',workflows:'/workflows','workflow-runs':'/workflow-runs',trust:'/trust',evaluations:'/evaluations',monitoring:'/monitoring',analytics:'/analytics',audit:'/audit',registries:'/external-registries',schedules:'/schedules','api-keys':'/api-keys',settings:'/settings',admin:'/admin',rag:'/rag','provider-catalog':'/provider-catalog','tool-catalog':'/tool-catalog',collaboration:'/collaboration',help:'/help',docs:'/docs',approvals:'/approvals'};
+  const PAGE_PATHS={dashboard:'/dashboard',marketplace:'/agent-marketplace','my-agents':'/my-agents',providers:'/providers',skills:'/skills',documents:'/documents','code-workspace':'/code-workspace',ontology:'/ontology','knowledge-graph':'/knowledge-graph',executions:'/executions',workflows:'/workflows','workflow-runs':'/workflow-runs',trust:'/trust',reasoning:'/reasoning',evaluations:'/evaluations',monitoring:'/monitoring',analytics:'/analytics',audit:'/audit',registries:'/external-registries',schedules:'/schedules','api-keys':'/api-keys',settings:'/settings',admin:'/admin',rag:'/rag','provider-catalog':'/provider-catalog','tool-catalog':'/tool-catalog',collaboration:'/collaboration',help:'/help',docs:'/docs',approvals:'/approvals'};
   function navCollapsed(){try{return JSON.parse(localStorage.getItem('ab-nav-collapsed')||'[]')}catch(e){return[]}}
   function setNavGroup(name,collapsed){const items=document.querySelector(`[data-nav-items="${name}"]`);const head=document.querySelector(`[data-nav-group="${name}"]`);if(items)items.classList.toggle('collapsed',collapsed);if(head)head.setAttribute('aria-expanded',String(!collapsed))}
   function persistNavGroup(name,collapsed){const a=new Set(navCollapsed());if(collapsed)a.add(name);else a.delete(name);try{localStorage.setItem('ab-nav-collapsed',JSON.stringify([...a]))}catch(e){}}
@@ -2463,7 +2546,7 @@
   function initNavGroups(){navCollapsed().forEach(n=>setNavGroup(n,true))}
   function routeFromPath(path){
     const seg=path.split('/').filter(Boolean);
-    const exact={'':'dashboard','dashboard':'dashboard',tasks:'executions',executions:'executions',runs:'executions',marketplace:'marketplace','agent-marketplace':'marketplace',agents:'my-agents','my-agents':'my-agents',providers:'providers',skills:'skills',documents:'documents','code-workspace':'code-workspace',ontology:'ontology','knowledge-graph':'ontology','ontology-governance':'ontology',workflows:'workflows','workflow-runs':'workflow-runs',approvals:'approvals',trust:'trust',evaluations:'evaluations',monitoring:'monitoring',monitor:'monitoring',analytics:'analytics',audit:'audit','external-registries':'registries',registries:'registries',schedules:'schedules','api-keys':'api-keys',rag:'rag','provider-catalog':'provider-catalog','tool-catalog':'tool-catalog',collaboration:'collaboration',settings:'settings',admin:'admin',library:'documents',help:'help',docs:'docs'};
+    const exact={'':'dashboard','dashboard':'dashboard',tasks:'executions',executions:'executions',runs:'executions',marketplace:'marketplace','agent-marketplace':'marketplace',agents:'my-agents','my-agents':'my-agents',providers:'providers',skills:'skills',documents:'documents','code-workspace':'code-workspace',ontology:'ontology','knowledge-graph':'ontology','ontology-governance':'ontology',workflows:'workflows','workflow-runs':'workflow-runs',approvals:'approvals',trust:'trust',reasoning:'reasoning','decision-studio':'reasoning','reasoning-trace':'reasoning',evaluations:'evaluations',monitoring:'monitoring',monitor:'monitoring',analytics:'analytics',audit:'audit','external-registries':'registries',registries:'registries',schedules:'schedules','api-keys':'api-keys',rag:'rag','provider-catalog':'provider-catalog','tool-catalog':'tool-catalog',collaboration:'collaboration',settings:'settings',admin:'admin',library:'documents',help:'help',docs:'docs'};
     if(seg[0]==='agents'&&seg[1])return{page:'agentDetail',param:decodeURIComponent(seg[1])};
     if(seg[0]==='providers'&&seg[1])return{page:'providerDetail',param:decodeURIComponent(seg[1])};
     if(seg[0]==='executions'&&seg[1])return{page:'executionDetail',param:decodeURIComponent(seg[1])};
@@ -2513,6 +2596,7 @@
       else if(act==='dag-zoom-in'||act==='dag-zoom-out'){const vp=dagViewport(actEl.dataset.dag);if(vp){const vb=dagVB(vp);const f=act==='dag-zoom-in'?0.78:1.28;const nw=Math.min(6000,Math.max(120,vb[2]*f));const s=nw/vb[2];const nh=vb[3]*s;dagApply(vp,[vb[0]+(vb[2]-nw)/2,vb[1]+(vb[3]-nh)/2,nw,nh])}}
       else if(act==='dag-fit'){const vp=dagViewport(actEl.dataset.dag);const fit=state.dagData[actEl.dataset.dag]&&state.dagData[actEl.dataset.dag].fit;if(vp&&fit){delete vp.dataset.vb;dagApply(vp,[0,0,fit.w,fit.h])}}
       else if(act==='nav-exec'){navigate('executionDetail',actEl.dataset.id)}
+      else if(act==='reasoning-select'){state.selectedReasoningId=actEl.dataset.id; renderReasoningPage();}
       else if(act==='nav-wfrun'){navigate('workflowRunDetail',actEl.dataset.id)}
       else if(act==='nav-agent'){navigate('agentDetail',actEl.dataset.id)}
       else if(act==='nav-provider'){navigate('providerDetail',actEl.dataset.id)}
@@ -2775,7 +2859,7 @@
       const cb0=$('#collab-mode');if(cb0){cb0.textContent='● LIVE';cb0.className='live-label mode-live'}
       try{const result=await post('/api/coordinator/run',{task,document_ids,team_id:String(fd.get('team')||'')||undefined});toast('Collaboration started: '+(result.status||''));state.collabPending=false;state.collabTaskId=result.task_id;await loadData();initCollab()}catch(err){state.collabPending=false;state.collabTaskId=null;const cb1=$('#collab-mode');if(cb1){cb1.textContent='HISTORICAL';cb1.className='live-label mode-hist'}toast(`Collaboration could not start: ${err.message}`,true)}return}
     if(e.target.id==='dash-followup-form'||e.target.id==='exec-followup-form'){e.preventDefault();const q=String(new FormData(e.target).get('followup')||'').trim();if(!q)return;const prev=e.target.dataset.prev||'';try{const result=await post('/api/tasks',{task:q,follow_up_task_id:prev||undefined});toast('Follow-up submitted: '+(result.status||''));state.dashAnswer=result;await loadData();if(e.target.id==='exec-followup-form'){navigate('executionDetail',result.task_id)}else{render('dashboard')}}catch(err){toast(`Follow-up could not be submitted: ${err.message}`,true)}return}
-    if(e.target.id==='task-form'){e.preventDefault();state.dashDemo=false;state.dashFollowLive=true;const task=String(new FormData(e.target).get('task')||'').trim();const low=task.toLowerCase();
+    if(e.target.id==='task-form'){e.preventDefault();state.dashDemo=false;state.dashFollowLive=true;const fdTask=new FormData(e.target);const task=String(fdTask.get('task')||'').trim();const reasoningPattern=String(fdTask.get('reasoning_pattern')||'').trim();const low=task.toLowerCase();
       const verbHit=/\b(find|search|look|show|need|want|install)\b/.test(low);
       const apiIntent=verbHit&&/\bapis?\b/.test(low)&&(!/\bagents?\b/.test(low)||low.indexOf('api')<low.indexOf('agent'));
       // Discovery routing only when "agent" is the object being sought
@@ -2788,7 +2872,7 @@
       if(apiIntent){navigate('providers');setTimeout(()=>{const q=$('#provider-match-q');const f=$('#provider-match-form');if(q)q.value=task;if(f)f.requestSubmit()},600);return}
       if(agentDiscovery){navigate('marketplace');setTimeout(()=>{const mm=mktState();mm.discoverQuery=task;const q=$('#mkt-discover-q');const f=$('#mkt-discover-form');if(q)q.value=task;if(f)f.requestSubmit()},600);return}
       if(toolIntent){state.toolQuery=task;state.toolPage=0;state.provTab='tools';navigate('providers');toast('Opened the API Marketplace Tools tab — refine your search there if needed.');return}
-      try{const payload={input:task,task,document_ids:[...new FormData(e.target).getAll('documents')].map(String).filter(Boolean)};const result=await (window.ABENH&&window.ABENH.runWithProgress?window.ABENH.runWithProgress(payload):post('/api/tasks',payload));state.dashAnswer=result;toast('Task submitted: '+(result.status||''));await loadData();if(state.page==='dashboard')render('dashboard');else render('executions')}catch(err){toast(`Task could not be submitted: ${err.message}`,true)}}
+      try{const payload={input:task,task,document_ids:[...new FormData(e.target).getAll('documents')].map(String).filter(Boolean)}; if(reasoningPattern) payload.reasoning_pattern=reasoningPattern; const result=await (window.ABENH&&window.ABENH.runWithProgress?window.ABENH.runWithProgress(payload):post('/api/tasks',payload));state.dashAnswer=result;toast('Task submitted: '+(result.status||''));await loadData();if(state.page==='dashboard')render('dashboard');else render('executions')}catch(err){toast(`Task could not be submitted: ${err.message}`,true)}}
   });
   document.addEventListener('change',async e=>{const id=e.target.id;if(id==='exec-status-filter'){state.execStatus=e.target.value;render('executions')}else if(id==='collab-task-select'){loadCollabComm(e.target.value)}else if(id==='tool-exec-filter'){state.toolExec=e.target.value;state.toolPage=0;render(state.page)}else if(id==='tool-health-filter'){state.toolHealthF=e.target.value;state.toolPage=0;render(state.page)}else if(id==='dash-task-select'){state.dashDemo=false;loadDashComm(e.target.value)}else if(id==='feed-source'){applyFeedFilters()}else if(id==='my-status-filter'){state.myStatus=e.target.value;state.myPage=0;if(id==='my-status-filter'&&e.target.value==='archived')await loadArchivedAgents();render('my-agents')}else if(id==='my-category-filter'){state.myCategory=e.target.value;state.myPage=0;render('my-agents')}else if(id==='my-sort'){state.mySort=e.target.value;state.myPage=0;render('my-agents')}else if(id==='eval-agent'){loadEvalVersions(e.target.value)}});
   document.addEventListener('input',e=>{

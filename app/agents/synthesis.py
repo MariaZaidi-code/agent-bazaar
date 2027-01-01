@@ -183,17 +183,11 @@ def _llm_synthesis(task: str, usable: list[dict[str, Any]], llm: Any) -> tuple[s
             f"status: {item.get('status') or 'completed'}\n"
             f"{_clean(item.get('answer'))[:2500]}"
         )
-    system = (
-        "You are a thorough analyst. Use ONLY the specialist outputs given. Never invent numbers, "
-        "links, sources or facts. If a section has no evidence, say that clearly. "
-        "Write a complete, useful final answer: report the concrete research findings; for every "
-        "repository describe its name, stars, language and what it provides; compare the results "
-        "when several are given and state which fits the request best and why; include the "
-        "relevant source links exactly as returned by the specialists; and state the limitations "
-        "and missing information. Reply in markdown with exactly these headings:\n"
-        + "\n".join(f"## {title}" for title in SECTION_TITLES)
-    )
-    prompt = f"User request: {task}\n\nSpecialist outputs:\n\n" + "\n\n".join(blocks)
+    from app.prompts.registry import get_prompt_registry
+    system, prompt, _meta = get_prompt_registry().synthesis_prompts(task=task, blocks=blocks)
+    # Keep heading contract explicit even if template file is edited incorrectly.
+    if "## Executive summary" not in system:
+        system = system + "\n" + "\n".join(f"## {title}" for title in SECTION_TITLES)
     try:
         asyncio.get_running_loop()
     except RuntimeError:

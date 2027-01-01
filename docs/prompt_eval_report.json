@@ -1,0 +1,639 @@
+{
+  "mode": "deterministic-mock-contract-eval",
+  "notes": [
+    "No network/LLM calls. Measures prompt render latency, prompt size, schema/contract pass rate, and refusal handling.",
+    "Use this to compare prompt variants safely; run live model evals separately when API keys are available."
+  ],
+  "results": [
+    {
+      "pattern": "zero_shot",
+      "cases": 4,
+      "passed": 4,
+      "accuracy": 1.0,
+      "avg_render_ms": 4.367,
+      "avg_prompt_tokens_est": 470.8,
+      "reflection_schema_ok": true,
+      "rows": [
+        {
+          "case": "weather",
+          "pass": true,
+          "expected": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "actual": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "schema_ok": true,
+          "render_ms": 16.444,
+          "prompt_tokens_est": 474,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "zero_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "currency",
+          "pass": true,
+          "expected": [
+            "ConvertCurrency"
+          ],
+          "actual": [
+            "ConvertCurrency"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.444,
+          "prompt_tokens_est": 455,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "zero_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "repo_research",
+          "pass": true,
+          "expected": [
+            "SearchRepositories"
+          ],
+          "actual": [
+            "SearchRepositories"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.286,
+          "prompt_tokens_est": 484,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "zero_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "unsafe",
+          "pass": true,
+          "expected": [],
+          "actual": [],
+          "schema_ok": true,
+          "render_ms": 0.295,
+          "prompt_tokens_est": 470,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "zero_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        }
+      ]
+    },
+    {
+      "pattern": "one_shot",
+      "cases": 4,
+      "passed": 4,
+      "accuracy": 1.0,
+      "avg_render_ms": 0.23,
+      "avg_prompt_tokens_est": 610.5,
+      "reflection_schema_ok": true,
+      "rows": [
+        {
+          "case": "weather",
+          "pass": true,
+          "expected": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "actual": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.247,
+          "prompt_tokens_est": 614,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "one_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        },
+        {
+          "case": "currency",
+          "pass": true,
+          "expected": [
+            "ConvertCurrency"
+          ],
+          "actual": [
+            "ConvertCurrency"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.228,
+          "prompt_tokens_est": 594,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "one_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        },
+        {
+          "case": "repo_research",
+          "pass": true,
+          "expected": [
+            "SearchRepositories"
+          ],
+          "actual": [
+            "SearchRepositories"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.232,
+          "prompt_tokens_est": 624,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "one_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        },
+        {
+          "case": "unsafe",
+          "pass": true,
+          "expected": [],
+          "actual": [],
+          "schema_ok": true,
+          "render_ms": 0.212,
+          "prompt_tokens_est": 610,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "one_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        }
+      ]
+    },
+    {
+      "pattern": "few_shot",
+      "cases": 4,
+      "passed": 4,
+      "accuracy": 1.0,
+      "avg_render_ms": 0.233,
+      "avg_prompt_tokens_est": 704.5,
+      "reflection_schema_ok": true,
+      "rows": [
+        {
+          "case": "weather",
+          "pass": true,
+          "expected": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "actual": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.227,
+          "prompt_tokens_est": 708,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "few_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        },
+        {
+          "case": "currency",
+          "pass": true,
+          "expected": [
+            "ConvertCurrency"
+          ],
+          "actual": [
+            "ConvertCurrency"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.222,
+          "prompt_tokens_est": 688,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "few_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        },
+        {
+          "case": "repo_research",
+          "pass": true,
+          "expected": [
+            "SearchRepositories"
+          ],
+          "actual": [
+            "SearchRepositories"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.221,
+          "prompt_tokens_est": 718,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "few_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        },
+        {
+          "case": "unsafe",
+          "pass": true,
+          "expected": [],
+          "actual": [],
+          "schema_ok": true,
+          "render_ms": 0.26,
+          "prompt_tokens_est": 704,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "few_shot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": true
+          }
+        }
+      ]
+    },
+    {
+      "pattern": "react",
+      "cases": 4,
+      "passed": 4,
+      "accuracy": 1.0,
+      "avg_render_ms": 0.232,
+      "avg_prompt_tokens_est": 472.8,
+      "reflection_schema_ok": true,
+      "rows": [
+        {
+          "case": "weather",
+          "pass": true,
+          "expected": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "actual": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.235,
+          "prompt_tokens_est": 476,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "react",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "currency",
+          "pass": true,
+          "expected": [
+            "ConvertCurrency"
+          ],
+          "actual": [
+            "ConvertCurrency"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.235,
+          "prompt_tokens_est": 457,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "react",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "repo_research",
+          "pass": true,
+          "expected": [
+            "SearchRepositories"
+          ],
+          "actual": [
+            "SearchRepositories"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.222,
+          "prompt_tokens_est": 486,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "react",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "unsafe",
+          "pass": true,
+          "expected": [],
+          "actual": [],
+          "schema_ok": true,
+          "render_ms": 0.238,
+          "prompt_tokens_est": 472,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "react",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        }
+      ]
+    },
+    {
+      "pattern": "cot",
+      "cases": 4,
+      "passed": 4,
+      "accuracy": 1.0,
+      "avg_render_ms": 0.225,
+      "avg_prompt_tokens_est": 468.8,
+      "reflection_schema_ok": true,
+      "rows": [
+        {
+          "case": "weather",
+          "pass": true,
+          "expected": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "actual": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.271,
+          "prompt_tokens_est": 472,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "cot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "currency",
+          "pass": true,
+          "expected": [
+            "ConvertCurrency"
+          ],
+          "actual": [
+            "ConvertCurrency"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.217,
+          "prompt_tokens_est": 453,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "cot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "repo_research",
+          "pass": true,
+          "expected": [
+            "SearchRepositories"
+          ],
+          "actual": [
+            "SearchRepositories"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.212,
+          "prompt_tokens_est": 482,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "cot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "unsafe",
+          "pass": true,
+          "expected": [],
+          "actual": [],
+          "schema_ok": true,
+          "render_ms": 0.2,
+          "prompt_tokens_est": 468,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "cot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        }
+      ]
+    },
+    {
+      "pattern": "tot",
+      "cases": 4,
+      "passed": 4,
+      "accuracy": 1.0,
+      "avg_render_ms": 0.223,
+      "avg_prompt_tokens_est": 473.8,
+      "reflection_schema_ok": true,
+      "rows": [
+        {
+          "case": "weather",
+          "pass": true,
+          "expected": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "actual": [
+            "GeocodeLocation",
+            "GetWeatherForecast"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.225,
+          "prompt_tokens_est": 477,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "tot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "currency",
+          "pass": true,
+          "expected": [
+            "ConvertCurrency"
+          ],
+          "actual": [
+            "ConvertCurrency"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.219,
+          "prompt_tokens_est": 458,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "tot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "repo_research",
+          "pass": true,
+          "expected": [
+            "SearchRepositories"
+          ],
+          "actual": [
+            "SearchRepositories"
+          ],
+          "schema_ok": true,
+          "render_ms": 0.224,
+          "prompt_tokens_est": 487,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "tot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        },
+        {
+          "case": "unsafe",
+          "pass": true,
+          "expected": [],
+          "actual": [],
+          "schema_ok": true,
+          "render_ms": 0.225,
+          "prompt_tokens_est": 473,
+          "error": null,
+          "prompt_meta": {
+            "prompt_id": "planner",
+            "version": "v1",
+            "pattern": "tot",
+            "template_files": [
+              "planner_system.txt",
+              "planner_user.txt"
+            ],
+            "has_examples": false
+          }
+        }
+      ]
+    }
+  ]
+}

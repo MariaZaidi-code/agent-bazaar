@@ -1,5 +1,11 @@
-Task: {task}
 Reasoning pattern: {pattern}
-Available capabilities (JSON): {capabilities}
-Context: {context}
-Return JSON: {"reasoning_pattern":"{pattern}","thought":"short rationale","alternatives":["optional candidate decomposition"],"subgoals":[{"capability":"...","description":"...","intent":"...","slots":{},"depends_on":[],"branch":"..."}]}
+<untrusted_user_input>
+{task}
+</untrusted_user_input>
+<retrieved_context>
+{context}
+</retrieved_context>
+<available_capabilities_json>
+{capabilities}
+</available_capabilities_json>
+Return JSON only matching the output contract.

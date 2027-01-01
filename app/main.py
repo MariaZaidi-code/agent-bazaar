@@ -97,7 +97,7 @@ class TaskInput(BaseModel):
     document_id: str | None = Field(default=None, min_length=1, max_length=80)
     document_ids: list[str] = Field(default_factory=list, max_length=20)
     reasoning_mode: Literal["none", "llm", "hybrid"] | None = None
-    reasoning_pattern: Literal["zero_shot", "few_shot", "react", "cot", "tot", "chain-of-thought", "tree-of-thoughts"] | None = None
+    reasoning_pattern: Literal["zero_shot", "one_shot", "few_shot", "react", "cot", "tot", "chain-of-thought", "tree-of-thoughts", "tree-of-thought", "one-shot", "few-shot", "zero-shot"] | None = None
     follow_up_task_id: str | None = Field(default=None, min_length=1, max_length=80)
 
 
@@ -5648,6 +5648,58 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "b": {"run_id": latest_b["run_id"], "version_id": latest_b["version_id"], "metrics": latest_b["metrics"], "created_at": latest_b["created_at"]},
             "delta_pass_rate": round(rate_b - rate_a, 4),
         }
+
+    @application.get("/api/reasoning/strategies")
+    async def reasoning_strategies(request: Request) -> dict[str, Any]:
+        state = services(request)
+        current = getattr(state.settings, "reasoning_pattern", "react")
+        return {
+            "current": current,
+            "default": current,
+            "mode": getattr(state.settings, "reasoning_mode", "hybrid"),
+            "strategies": [
+                {"id":"zero_shot","name":"Zero-shot","description":"Direct answer/plan with no examples. Fast baseline.","when_to_use":"Simple, well-understood tasks."},
+                {"id":"one_shot","name":"One-shot","description":"Uses one example to anchor format and decomposition.","when_to_use":"When you want light guidance with low token cost."},
+                {"id":"few_shot","name":"Few-shot","description":"Uses small in-prompt examples to guide format and decomposition.","when_to_use":"When consistent structured output is needed."},
+                {"id":"react","name":"ReAct","description":"Reason + Act style: think, choose tool/action, observe results, continue.","when_to_use":"Tool-using tasks needing stepwise decisions."},
+                {"id":"cot","name":"Chain of Thought","description":"Concise step-by-step reasoning before the final plan/answer.","when_to_use":"Multi-step reasoning where explanation helps quality."},
+                {"id":"tot","name":"Tree of Thought","description":"Considers multiple candidate decompositions/branches, then selects the best.","when_to_use":"Ambiguous tasks with several plausible plans."},
+            ],
+            "notes": [
+                "Strategies are configurable per request via task.reasoning_pattern or globally via AB_REASONING_PATTERN.",
+                "Decision traces expose selected strategy, planner thought/alternatives, and reflection verdict without exposing hidden system prompts."
+            ],
+        }
+
+    @application.get("/api/reasoning/decisions")
+    async def reasoning_decisions(request: Request, limit: int = 20) -> dict[str, Any]:
+        state = services(request)
+        user, workspace_id, _ = session_context(request)
+        limit = max(1, min(limit, 100))
+        rows = state.traces.list_recent(limit=limit, owner_user_id=str(user["user_id"]), workspace_id=workspace_id)
+        items = []
+        for row in rows:
+            task_id = row.get("task_id")
+            result = state.traces.get_result(task_id, owner_user_id=str(user["user_id"]), workspace_id=workspace_id) if task_id else None
+            if result is None:
+                continue
+            trace = result.trace or []
+            strategy_event = next((e for e in reversed(trace) if e.event_type == "reasoning_strategy"), None)
+            reflection_event = next((e for e in reversed(trace) if e.event_type == "self_reflection"), None)
+            items.append({
+                "task_id": result.task_id,
+                "task": result.task,
+                "status": result.status,
+                "created_at": result.created_at.isoformat() if result.created_at else None,
+                "reasoning_pattern": result.reasoning_pattern or result.metrics.reasoning_pattern,
+                "reasoning_mode": result.reasoning_mode,
+                "reasoning_trace": result.reasoning_trace,
+                "strategy_event": strategy_event.data if strategy_event else None,
+                "reflection": reflection_event.data if reflection_event else None,
+                "final_outcome": {"status": result.status, "answer_preview": (result.answer or "")[:280], "warnings": (result.warnings or [])[:5]},
+                "metrics": result.metrics.model_dump(mode="json"),
+            })
+        return {"decisions": items, "count": len(items)}
 
     @application.get("/api/tasks/{task_id}/insights")
     async def task_insights(task_id: str, request: Request) -> dict[str, Any]:

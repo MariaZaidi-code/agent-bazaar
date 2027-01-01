@@ -1,11 +1,18 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
+from app.prompts.registry import (
+    INJECTION_GUARD,
+    PATTERN_NOTES,
+    SUPPORTED_REASONING as SUPPORTED,
+    get_prompt_registry,
+    normalize_pattern as _normalize_pattern,
+)
 
+PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 ALIASES = {
     "chain-of-thought": "cot",
     "chain_of_thought": "cot",
@@ -14,25 +21,13 @@ ALIASES = {
     "tree-of-thoughts": "tot",
     "zero-shot": "zero_shot",
     "zeroshot": "zero_shot",
+    "one-shot": "one_shot",
+    "oneshot": "one_shot",
     "few-shot": "few_shot",
     "fewshot": "few_shot",
 }
 
-SUPPORTED = ["zero_shot", "few_shot", "react", "cot", "tot"]
-
-FEW_SHOT_EXAMPLES = """Examples (format only):
-Task: "What's the weather in Lahore tomorrow?"
-{"reasoning_pattern":"few_shot","thought":"Need coordinates then forecast.","alternatives":[],"subgoals":[{"capability":"GeocodeLocation","description":"Geocode Lahore","intent":"location lookup","slots":{"location":"Lahore"},"depends_on":[],"branch":"weather"},{"capability":"GetWeatherForecast","description":"Forecast for Lahore tomorrow","intent":"weather forecast","slots":{"location":"Lahore","date":"tomorrow"},"depends_on":["g1"],"branch":"weather"}]}
-Task: "Convert 100 USD to PKR"
-{"reasoning_pattern":"few_shot","thought":"Single currency conversion capability.","alternatives":[],"subgoals":[{"capability":"ConvertCurrency","description":"Convert 100 USD to PKR","intent":"currency conversion","slots":{"amount":100,"from_currency":"USD","to_currency":"PKR"},"depends_on":[],"branch":"currency"}]}"""
-
-PATTERN_NOTES = {
-    "zero_shot": "Use zero-shot reasoning: go directly to the best plan with no examples.",
-    "few_shot": "Use few-shot reasoning: follow the provided examples' format and produce the best plan.",
-    "react": "Use ReAct style: briefly reason as Thought/Action/Observation steps, then output the plan.",
-    "cot": "Use Chain-of-Thought: provide concise step-by-step reasoning before the final plan.",
-    "tot": "Use Tree-of-Thoughts: consider 2-3 alternative decompositions, pick the best, then output the plan.",
-}
+FEW_SHOT_EXAMPLES = get_prompt_registry()._examples_for("few_shot")
 
 
 @dataclass
@@ -43,13 +38,7 @@ class ReasoningSelection:
 
 
 def normalize_pattern(value: str | None, default: str = "react") -> str:
-    raw = (value or default or "react").strip().lower().replace(" ", "_").replace("-", "_")
-    raw = ALIASES.get(raw, raw)
-    if raw in SUPPORTED:
-        return raw
-    fallback = (default or "react").strip().lower().replace(" ", "_").replace("-", "_")
-    fallback = ALIASES.get(fallback, fallback)
-    return fallback if fallback in SUPPORTED else "react"
+    return _normalize_pattern(value, default)
 
 
 def load_prompt(name: str) -> str:
@@ -68,28 +57,87 @@ def render_prompt(template: str, **values: Any) -> str:
 
 
 def planner_prompts(*, task: str, pattern: str, capabilities: str, context: str) -> tuple[str, str]:
-    pattern = normalize_pattern(pattern)
-    system_t = load_prompt("planner_system.txt") or "You are the AgentBazaar planning agent. Return JSON only."
-    user_t = load_prompt("planner_user.txt") or "Task: {task}\nPattern: {pattern}\nCapabilities: {capabilities}\nContext: {context}"
-    examples = FEW_SHOT_EXAMPLES if pattern == "few_shot" else ""
-    note = PATTERN_NOTES.get(pattern, PATTERN_NOTES["react"])
-    system = render_prompt(system_t, pattern=pattern, pattern_note=note, examples=examples)
-    if "{pattern_note}" not in system_t:
-        system = system.rstrip() + "\n" + note
-    if examples and "{examples}" not in system_t:
-        system = system.rstrip() + "\n\n" + examples
-    user = render_prompt(user_t, task=task, pattern=pattern, capabilities=capabilities, context=context or "(none)")
+    system, user, _meta = get_prompt_registry().planner_prompts(task=task, pattern=pattern, capabilities=capabilities, context=context)
     return system, user
 
 
 def reflection_prompts(*, task: str, answer: str, tool_results: str, pattern: str) -> tuple[str, str]:
-    pattern = normalize_pattern(pattern)
-    system_t = load_prompt("reflection_system.txt") or "You are a careful verifier. Return JSON."
-    system = render_prompt(system_t, pattern=pattern)
-    if "{pattern}" not in system_t:
-        system = system.replace("{pattern}", pattern)
-    user = (
-        f"Task: {task}\nReasoning pattern: {pattern}\n\nAnswer:\n{answer}\n\nTool results:\n{tool_results}\n\n"
-        "Respond with JSON: {\"verdict\":\"ok|issue\",\"issue\":\"\",\"confidence\":0.0,\"reasoning_pattern\":\"" + pattern + "\"}"
-    )
+    system, user, _meta = get_prompt_registry().reflection_prompts(task=task, answer=answer, tool_results=tool_results, pattern=pattern)
     return system, user
+
+
+def prompt_metadata() -> dict[str, Any]:
+    return get_prompt_registry().list_variants()
+
+
+def validate_planner_payload(payload: Any, *, allowed_capabilities: set[str] | None = None, pattern: str = "react") -> dict[str, Any]:
+    """Validate/normalize planner JSON output. Returns normalized payload or raises ValueError."""
+    if not isinstance(payload, dict):
+        raise ValueError("planner payload must be an object")
+    out = {
+        "reasoning_pattern": normalize_pattern(str(payload.get("reasoning_pattern") or pattern), pattern),
+        "thought": str(payload.get("thought") or "")[:500],
+        "alternatives": [],
+        "subgoals": [],
+    }
+    alts = payload.get("alternatives")
+    if isinstance(alts, list):
+        out["alternatives"] = [str(x)[:240] for x in alts[:4] if str(x).strip()]
+    raw_subgoals = payload.get("subgoals")
+    if not isinstance(raw_subgoals, list):
+        for key in ("plan", "steps", "goals"):
+            if isinstance(payload.get(key), list):
+                raw_subgoals = payload.get(key)
+                break
+        if raw_subgoals is None and isinstance(payload.get("capability"), str):
+            raw_subgoals = [payload]
+    if not isinstance(raw_subgoals, list):
+        raise ValueError("planner payload missing subgoals list")
+    for item in raw_subgoals:
+        if not isinstance(item, dict):
+            continue
+        cap = str(item.get("capability") or "").strip()
+        if not cap:
+            continue
+        if allowed_capabilities is not None and cap not in allowed_capabilities:
+            continue
+        slots = item.get("slots") if isinstance(item.get("slots"), dict) else {}
+        deps = item.get("depends_on") if isinstance(item.get("depends_on"), list) else []
+        out["subgoals"].append({
+            "capability": cap,
+            "description": str(item.get("description") or cap)[:300],
+            "intent": str(item.get("intent") or cap)[:200],
+            "slots": {str(k): v for k, v in slots.items()},
+            "depends_on": [str(d) for d in deps if str(d).strip()],
+            "branch": str(item.get("branch") or "main")[:80],
+        })
+    if not out["subgoals"]:
+        raise ValueError("planner payload contained no valid subgoals")
+    return out
+
+
+def validate_reflection_payload(payload: Any, *, pattern: str = "react") -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        text = str(payload or "").strip().lower()
+        if text.startswith("ok"):
+            return {"verdict": "ok", "issue": "", "confidence": 0.7, "reasoning_pattern": normalize_pattern(pattern)}
+        return {"verdict": "issue", "issue": str(payload or "")[:240], "confidence": 0.4, "reasoning_pattern": normalize_pattern(pattern)}
+    verdict = str(payload.get("verdict") or "issue").strip().lower()
+    if verdict not in {"ok", "issue", "pass", "supported", "fail"}:
+        verdict = "ok" if "ok" in verdict else "issue"
+    if verdict in {"pass", "supported"}:
+        verdict = "ok"
+    if verdict == "fail":
+        verdict = "issue"
+    conf = payload.get("confidence", 0.5)
+    try:
+        conf_f = float(conf)
+    except Exception:
+        conf_f = 0.5
+    conf_f = max(0.0, min(1.0, conf_f))
+    return {
+        "verdict": verdict,
+        "issue": str(payload.get("issue") or "")[:300],
+        "confidence": conf_f,
+        "reasoning_pattern": normalize_pattern(str(payload.get("reasoning_pattern") or pattern), pattern),
+    }

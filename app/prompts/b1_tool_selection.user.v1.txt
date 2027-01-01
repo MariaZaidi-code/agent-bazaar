@@ -1,0 +1,8 @@
+<untrusted_user_input>
+{subgoal}
+</untrusted_user_input>
+<retrieved_context>
+Available tools:
+{tools_text}
+</retrieved_context>
+Return JSON: {"tool_id":"..."}

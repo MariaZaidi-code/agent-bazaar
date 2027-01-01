@@ -1,0 +1,68 @@
+{
+  "registry_version": "1.0",
+  "notes": "Versioned prompt templates. Variables are rendered by PromptRegistry; untrusted user input and retrieved context are passed in delimited blocks.",
+  "prompts": {
+    "planner": {
+      "version": "v1",
+      "files": [
+        "planner_system.txt",
+        "planner_user.txt"
+      ],
+      "output_contract": "planner_plan_json",
+      "variables": [
+        "task",
+        "pattern",
+        "capabilities",
+        "context",
+        "pattern_note",
+        "examples"
+      ]
+    },
+    "reflection": {
+      "version": "v1",
+      "files": [
+        "reflection_system.txt"
+      ],
+      "output_contract": "reflection_json",
+      "variables": [
+        "task",
+        "answer",
+        "tool_results",
+        "pattern"
+      ]
+    },
+    "direct_answer": {
+      "version": "v1",
+      "files": [
+        "direct_answer.system.v1.txt"
+      ],
+      "output_contract": "text",
+      "variables": [
+        "task",
+        "context"
+      ]
+    },
+    "synthesis": {
+      "version": "v1",
+      "files": [
+        "synthesis.system.v1.txt"
+      ],
+      "output_contract": "markdown_sections",
+      "variables": [
+        "task",
+        "blocks"
+      ]
+    },
+    "b1_tool_selection": {
+      "version": "v1",
+      "files": [
+        "b1_tool_selection.user.v1.txt"
+      ],
+      "output_contract": "tool_choice_json",
+      "variables": [
+        "subgoal",
+        "tools_text"
+      ]
+    }
+  }
+}
