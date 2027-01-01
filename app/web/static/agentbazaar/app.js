@@ -2502,7 +2502,7 @@
   });
   document.addEventListener('click',async e=>{
     const page=e.target.closest('[data-page]');if(page){e.preventDefault();const pn=page.dataset.page;if(PAGE_PATHS[pn])navigate(pn);else render(pn);$('#sidebar').classList.remove('open');return}
-    const agBtn=e.target.closest('[data-agent]');if(agBtn){showAgentDetail(agBtn.dataset.agent);return}
+    const agBtn=e.target.closest('[data-agent]');if(agBtn&&!agBtn.dataset.action){showAgentDetail(agBtn.dataset.agent);return}
     const reg=e.target.closest('#login-register-link');if(reg){e.preventDefault();const f=$('#login-form');if(f){f.dataset.mode='register';f.querySelector('h3').textContent='Create an account';f.querySelector('button[type=submit]').textContent='Create account'}return}
     const actEl=e.target.closest('[data-action]');const act=actEl?.dataset.action;if(!act)return;
     try{
