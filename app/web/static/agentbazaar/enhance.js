@@ -132,20 +132,23 @@
     if (!id) return;
     const body = panel.querySelector('.panel-body');
     if (!body) return;
-    let host = body.querySelector('[data-enh-dash="' + id + '"]');
-    if (host) return;
+    /* Render once per task. The old guard looked for an attribute the host
+       never had, so every page mutation rebuilt the card. That replaced the
+       chips under the pointer and a real click sent nothing. */
+    if (body.querySelector('.enh-dash-host[data-enh-dash="' + id + '"] .enh-card')) return;
     try {
       const ins = await getInsights(id);
       if (!body.isConnected) return;
-      host = body.querySelector('.enh-dash-host');
-      if (!host) {
-        host = document.createElement('div');
-        host.className = 'enh-dash-host';
-        const anchor = body.querySelector('.tag-row');
-        if (anchor) body.insertBefore(host, anchor); else body.append(host);
-      }
+      let host = body.querySelector('.enh-dash-host');
+      if (host && host.dataset.enhDash === id && host.querySelector('.enh-card')) return;
+      if (host) host.remove();
+      host = document.createElement('div');
+      host.className = 'enh-dash-host';
+      host.dataset.enhDash = id;
       host.innerHTML = insightsHtml(id, ins, true);
       applyConfidence(host);
+      const anchor = body.querySelector('.tag-row');
+      if (anchor) body.insertBefore(host, anchor); else body.append(host);
     } catch (err) { /* the base answer stays usable if insights fail */ }
   }
 
