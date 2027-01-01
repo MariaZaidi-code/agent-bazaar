@@ -85,6 +85,15 @@ WEATHER_WORDS = re.compile(r"\b(weather|temperature|forecast|rain|raining|hot|co
 HOLIDAY_WORDS = re.compile(r"\b(holiday|holidays|public holiday|national holiday)\b", re.I)
 COUNTRY_WORDS = re.compile(r"\b(population|capital|country|nation|facts?)\b", re.I)
 RESEARCH_WORDS = re.compile(r"\b(paper|papers|research|arxiv|study|studies|literature|publications?)\b", re.I)
+GENERIC_RESEARCH_TOPIC = re.compile(
+    r"^(?:(?:a|an|the|some|any|my|this|that|one|several|various|multiple)\s+)?"
+    r"(?:(?:technical|science|scientific|general|current|recent|latest|new|interesting|"
+    r"relevant|specific|particular|useful|important|random|open)\s+)*"
+    r"(?:topics?|subjects?|areas?|fields?|things?|stuff|something|anything|papers?|"
+    r"research|studies|study|works?|publications?|developments?|advances?|trends?|"
+    r"information|knowledge)$",
+    re.I,
+)
 DOCUMENT_WORDS = re.compile(r"\b(document|uploaded|file|pdf|docx|according to the)\b", re.I)
 SQL_WORDS = re.compile(
     r"\b(students?|enrol(?:l)?(?:ed|ment)?|courses?|gpa|university|database|sql|faculty|programs?|datasets?)\b|\bstructured\s+data\b|\bhow many records\b|\bcount\s+(?:all\s+|the\s+)?records\b",
@@ -1250,7 +1259,6 @@ class TaskPlanner:
         return target.isoformat()
 
     @staticmethod
-    @staticmethod
     def _clean_research_topic(topic: str) -> str:
         cleaned = topic.strip(" .")
         cleaned = re.sub(
@@ -1264,22 +1272,52 @@ class TaskPlanner:
         cleaned = re.sub(r"^(?:three|two|four|five)\s+(?:popular\s+|relevant\s+)?", "", cleaned, flags=re.I)
         return cleaned.strip(" .") or topic.strip(" .")
 
+    @staticmethod
+    def _is_generic_research_topic(topic: str) -> bool:
+        """True for placeholders like 'a technical topic' with no searchable subject."""
+        cleaned = " ".join(str(topic or "").strip(" .").lower().split())
+        cleaned = re.sub(r"^(?:a|an|the|some|any|my|this|that)\s+", "", cleaned).strip()
+        if not cleaned:
+            return True
+        if cleaned in {"it", "the question", "question", "subject", "the subject"}:
+            return True
+        return bool(GENERIC_RESEARCH_TOPIC.match(cleaned))
+
+    @classmethod
+    def research_needs_topic(cls, task: str) -> bool:
+        """True when a research request names no concrete topic to search for."""
+        cleaned = " ".join(task.split())
+        if not cleaned or not RESEARCH_WORDS.search(cleaned) or DOCUMENT_WORDS.search(cleaned):
+            return False
+        # Multi-topic comparisons and project+literature requests carry topics
+        # in their own structured form; let the planner handle them.
+        if re.search(r"\bcompare\b", cleaned, re.I) and re.search(
+            r"\btopics?\s*:|\bvs\.?\b|\bversus\b", cleaned, re.I
+        ):
+            return False
+        if re.search(r"\b(?:projects?|frameworks?)\b", cleaned, re.I) and re.search(
+            r"open[-\s]source|related\s+to|relevant\s+(?:projects?|frameworks?)", cleaned, re.I
+        ):
+            return False
+        return cls._research_topic(cleaned) is None
+
     @classmethod
     def _research_topic(cls, task: str) -> str | None:
         context_match = re.search(r"business context:\s*(.+)$", task, re.I | re.S)
-        generic_topics = {
-            "the topic", "topic", "this topic", "that topic", "it", "the subject", "the question",
-        }
 
-        def _resolve(topic_text: str) -> str:
+        def _resolve(topic_text: str) -> str | None:
             cleaned = cls._clean_research_topic(topic_text)
-            if cleaned.lower() in generic_topics and context_match:
+            if not cls._is_generic_research_topic(cleaned):
+                return cleaned
+            if context_match:
                 context_text = context_match.group(1).strip()
                 inner = cls._research_topic(context_text)
                 if inner:
                     return inner
-                return cls._clean_research_topic(re.split(r"\band\b|[,.;]", context_text)[0])
-            return cleaned
+                fallback = cls._clean_research_topic(re.split(r"\band\b|[,.;]", context_text)[0])
+                if not cls._is_generic_research_topic(fallback):
+                    return fallback
+            return None
 
         # "Research <topic> and ..." — the imperative form has no preposition,
         # and "Research" itself contains the substring "search". Without this
@@ -1305,7 +1343,7 @@ class TaskPlanner:
                     return inner
         match = re.search(r"\b(?:arxiv|search)\s+(?:for\s+)?(.+)", task, re.I)
         if match:
-            return match.group(1).strip(" .")
+            return _resolve(match.group(1).strip(" ."))
         return None
 
     async def _llm_plan(self, task: str, context: str = "") -> list[SubGoal]:

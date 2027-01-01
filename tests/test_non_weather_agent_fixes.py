@@ -436,6 +436,40 @@ def test_document_text_strips_utf8_bom() -> None:
     assert DocumentStore._extract_text("audit.txt", b"\xef\xbb\xbfAgent Bazaar") == "Agent Bazaar"
 
 
+def test_generic_research_request_asks_for_a_specific_topic(services) -> None:
+    prompt = "Research technical topics and report findings with citations."
+    assert services.planner.research_needs_topic(prompt) is True
+    assert services.planner.deterministic_subgoals(prompt) == []
+    result = asyncio.run(services.client.run(prompt))
+    assert result.status.value == "failed", result.answer
+    assert "specific technical topic" in result.answer
+    trace_text = str([event.model_dump(mode="json") for event in result.trace])
+    assert "arxiv-search" not in trace_text
+
+
+def test_research_report_includes_findings_and_citations(services) -> None:
+    result = asyncio.run(
+        services.client.run(
+            "Find recent research papers on vector databases and report findings with citations."
+        )
+    )
+    assert result.status.value == "completed", result.answer
+    assert "research results" in result.answer.lower()
+    assert "findings and citations" in result.answer.lower()
+    assert "Finding:" in result.answer
+    assert "Citations:" in result.answer
+    assert "vector databases" in result.answer
+    assert "arxiv.org" in result.answer
+
+
+def test_arxiv_multiword_query_is_quoted_as_a_phrase() -> None:
+    from app.providers.arxiv_provider import _search_query
+
+    assert _search_query("vector databases") == 'all:"vector databases"'
+    assert _search_query("vector databases", quoted=False) == "all:vector databases"
+    assert _search_query("GraphRAG") == "all:GraphRAG"
+
+
 def test_dataset_analysis_prompts_plan_structured_data(services) -> None:
     prompts = [
         "Analyze the available sample business dataset. Tell me how many records it contains, "

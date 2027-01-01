@@ -9,41 +9,64 @@ from app.providers.http_base import HTTPProvider
 ATOM = {"a": "http://www.w3.org/2005/Atom"}
 
 
+def _search_query(query: str, *, quoted: bool = True) -> str:
+    """Build an arXiv query. Multi-word topics are quoted as a phrase so the
+    result set matches the topic instead of scattered individual words."""
+    cleaned = " ".join(str(query or "").replace('"', " ").split())
+    if not cleaned:
+        return ""
+    if quoted and " " in cleaned:
+        return f'all:"{cleaned}"'
+    return f"all:{cleaned}"
+
+
+def _parse_entries(text: str) -> list[dict[str, Any]]:
+    root = ET.fromstring(text)
+    papers = []
+    for entry in root.findall("a:entry", ATOM):
+        title = " ".join((entry.findtext("a:title", "", ATOM) or "").split())
+        summary = " ".join((entry.findtext("a:summary", "", ATOM) or "").split())
+        published = entry.findtext("a:published", "", ATOM)
+        link = entry.findtext("a:id", "", ATOM)
+        authors = [author.findtext("a:name", "", ATOM) for author in entry.findall("a:author", ATOM)]
+        papers.append(
+            {
+                "title": title,
+                "summary": summary[:700],
+                "url": link,
+                "published": published,
+                "authors": authors,
+            }
+        )
+    return papers
+
+
 class ArxivProvider(HTTPProvider):
     # arXiv asks for at most one request every three seconds; pacing here
     # prevents self-inflicted 429s that used to trip the circuit breaker.
     min_interval_seconds = 3.0
 
     async def execute(self, params: dict[str, Any]) -> dict[str, Any]:
-        query = str(params.get("query", "")).strip()
+        query = " ".join(str(params.get("query", "")).split())
         if not query:
             raise ValueError("query is required")
-        text = await self.get_text(
-            "https://export.arxiv.org/api/query",
-            params={
-                "search_query": f"all:{query}",
-                "start": 0,
-                "max_results": 3,
-                "sortBy": "relevance",
-            },
-        )
-        root = ET.fromstring(text)
-        papers = []
-        for entry in root.findall("a:entry", ATOM):
-            title = " ".join((entry.findtext("a:title", "", ATOM) or "").split())
-            summary = " ".join((entry.findtext("a:summary", "", ATOM) or "").split())
-            published = entry.findtext("a:published", "", ATOM)
-            link = entry.findtext("a:id", "", ATOM)
-            authors = [author.findtext("a:name", "", ATOM) for author in entry.findall("a:author", ATOM)]
-            papers.append(
-                {
-                    "title": title,
-                    "summary": summary[:700],
-                    "url": link,
-                    "published": published,
-                    "authors": authors,
-                }
+
+        async def _fetch(search_query: str) -> list[dict[str, Any]]:
+            text = await self.get_text(
+                "https://export.arxiv.org/api/query",
+                params={
+                    "search_query": search_query,
+                    "start": 0,
+                    "max_results": 3,
+                    "sortBy": "relevance",
+                },
             )
+            return _parse_entries(text)
+
+        papers = await _fetch(_search_query(query))
+        if not papers and " " in query:
+            # A quoted phrase can be too narrow; fall back to the unquoted query.
+            papers = await _fetch(_search_query(query, quoted=False))
         if not papers:
             raise ValueError("arXiv returned no papers")
         return {"papers": papers}

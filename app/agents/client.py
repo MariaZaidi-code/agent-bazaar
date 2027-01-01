@@ -365,10 +365,44 @@ class ClientAgent:
                 alert.model_dump(mode="json"),
             )
 
+        warnings: list[str] = []
+        # A research request without a concrete topic must not be sent to a
+        # paper search as a placeholder phrase: that returns unrelated papers.
+        needs_topic = getattr(self.planner, "research_needs_topic", None)
+        if (
+            not selected_document_ids
+            and callable(needs_topic)
+            and needs_topic(task)
+            and not self.planner.deterministic_subgoals(task)
+        ):
+            answer = (
+                "Please name the specific technical topic you want me to research. "
+                'For example: "Research retrieval augmented generation and report findings with citations." '
+                "I did not call a paper search because a vague topic returns unrelated papers."
+            )
+            warnings.append("Research request needs a specific topic; no search tool was called.")
+            self._trace(
+                task_id,
+                "task_completed",
+                "client",
+                "Task finished with status failed: the research topic is missing.",
+                {"status": "failed", "reason": "missing specific research topic"},
+            )
+            return TaskResult(
+                task_id=task_id,
+                task=task,
+                status=TaskStatus.failed,
+                answer=answer,
+                warnings=warnings,
+                mode=self._mode(),
+                reasoning_mode=reasoning_mode,
+                metrics=metrics,
+                error="Missing specific research topic.",
+                document_context=document_chunks,
+            )
         # Open-ended question with no deterministic tool plan: when a language
         # model is configured, answer directly instead of letting the optional
         # LLM planner turn it into an unrelated tool chain.
-        warnings: list[str] = []
         if (
             not selected_document_ids
             and allowed_tool_ids is None
@@ -2040,7 +2074,7 @@ class ClientAgent:
             warnings.append("Self-review: the task is marked failed although some steps completed.")
         if self.planner.llm.enabled and self.settings.reasoning_mode in {"llm", "hybrid"}:
             summary = "\n".join(
-                f"- {step.tool_id} ({step.capability}): {json.dumps(step.output or {})[:400]}" for step in completed
+                f"- {step.tool_id} ({step.capability}): {json.dumps(step.output or {})[:1800]}" for step in completed
             )
             prompt = (
                 f"Task: {task}\n\nAnswer:\n{answer}\n\nTool results:\n{summary}\n\n"
@@ -2262,20 +2296,73 @@ class ClientAgent:
                     code_lines.append(str(output["summary"]))
                 parts.append("\n".join(code_lines))
             elif capability == "SearchResearchPapers" and "papers" in output:
-                papers = output["papers"]
-                preview = "; ".join(f"{item.get('title')} ({item.get('url')})" for item in papers[:3])
-                parts.append(f"Top research results: {preview}.")
-            elif capability == "SearchResearchPapers" and "works" in output:
-                works = output["works"]
-                preview = "; ".join(
-                    (
-                        f"{item.get('title')} ({item.get('year') or 'n/a'})"
-                        + (f" {item.get('url')}" if item.get("url") else "")
-                    )
-                    for item in works[:3]
-                    if isinstance(item, dict)
+                papers = [
+                    item
+                    for item in (output.get("papers") or [])
+                    if isinstance(item, dict) and str(item.get("title") or "").strip()
+                ]
+                query = " ".join(str((getattr(step, "params", None) or {}).get("query") or "").split())
+                heading = (
+                    f"Top research results for '{query}' (findings and citations):"
+                    if query
+                    else "Top research results (findings and citations):"
                 )
-                parts.append(f"Research works found: {preview or 'No matching works returned.'}")
+                if not papers:
+                    parts.append(f"{heading} no papers were returned.")
+                else:
+                    lines = [heading]
+                    citations: list[str] = []
+                    for index, item in enumerate(papers[:3], start=1):
+                        title = " ".join(str(item.get("title") or "").split())
+                        summary = " ".join(str(item.get("summary") or "").split())
+                        authors = [
+                            " ".join(str(author).split())
+                            for author in (item.get("authors") or [])
+                            if str(author).strip()
+                        ]
+                        published = str(item.get("published") or "").strip()
+                        year = published[:4] if published[:4].isdigit() else ""
+                        url = str(item.get("url") or "").strip()
+                        author_text = ", ".join(authors[:3]) + (" et al." if len(authors) > 3 else "")
+                        meta = "; ".join(part for part in (year, author_text) if part)
+                        lines.append(f"{index}. {title}" + (f" ({meta})" if meta else ""))
+                        if summary:
+                            excerpt = summary[:700].rstrip()
+                            if len(summary) > 700:
+                                excerpt += "..."
+                            lines.append(f"   Finding: {excerpt}")
+                        if url:
+                            lines.append(f"   Source: {url}")
+                        citation = "; ".join(part for part in (author_text, title, year, url) if part)
+                        citations.append(f"[{index}] {citation}")
+                    if citations:
+                        lines.append("Citations:")
+                        lines.extend(citations)
+                    parts.append("\n".join(lines))
+            elif capability == "SearchResearchPapers" and "works" in output:
+                works = [
+                    item
+                    for item in (output.get("works") or [])
+                    if isinstance(item, dict) and str(item.get("title") or "").strip()
+                ]
+                if not works:
+                    parts.append("Research works found: No matching works returned.")
+                else:
+                    lines = ["Research works found (findings and citations):"]
+                    citations = []
+                    for index, item in enumerate(works[:3], start=1):
+                        title = " ".join(str(item.get("title") or "").split())
+                        year = str(item.get("year") or "n/a")
+                        url = str(item.get("url") or "").strip()
+                        lines.append(f"{index}. {title} ({year})")
+                        if item.get("cited_by") is not None:
+                            lines.append(f"   Citations reported by the source: {item.get('cited_by')}")
+                        if url:
+                            lines.append(f"   Source: {url}")
+                        citations.append(f"[{index}] {title} ({year})" + (f"; {url}" if url else ""))
+                    lines.append("Citations:")
+                    lines.extend(citations)
+                    parts.append("\n".join(lines))
             elif capability == "SearchRepositories" and "repositories" in output:
                 repositories = output["repositories"]
                 usable = [item for item in repositories if isinstance(item, dict) and item.get("name")]
