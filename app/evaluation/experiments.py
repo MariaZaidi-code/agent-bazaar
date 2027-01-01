@@ -1,7 +1,12 @@
 """Course-alignment evaluation experiments: repeated trials, uncertainty, sensitivity, calibration."""
 from __future__ import annotations
-import math, random, statistics
-from typing import Any, Callable
+
+import math
+import random
+import statistics
+from collections.abc import Callable
+from typing import Any
+
 
 def mean_std_ci(values: list[float], confidence: float = 0.95) -> dict[str, float|int|None]:
     n=len(values)

@@ -4,8 +4,9 @@ Models local agent interactions that produce emergent global consensus/resource 
 This is an educational ABM companion to AgentBazaar's operational MAS.
 """
 from __future__ import annotations
-from dataclasses import dataclass
+
 import random
+
 try:
     import mesa
 except Exception:  # optional dependency

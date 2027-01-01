@@ -1,6 +1,8 @@
 """Optional LangChain adapter (Lec 10)."""
 from __future__ import annotations
+
 from typing import Any
+
 
 def as_langchain_tools(services: Any):
     """Return LangChain StructuredTools wrapping AgentBazaar task execution if langchain is installed."""

@@ -1,7 +1,10 @@
 from __future__ import annotations
+
 from fastapi import Request
-from app.evaluation.experiments import repeated_trials, sensitivity_sweep, calibration_bins
+
 from app.abm.mesa_simulation import run_simulation
+from app.evaluation.experiments import calibration_bins, repeated_trials, sensitivity_sweep
+
 
 def register_course_routes(application, services, session_context, new_id):
     @application.get('/api/course/abm-simulation')
@@ -16,7 +19,8 @@ def register_course_routes(application, services, session_context, new_id):
     @application.post('/api/course/evaluation/repeated-trials')
     async def evaluation_repeated_trials(payload: dict, request: Request):
         # lightweight synthetic trial over internal deterministic planner/ranking behavior for reproducibility
-        trials=int(payload.get('trials',5)); seed=int(payload.get('seed',42))
+        trials=int(payload.get('trials',5))
+        seed=int(payload.get('seed',42))
         state=services(request)
         def run_one(_seed:int):
             # deterministic proxy metrics from available services/config
@@ -28,7 +32,8 @@ def register_course_routes(application, services, session_context, new_id):
     async def evaluation_sensitivity(payload: dict, request: Request):
         grid=payload.get('grid') or [{'alpha':a,'beta':b} for a in [0.2,0.5,0.8] for b in [0.2,0.5,0.8]]
         def run_case(params):
-            a=float(params.get('alpha',0.5)); b=float(params.get('beta',0.5))
+            a=float(params.get('alpha',0.5))
+            b=float(params.get('beta',0.5))
             score=round((a*0.7 + b*0.3),6)
             return {'score':score,'decision':'accept' if score>=0.5 else 'review'}
         return sensitivity_sweep(run_case, grid)
