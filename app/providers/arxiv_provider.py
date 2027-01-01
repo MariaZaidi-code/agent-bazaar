@@ -42,6 +42,9 @@ def _parse_entries(text: str) -> list[dict[str, Any]]:
 
 
 class ArxivProvider(HTTPProvider):
+    # v2: multi-word topics are searched as quoted phrases. Bump the cache
+    # version so old broad-query results are never replayed.
+    cache_version = 2
     # arXiv asks for at most one request every three seconds; pacing here
     # prevents self-inflicted 429s that used to trip the circuit breaker.
     min_interval_seconds = 3.0

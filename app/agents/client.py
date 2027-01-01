@@ -2073,8 +2073,24 @@ class ClientAgent:
         if status == TaskStatus.failed and completed:
             warnings.append("Self-review: the task is marked failed although some steps completed.")
         if self.planner.llm.enabled and self.settings.reasoning_mode in {"llm", "hybrid"}:
+            def _review_text(step: Any) -> str:
+                output = step.output or {}
+                if step.capability == "SearchResearchPapers":
+                    papers = output.get("papers") or output.get("works") or []
+                    rows = []
+                    for item in papers[:5]:
+                        if not isinstance(item, dict):
+                            continue
+                        summary_text = " ".join(str(item.get("summary") or "").split())[:700]
+                        rows.append(
+                            f"{item.get('title')} | {item.get('url') or ''} | {summary_text}"
+                        )
+                    if rows:
+                        return " ; ".join(rows)
+                return json.dumps(output, default=str)[:1800]
+
             summary = "\n".join(
-                f"- {step.tool_id} ({step.capability}): {json.dumps(step.output or {})[:1800]}" for step in completed
+                f"- {step.tool_id} ({step.capability}): {_review_text(step)}" for step in completed
             )
             prompt = (
                 f"Task: {task}\n\nAnswer:\n{answer}\n\nTool results:\n{summary}\n\n"
