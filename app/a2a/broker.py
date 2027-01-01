@@ -32,7 +32,8 @@ class Broker:
     def route(self, task: A2ATask) -> A2AMessage:
         """Route a task to a named agent; return a result/error A2A message."""
         inbound = A2AMessage(
-            kind="task", sender=task.sender, recipient=task.recipient, task_id=task.id, payload=task.payload
+            kind="task", performative="REQUEST", sender=task.sender, recipient=task.recipient,
+            task_id=task.id, conversation_id=task.id, payload=task.payload,
         )
         self._record(inbound)
         target = task.recipient
@@ -40,22 +41,18 @@ class Broker:
             target = self._route_by_capability(task.capability)
         if target is None:
             msg = A2AMessage(
-                kind="error", sender="broker", recipient=task.sender, task_id=task.id,
-                correlation_id=inbound.id, payload={"error": f"no agent for capability {task.capability!r}"},
+                kind="error", performative="REFUSE", sender="broker", recipient=task.sender, task_id=task.id,
+                correlation_id=inbound.id, conversation_id=task.id, in_reply_to=inbound.id,
+                payload={"error": f"no agent for capability {task.capability!r}"},
             )
             self._record(msg)
             return msg
         handoff = A2AMessage(
-            kind="handoff",
-            sender=task.sender,
-            recipient=target,
-            task_id=task.id,
-            correlation_id=inbound.id,
-            payload={
-                "capability": task.capability,
-                "payload": task.payload,
-                "persisted": True,
-            },
+            kind="handoff", performative="REQUEST",
+            sender=task.sender, recipient=target, task_id=task.id,
+            correlation_id=inbound.id, conversation_id=task.id, in_reply_to=inbound.id,
+            protocol="agentbazaar-a2a/fipa-lite-v1",
+            payload={"capability": task.capability, "payload": task.payload, "persisted": True, "speech_act": "delegate"},
         )
         self._record(handoff)
         try:
@@ -67,19 +64,19 @@ class Broker:
                 # collaboration result: surface it as an explicit A2A error so
                 # a coordinator never counts a failed handoff as completed.
                 msg = A2AMessage(
-                    kind="error", sender=target, recipient=task.sender, task_id=task.id,
-                    correlation_id=inbound.id,
+                    kind="error", performative="FAILURE", sender=target, recipient=task.sender, task_id=task.id,
+                    correlation_id=inbound.id, conversation_id=task.id, in_reply_to=inbound.id,
                     payload={
                         "error": str(inner.get("answer") or inner.get("error") or "Specialist task failed."),
                         "result": inner,
                     },
                 )
             else:
-                msg = A2AMessage(kind="result", sender=target, recipient=task.sender, task_id=task.id,
-                                 correlation_id=inbound.id, payload=result)
+                msg = A2AMessage(kind="result", performative="INFORM", sender=target, recipient=task.sender, task_id=task.id,
+                                 correlation_id=inbound.id, conversation_id=task.id, in_reply_to=inbound.id, payload=result)
         except Exception as exc:  # noqa: BLE001 - boundary; error is explicit, not fake success
-            msg = A2AMessage(kind="error", sender=target, recipient=task.sender, task_id=task.id,
-                             correlation_id=inbound.id, payload={"error": str(exc)})
+            msg = A2AMessage(kind="error", performative="FAILURE", sender=target, recipient=task.sender, task_id=task.id,
+                             correlation_id=inbound.id, conversation_id=task.id, in_reply_to=inbound.id, payload={"error": str(exc)})
         self._record(msg)
         return msg
 

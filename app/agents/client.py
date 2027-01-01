@@ -418,8 +418,17 @@ class ClientAgent:
 
         plan_started = time.perf_counter()
         try:
+            reasoning_pattern = getattr(getattr(self,'settings',None),'reasoning_pattern','react')
+            if getattr(getattr(self,'settings',None),'guardrails_enabled',True):
+                try:
+                    from app.guardrails import check_user_input
+                    gr=check_user_input(task)
+                    if not gr.ok:
+                        return TaskResult(task_id=task_id, task=task, status=TaskStatus.failed, subgoals=[], candidate_lists=[], plan=ExecutionPlan(plan_id=new_id('plan'), task_id=task_id, steps=[]), warnings=warnings+['Guardrail blocked input: '+', '.join(gr.reasons)], answer='Input blocked by guardrails.', mode='none', reasoning_mode=reasoning_mode, metrics=metrics, error='guardrail_blocked', document_context=document_chunks)
+                except Exception:
+                    pass
             subgoals, warnings = await self.planner.decompose(
-                task, correlation_id=task_id, reasoning_mode=reasoning_mode, context=context
+                task, correlation_id=task_id, reasoning_mode=reasoning_mode, context=context, reasoning_pattern=reasoning_pattern
             )
         except ValueError as exc:
             # Out-of-domain requests ("find the best tool to analyze trends")
@@ -738,6 +747,12 @@ class ClientAgent:
             reflection,
         )
         result.metrics.total_ms = round((time.perf_counter() - started) * 1000, 2)
+        try:
+            cpk = float(getattr(getattr(self,'settings',None),'cost_per_1k_tokens_usd',0.0) or 0.0)
+            result.metrics.estimated_cost_usd = round((result.metrics.tokens/1000.0)*cpk, 8)
+            result.metrics.reasoning_pattern = str(getattr(getattr(self,'settings',None),'reasoning_pattern','react'))
+        except Exception:
+            pass
         self._trace(
             task_id,
             "task_completed",

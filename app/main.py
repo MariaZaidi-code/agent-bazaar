@@ -523,6 +523,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from app.routers.a2a import register_a2a_routes
 
         register_a2a_routes(application)
+
+        # Course-alignment routes (ABM simulation, evaluation experiments)
+        try:
+            from app.routers.course_alignment import register_course_routes
+            register_course_routes(application, services, session_context, new_id)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Course alignment routes failed to register")
+
         # Official A2A Python SDK mount (adapter over the same Broker; the
         # legacy Phase-9 transport above remains the compatibility surface).
         try:
@@ -548,7 +557,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         application.state.gateway_store = gateway_store
         application.state.gateway_hub = gateway_hub
         register_gateway_routes(application, gateway_store, gateway_hub)
-        application.state.rate_limiter = RateLimiter(services.settings.rate_limit_per_minute)
         try:
             yield
         finally:

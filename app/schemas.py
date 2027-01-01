@@ -335,6 +335,8 @@ class TaskMetrics(BaseModel):
     execution_ms: float = 0.0
     substitution_ms: float = 0.0
     tokens: int = 0
+    estimated_cost_usd: float = 0.0
+    reasoning_pattern: str = "react"
 
 
 class TaskResult(BaseModel):

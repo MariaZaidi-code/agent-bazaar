@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     llm_model: str = "meta-llama/llama-3.3-70b-instruct:free"
     llm_timeout_seconds: float = 45.0
     reasoning_mode: str = "hybrid"
+    reasoning_pattern: str = "react"  # react|cot|tot
+    guardrails_enabled: bool = True
+    cost_per_1k_tokens_usd: float = 0.0
     require_approval: bool = False
     ranking_top_k: int = 8
     graph_expansion: int = 3

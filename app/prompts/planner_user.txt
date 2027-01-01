@@ -1,0 +1,5 @@
+Task: {task}
+Reasoning pattern: {pattern}
+Available capabilities (JSON): {capabilities}
+Context: {context}
+Return JSON: {"reasoning_pattern":"...","thought":"short rationale","alternatives":[...],"subgoals":[{"capability":"...","description":"...","intent":"...","slots":{},"depends_on":[],"branch":"..."}]}
