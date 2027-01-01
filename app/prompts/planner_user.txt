@@ -2,4 +2,4 @@ Task: {task}
 Reasoning pattern: {pattern}
 Available capabilities (JSON): {capabilities}
 Context: {context}
-Return JSON: {"reasoning_pattern":"...","thought":"short rationale","alternatives":[...],"subgoals":[{"capability":"...","description":"...","intent":"...","slots":{},"depends_on":[],"branch":"..."}]}
+Return JSON: {"reasoning_pattern":"{pattern}","thought":"short rationale","alternatives":["optional candidate decomposition"],"subgoals":[{"capability":"...","description":"...","intent":"...","slots":{},"depends_on":[],"branch":"..."}]}

@@ -192,6 +192,7 @@ class ClientAgent:
         document_id: str | None = None,
         document_ids: Sequence[str] | None = None,
         reasoning_mode: str | None = None,
+        reasoning_pattern: str | None = None,
         approved: bool = False,
         allowed_tool_ids: Sequence[str] | None = None,
         follow_up_result: TaskResult | None = None,
@@ -202,6 +203,14 @@ class ClientAgent:
         started = time.perf_counter()
         _tok0 = int(getattr(self.planner.llm, "tokens_total", 0) or 0)
         reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
+        reasoning_pattern = getattr(getattr(self, 'settings', None), 'reasoning_pattern', 'react') if reasoning_pattern is None else reasoning_pattern
+        try:
+            from app.reasoning import normalize_pattern
+            reasoning_pattern = normalize_pattern(reasoning_pattern, 'react')
+        except Exception:
+            reasoning_pattern = (reasoning_pattern or 'react')
+        reasoning_meta: dict[str, Any] = {"requested_pattern": reasoning_pattern, "pattern": reasoning_pattern, "mode": reasoning_mode, "planner": "not_used"}
+        metrics.reasoning_pattern = reasoning_pattern
         selected_document_ids = list(dict.fromkeys(str(item) for item in (document_ids or []) if str(item)))
         if document_id and document_id not in selected_document_ids:
             selected_document_ids.append(document_id)
@@ -225,6 +234,7 @@ class ClientAgent:
                 started,
                 document_ids=selected_document_ids,
                 reasoning_mode=reasoning_mode,
+                reasoning_pattern=reasoning_pattern,
                 approved=approved,
                 allowed_tool_ids=allowed_tool_ids,
                 follow_up_result=follow_up_result,
@@ -254,6 +264,19 @@ class ClientAgent:
         result.duration_ms = round((time.perf_counter() - started) * 1000, 2)
         # Real provider usage for this run (0 when the LLM is disabled/offline).
         result.metrics.tokens = max(0, int(getattr(self.planner.llm, "tokens_total", 0) or 0) - _tok0)
+        # Ensure reasoning metadata is always visible for review/comparison.
+        rp = reasoning_pattern or getattr(getattr(self,'settings',None),'reasoning_pattern','react')
+        try:
+            from app.reasoning import normalize_pattern
+            rp = normalize_pattern(rp)
+        except Exception:
+            pass
+        if not getattr(result, 'reasoning_pattern', None) or result.reasoning_pattern == 'react':
+            result.reasoning_pattern = rp
+        if not result.metrics.reasoning_pattern or result.metrics.reasoning_pattern == 'react':
+            result.metrics.reasoning_pattern = rp
+        if not getattr(result, 'reasoning_trace', None):
+            result.reasoning_trace = {'pattern': rp, 'mode': reasoning_mode, 'planner': 'n/a'}
         self.traces.save_result(result)
         return result
 
@@ -265,12 +288,21 @@ class ClientAgent:
         document_id: str | None = None,
         document_ids: Sequence[str] | None = None,
         reasoning_mode: str | None = None,
+        reasoning_pattern: str | None = None,
         approved: bool = False,
         allowed_tool_ids: Sequence[str] | None = None,
         follow_up_result: TaskResult | None = None,
         context: str = "",
     ) -> TaskResult:
         reasoning_mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
+        reasoning_pattern = getattr(getattr(self, 'settings', None), 'reasoning_pattern', 'react') if reasoning_pattern is None else reasoning_pattern
+        try:
+            from app.reasoning import normalize_pattern
+            reasoning_pattern = normalize_pattern(reasoning_pattern, 'react')
+        except Exception:
+            reasoning_pattern = (reasoning_pattern or 'react')
+        reasoning_meta: dict[str, Any] = {"requested_pattern": reasoning_pattern, "pattern": reasoning_pattern, "mode": reasoning_mode, "planner": "not_used"}
+        metrics.reasoning_pattern = reasoning_pattern
         selected_document_ids = list(dict.fromkeys(str(item) for item in (document_ids or []) if str(item)))
         if document_id and document_id not in selected_document_ids:
             selected_document_ids.append(document_id)
@@ -312,7 +344,7 @@ class ClientAgent:
         )
         # Follow-ups that ask to summarize/compare/explain/recommend from the
         # previous execution are answered directly from its persisted step
-        # outputs — no new tool calls, no fabricated context. Other
+        # outputs ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â no new tool calls, no fabricated context. Other
         # follow-ups fall through to normal decomposition of the new request.
         if follow_up_result is not None:
             followup_answer = self._followup_answer(task, follow_up_result)
@@ -417,23 +449,37 @@ class ClientAgent:
                     return direct_first
 
         plan_started = time.perf_counter()
+        reasoning_pattern = getattr(getattr(self, 'settings', None), 'reasoning_pattern', 'react')
+        reasoning_meta: dict[str, Any] = {"requested_pattern": reasoning_pattern, "pattern": reasoning_pattern, "mode": reasoning_mode}
         try:
-            reasoning_pattern = getattr(getattr(self,'settings',None),'reasoning_pattern','react')
+            from app.reasoning import normalize_pattern
+            reasoning_pattern = normalize_pattern(reasoning_pattern, 'react')
+        except Exception:
+            pass
+        try:
             if getattr(getattr(self,'settings',None),'guardrails_enabled',True):
                 try:
                     from app.guardrails import check_user_input
                     gr=check_user_input(task)
                     if not gr.ok:
-                        return TaskResult(task_id=task_id, task=task, status=TaskStatus.failed, subgoals=[], candidate_lists=[], plan=ExecutionPlan(plan_id=new_id('plan'), task_id=task_id, steps=[]), warnings=warnings+['Guardrail blocked input: '+', '.join(gr.reasons)], answer='Input blocked by guardrails.', mode='none', reasoning_mode=reasoning_mode, metrics=metrics, error='guardrail_blocked', document_context=document_chunks)
+                        return TaskResult(task_id=task_id, task=task, status=TaskStatus.failed, subgoals=[], candidate_lists=[], plan=ExecutionPlan(plan_id=new_id('plan'), task_id=task_id, steps=[]), warnings=warnings+['Guardrail blocked input: '+', '.join(gr.reasons)], answer='Input blocked by guardrails.', mode='none', reasoning_mode=reasoning_mode, reasoning_pattern=reasoning_pattern, reasoning_trace={"pattern": reasoning_pattern, "blocked_by":"guardrails","reasons":gr.reasons}, metrics=metrics, error='guardrail_blocked', document_context=document_chunks)
                 except Exception:
                     pass
-            subgoals, warnings = await self.planner.decompose(
-                task, correlation_id=task_id, reasoning_mode=reasoning_mode, context=context, reasoning_pattern=reasoning_pattern
-            )
+            if hasattr(self.planner, 'decompose_with_meta'):
+                subgoals, warnings, reasoning_meta = await self.planner.decompose_with_meta(
+                    task, correlation_id=task_id, reasoning_mode=reasoning_mode, context=context, reasoning_pattern=reasoning_pattern
+                )
+            else:
+                subgoals, warnings = await self.planner.decompose(
+                    task, correlation_id=task_id, reasoning_mode=reasoning_mode, context=context, reasoning_pattern=reasoning_pattern
+                )
+                reasoning_meta = {"pattern": reasoning_pattern, "mode": reasoning_mode, "planner":"legacy"}
+            metrics.reasoning_pattern = reasoning_meta.get('pattern', reasoning_pattern)
+            self._trace(task_id, "reasoning_strategy", "planner", f"Reasoning pattern selected: {metrics.reasoning_pattern}.", {"reasoning": {k:v for k,v in reasoning_meta.items() if k not in ('prompt','system_prompt')}})
         except ValueError as exc:
             # Out-of-domain requests ("find the best tool to analyze trends")
             # have no deterministic decomposition. Instead of failing, answer
-            # with ranked capability candidates from ontology retrieval —
+            # with ranked capability candidates from ontology retrieval ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â
             # discovery is a completed outcome; fabrication would not be.
             if "could not decompose" not in str(exc):
                 raise
@@ -660,17 +706,17 @@ class ClientAgent:
             failure_lines.append("Nothing was executed.")
             if re.search(r"\btransform\b", task, re.I) and not re.search(r"`[^`]+`|:\s*\S*[,\n]", task, re.S):
                 failure_lines.append(
-                    "Missing information: the CSV/JSON data itself — paste it after a colon "
+                    "Missing information: the CSV/JSON data itself ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â paste it after a colon "
                     "or in backticks, e.g. \"Transform this CSV: a,b\\n1,2\\n1,2\"."
                 )
             failure_lines.extend(
                 [
-                    "Recovery — try one of these:",
-                    "• Include the actual data (CSV/JSON after a colon or in backticks).",
-                    "• Use an executable task shape, e.g. \"Count students by program in the "
+                    "Recovery ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â try one of these:",
+                    "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Include the actual data (CSV/JSON after a colon or in backticks).",
+                    "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Use an executable task shape, e.g. \"Count students by program in the "
                     "university database\", \"Find research papers about <topic>\", "
                     "\"What's the forecast for <city> tomorrow?\".",
-                    "• Install a specialist from Agent Marketplace or connect an API in API "
+                    "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Install a specialist from Agent Marketplace or connect an API in API "
                     "Marketplace to add a capability, then run the request again.",
                 ]
             )
@@ -750,7 +796,10 @@ class ClientAgent:
         try:
             cpk = float(getattr(getattr(self,'settings',None),'cost_per_1k_tokens_usd',0.0) or 0.0)
             result.metrics.estimated_cost_usd = round((result.metrics.tokens/1000.0)*cpk, 8)
-            result.metrics.reasoning_pattern = str(getattr(getattr(self,'settings',None),'reasoning_pattern','react'))
+            result.metrics.reasoning_pattern = reasoning_pattern
+            result.reasoning_pattern = reasoning_pattern
+            if isinstance(reasoning_meta, dict):
+                result.reasoning_trace = reasoning_meta
         except Exception:
             pass
         self._trace(
@@ -1877,7 +1926,7 @@ class ClientAgent:
 
     @staticmethod
     def _slot_key_for(subgoal: SubGoal, item: Any) -> str | None:
-        """The slot key that supplies ``item`` — or ``None`` when absent.
+        """The slot key that supplies ``item`` ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â or ``None`` when absent.
 
         Accepts both slot-key styles the LLM may emit for the same value:
         tool-input names (``asset``) and concept names (``CryptoAsset``),
@@ -2097,9 +2146,7 @@ class ClientAgent:
                         if not isinstance(item, dict):
                             continue
                         summary_text = " ".join(str(item.get("summary") or "").split())[:700]
-                        rows.append(
-                            f"{item.get('title')} | {item.get('url') or ''} | {summary_text}"
-                        )
+                        rows.append(f"{item.get('title')} | {item.get('url') or ''} | {summary_text}")
                     if rows:
                         return " ; ".join(rows)
                 return json.dumps(output, default=str)[:1800]
@@ -2107,23 +2154,24 @@ class ClientAgent:
             summary = "\n".join(
                 f"- {step.tool_id} ({step.capability}): {_review_text(step)}" for step in completed
             )
-            prompt = (
-                f"Task: {task}\n\nAnswer:\n{answer}\n\nTool results:\n{summary}\n\n"
-                "Reply with OK if the answer is supported by the tool results. "
-                "Otherwise reply with one short sentence describing the problem."
-            )
-            review = await self.planner.llm.complete(
-                prompt,
-                system=(
-                    "You are a careful reviewer. Check that the answer only uses the provided tool results. Be brief."
-                ),
-                max_tokens=160,
-            )
+            pattern = getattr(getattr(self,'settings',None),'reasoning_pattern','react')
+            try:
+                from app.reasoning import reflection_prompts, normalize_pattern
+                pattern = normalize_pattern(pattern)
+                system, prompt = reflection_prompts(task=task, answer=answer, tool_results=summary, pattern=pattern)
+            except Exception:
+                system = "You are a careful reviewer. Check that the answer only uses the provided tool results. Be brief."
+                prompt = (f"Task: {task}\n\nAnswer:\n{answer}\n\nTool results:\n{summary}\n\nReply with OK if supported, else one short issue.")
+            review = await self.planner.llm.complete(prompt, system=system, json_mode=True, max_tokens=180)
+            checks["reasoning_pattern"] = pattern
             if review.ok:
-                verdict = review.text.strip()
-                checks["llm_review"] = verdict[:300]
-                if verdict and not verdict.upper().startswith("OK"):
-                    warnings.append(f"Self-review: {verdict[:240]}")
+                verdict_obj = self.planner.llm.parse_json_object(review.text) or {}
+                verdict = str(verdict_obj.get('verdict') or review.text).strip()
+                issue = str(verdict_obj.get('issue') or '').strip()
+                checks["llm_review"] = (issue or verdict)[:300]
+                checks["reflection"] = {"pattern": pattern, "verdict": verdict[:40], "issue": issue[:240], "confidence": verdict_obj.get('confidence')}
+                if verdict.lower() not in {"ok", "pass", "supported"} and (issue or (verdict and not verdict.upper().startswith("OK"))):
+                    warnings.append(f"Self-review ({pattern}): {(issue or verdict)[:240]}")
             else:
                 checks["llm_review"] = f"failed: {(review.error or 'unknown error')[:200]}"
         return warnings, {"checks": checks, "warnings": warnings}
@@ -2155,7 +2203,7 @@ class ClientAgent:
             basis += f", description/name matches your criteria ({', '.join(matched[:5])})"
         url = best.get("url") or f"https://github.com/{best.get('name')}"
         return (
-            f"Recommendation: {best.get('name')} ({url}) — ranked first from the retrieved "
+            f"Recommendation: {best.get('name')} ({url}) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ranked first from the retrieved "
             f"repositories by {basis}. This is based on returned repository metadata only, "
             "not a hands-on evaluation."
         )
@@ -2404,7 +2452,7 @@ class ClientAgent:
                         lang = f", language {item['language']}" if item.get("language") else ""
                         desc = (item.get("description") or "No description returned.").strip()
                         lines.append(
-                            f"{index}. {item.get('name')} ({item.get('stars', 0)} stars){lang} — {desc} — {url}"
+                            f"{index}. {item.get('name')} ({item.get('stars', 0)} stars){lang} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â {desc} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â {url}"
                         )
                     if re.search(r"\b(recommend|best|suitable|compare|comparison)\b", task, re.I):
                         rec = self._recommend_repository(usable, task)
@@ -2481,7 +2529,7 @@ class ClientAgent:
                             max_rev = max(float(r.get("total_revenue") or 0) for r in month_rows) or 1.0
                             for mrow in month_rows:
                                 rev = float(mrow.get("total_revenue") or 0)
-                                bar = "█" * max(1, round(24 * rev / max_rev))
+                                bar = "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Ãƒâ€¹Ã¢â‚¬Â " * max(1, round(24 * rev / max_rev))
                                 sales_lines.append(f"  {str(mrow.get('label'))[7:]} {rev:.2f} {bar}")
                             first_rev = float(month_rows[0].get("total_revenue") or 0)
                             last_rev = float(month_rows[-1].get("total_revenue") or 0)
@@ -2582,7 +2630,7 @@ class ClientAgent:
                         parts.append(
                             f"Across {int(only.get('records') or 0)} sales records "
                             f"({int(only.get('units') or 0)} units sold), total revenue was "
-                            f"{float(only.get('total_revenue') or 0):,.2f} — an average of "
+                            f"{float(only.get('total_revenue') or 0):,.2f} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â an average of "
                             f"{float(only.get('avg_revenue') or 0):,.2f} per record."
                         )
                         parts.append(
@@ -2780,7 +2828,7 @@ class ClientAgent:
             else:
                 # Generic fallback for capabilities without a dedicated
                 # template (e.g. GetQuote, converted API operations): surface
-                # the step's own primary text value verbatim — never invent.
+                # the step's own primary text value verbatim ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â never invent.
                 text_value = ""
                 for key in ("quote", "advice", "text", "content", "answer", "result", "value"):
                     candidate = output.get(key)
@@ -2824,7 +2872,7 @@ class ClientAgent:
                 )
                 analysis = (
                     f"Analysis of the retrieved papers: {len(paper_items)} works spanning "
-                    f"{min(years)}–{newest_year} ({recent_count} from the most recent years of the retrieved set)"
+                    f"{min(years)}ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ{newest_year} ({recent_count} from the most recent years of the retrieved set)"
                 )
                 if top_terms:
                     analysis += f"; recurring title terms: {', '.join(top_terms)}"
@@ -2844,7 +2892,7 @@ class ClientAgent:
             usable_repos = [r for r in repo_items if isinstance(r, dict) and r.get("name")]
             for item in usable_repos[:3]:
                 url = item.get("url") or f"https://github.com/{item.get('name')}"
-                lines.append(f"- Repository {item.get('name')} ({item.get('stars', 0)} stars) — {url}")
+                lines.append(f"- Repository {item.get('name')} ({item.get('stars', 0)} stars) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â {url}")
             work_items = evidence.get("SearchResearchPapers", {}).get("works") or []
             for item in [w for w in work_items if isinstance(w, dict)][:3]:
                 lines.append(f"- Research: {item.get('title')} ({item.get('year') or 'n/a'})")
@@ -3424,13 +3472,13 @@ class ClientAgent:
         top_haystack = f"{top_tool.id} {top_tool.name} {top_tool.capability} {top_tool.search_text}".lower()
         strong_match = any(token in top_haystack for token in query_tokens)
         lines = [
-            "I couldn't execute this request yet — no valid execution plan "
+            "I couldn't execute this request yet ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â no valid execution plan "
             "matched, so nothing was run.",
         ]
         if strong_match:
             lines.append(
                 f"Why: the closest capability ({top_tool.capability} via {top_tool.name}) matches "
-                "your wording, but a vocabulary match is not an executable plan — required inputs "
+                "your wording, but a vocabulary match is not an executable plan ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â required inputs "
                 "were missing or no eligible tool could run it, so I did not fake a result."
             )
         else:
@@ -3438,11 +3486,11 @@ class ClientAgent:
                 "Why: none of the registered capabilities actually covers this request. "
                 "Ontology similarity is not proof that a tool can execute it, so I did not run "
                 f"an unrelated tool (closest seen: {top_tool.capability} via {top_tool.name} "
-                "— not executed)."
+                "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â not executed)."
             )
         if re.search(r"\btransform\b", task, re.I) and not re.search(r"`[^`]+`|:\s*\S*[,\n]", task, re.S):
             lines.append(
-                "Missing information: the CSV/JSON data itself — paste it after a colon "
+                "Missing information: the CSV/JSON data itself ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â paste it after a colon "
                 "or in backticks, e.g. \"Transform this CSV: a,b\\n1,2\\n1,2\"."
             )
         required_inputs = [
@@ -3450,30 +3498,30 @@ class ClientAgent:
         ]
         if required_inputs and strong_match:
             lines.append(
-                f"Top match requires: {', '.join(required_inputs)} — provide those values "
+                f"Top match requires: {', '.join(required_inputs)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â provide those values "
                 "in your request and I can execute it for real."
             )
         list_header = (
-            "Closest matching capabilities from the registry (ranked by ontology retrieval) — not executed:"
+            "Closest matching capabilities from the registry (ranked by ontology retrieval) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â not executed:"
             if strong_match
-            else "Weak vocabulary matches from the registry — NOT executed and likely not what you need:"
+            else "Weak vocabulary matches from the registry ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â NOT executed and likely not what you need:"
         )
         lines.append(list_header)
         for index, (tool, score, reasons) in enumerate(hits, 1):
             reason_text = "; ".join(str(r) for r in (reasons or [])[:2])
-            suffix = f" — {reason_text}" if reason_text else ""
+            suffix = f" ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â {reason_text}" if reason_text else ""
             lines.append(
-                f"{index}. {tool.name} ({tool.id}) — capability {tool.capability} "
-                f"via {tool.provider_id} · relevance {float(score):.2f}{suffix}"
+                f"{index}. {tool.name} ({tool.id}) ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â capability {tool.capability} "
+                f"via {tool.provider_id} ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· relevance {float(score):.2f}{suffix}"
             )
         lines.extend(
             [
-                "Recovery — pick any of these and I will execute for real:",
-                "• Include the actual data in your request (CSV/JSON after a colon or in backticks).",
-                "• Use an executable task shape, e.g. \"Count students by program in the university "
-                "database\", \"Find research papers about <topic>\", \"Transform this CSV: …\", "
+                "Recovery ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â pick any of these and I will execute for real:",
+                "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Include the actual data in your request (CSV/JSON after a colon or in backticks).",
+                "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Use an executable task shape, e.g. \"Count students by program in the university "
+                "database\", \"Find research papers about <topic>\", \"Transform this CSV: ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦\", "
                 "\"What's the forecast for <city> tomorrow?\".",
-                "• Need a new capability? Install a specialist from Agent Marketplace or connect "
+                "ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Need a new capability? Install a specialist from Agent Marketplace or connect "
                 "an API in API Marketplace, then run the request again.",
             ]
         )

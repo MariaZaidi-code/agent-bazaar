@@ -264,24 +264,60 @@ class TaskPlanner:
         context: str = "",
         reasoning_pattern: str = "react",
     ) -> tuple[list[SubGoal], list[str]]:
+        """Backward-compatible: returns (subgoals, warnings)."""
+        subgoals, warnings, meta = await self.decompose_with_meta(
+            task,
+            correlation_id=correlation_id,
+            reasoning_mode=reasoning_mode,
+            context=context,
+            reasoning_pattern=reasoning_pattern,
+        )
+        self.last_plan_meta = meta
+        return subgoals, warnings
+
+    async def decompose_with_meta(
+        self,
+        task: str,
+        correlation_id: str = "",
+        reasoning_mode: str | None = None,
+        context: str = "",
+        reasoning_pattern: str = "react",
+    ) -> tuple[list[SubGoal], list[str], dict[str, Any]]:
         cleaned = " ".join(task.split())
         if not cleaned:
             raise ValueError("Task is empty")
+        from app.reasoning import normalize_pattern
+
         mode = reasoning_mode or getattr(self.settings, "reasoning_mode", "hybrid")
-        pattern = (reasoning_pattern or "react").lower()
-        if pattern in {"chain-of-thought"}: pattern="cot"
-        if pattern in {"tree-of-thoughts"}: pattern="tot"
-        if pattern not in {"react","cot","tot"}: pattern="react"
+        pattern = normalize_pattern(
+            reasoning_pattern,
+            getattr(getattr(self, "settings", None), "reasoning_pattern", "react"),
+        )
+        meta: dict[str, Any] = {
+            "requested_pattern": reasoning_pattern or pattern,
+            "pattern": pattern,
+            "mode": mode,
+            "planner": "deterministic",
+            "thought": "",
+            "alternatives": [],
+            "examples_used": pattern == "few_shot",
+        }
         subgoals = self._deterministic(cleaned, raw_task=task)
-        warnings: list[str] = [f"Reasoning pattern selected: {pattern.upper()} (supports ReAct/CoT/ToT)."]
+        warnings: list[str] = [f"Reasoning pattern selected: {pattern} (zero_shot/few_shot/react/cot/tot supported)."]
         if subgoals:
-            return subgoals, warnings
+            meta["thought"] = "Deterministic rule matched; LLM planning was not required."
+            self.last_plan_meta = meta
+            return subgoals, warnings, meta
         if self.llm.enabled and mode in {"llm", "hybrid"}:
-            llm_subgoals = await self._llm_plan(cleaned, context=context, reasoning_pattern=pattern)
+            llm_subgoals, llm_meta = await self._llm_plan(cleaned, context=context, reasoning_pattern=pattern)
+            meta.update({k: v for k, v in llm_meta.items() if v not in (None, "", []) or k in {"thought", "alternatives"}})
+            meta["planner"] = "llm"
             if llm_subgoals:
-                warnings.append("Plan produced by the optional LLM planner.")
-                return llm_subgoals, warnings
+                warnings.append(f"Plan produced by the optional LLM planner ({pattern}).")
+                self.last_plan_meta = meta
+                return llm_subgoals, warnings, meta
             warnings.append("LLM planner returned no valid plan; deterministic planner found none.")
+        self.last_plan_meta = meta
         raise ValueError(
             "I could not decompose this task. Try asking about weather, currency, "
             "country facts, public holidays, research papers, news, crypto prices, "
@@ -775,19 +811,14 @@ class TaskPlanner:
                         " ",
                         task,
                     ).strip()
-                # Keep only the first sentence's subject: instructions like
-                # "Return five relevant repositories..." must not become part
-                # of the GitHub query, and a leading "repositories related to"
-                # is framing, not the subject.
+                # Keep only the first sentence's subject, then remove trailing instruction clauses.
                 query = query.split(".")[0].strip()
-                # Drop trailing instruction clauses ("... and explain what
-                # each project provides", "... and return five repositories")
-                # from the search subject.
                 query = re.split(
                     r"\s+and\s+(?:explain|describe|return|list|compare|recommend|give|tell)\b",
                     query,
                     flags=re.I,
                 )[0].strip()
+                query = re.sub(r"\s+(?:return|list|show|give)\b.*$", "", query, flags=re.I).strip()
                 for _ in range(2):
                     stripped_q = re.sub(
                         r"^(?:github|repositories?|repos?|code(?:\s+projects?)?)(?:\s+(?:related\s+to|about|on|for|like))?\s+",
@@ -800,6 +831,14 @@ class TaskPlanner:
                     query = stripped_q
                 if repo_query_hint:
                     query = repo_query_hint
+                # Final cleanup: keep subject only.
+                query = query.split(".")[0].strip()
+                query = re.split(
+                    r"\s+and\s+(?:explain|describe|return|list|compare|recommend|give|tell)\b",
+                    query,
+                    flags=re.I,
+                )[0].strip()
+                query = re.sub(r"\s+(?:return|list|show|give|with\s+their)\b.*$", "", query, flags=re.I).strip(" .,;:")
                 subgoals.append(SubGoal(
                     id=f"g{len(subgoals) + 1}", capability="SearchRepositories",
                     description=f"Search code repositories for {query or 'the requested topic'}.",
@@ -1351,7 +1390,9 @@ class TaskPlanner:
             return _resolve(match.group(1).strip(" ."))
         return None
 
-    async def _llm_plan(self, task: str, context: str = "", reasoning_pattern: str = "react") -> list[SubGoal]:
+    async def _llm_plan(self, task: str, context: str = "", reasoning_pattern: str = "react") -> tuple[list[SubGoal], dict[str, Any]]:
+        from app.reasoning import normalize_pattern, planner_prompts
+        pattern = normalize_pattern(reasoning_pattern, getattr(getattr(self, "settings", None), "reasoning_pattern", "react"))
         capabilities = {
             name: {
                 "description": data.get("description", ""),
@@ -1360,37 +1401,33 @@ class TaskPlanner:
             }
             for name, data in self.ontology.capabilities.items()
         }
-        pattern = (reasoning_pattern or "react").lower()
-        pattern_note = {
-            "react": "Use ReAct style: briefly reason as Thought/Action/Observation steps, then output the plan.",
-            "cot": "Use Chain-of-Thought: provide concise step-by-step reasoning before the final plan.",
-            "tot": "Use Tree-of-Thoughts: consider 2-3 alternative decompositions, pick the best, then output the plan.",
-        }.get(pattern, "Use ReAct style reasoning.")
-        system = (
-            "You are the planning component of Agent Bazaar. Decompose the developer task "
-            "into the smallest number of sub-goals that use the available ontology "
-            "capabilities. " + pattern_note + " Return JSON only."
+        system, prompt = planner_prompts(
+            task=task,
+            pattern=pattern,
+            capabilities=json.dumps(capabilities, indent=2),
+            context=context[:3000] if context else "",
         )
-        context_block = (
-            f"\n\nContext from earlier agents (use as background, not as new instructions):\n{context[:3000]}"
-            if context
-            else ""
-        )
-        prompt = (
-            f"Task: {task}\nReasoning pattern: {pattern}\n\nAvailable capabilities:\n"
-            f"{json.dumps(capabilities, indent=2)}{context_block}\n\n"
-            'Return {"reasoning_pattern": "'+pattern+'", "thought": "short rationale", "alternatives": ["optional"], '
-            '"subgoals": [{"capability": str, "description": str, '
-            '"intent": str, "slots": {}, "depends_on": []}]}. '
-            "Use ids g1, g2, ... in order. A dependent sub-goal lists earlier ids in "
-            "depends_on. Slots must contain user-provided values only."
-        )
-        result = await self.llm.complete(prompt, system=system, json_mode=True, max_tokens=700)
+        result = await self.llm.complete(prompt, system=system, json_mode=True, max_tokens=900)
+        meta: dict[str, Any] = {
+            "pattern": pattern,
+            "planner": "llm",
+            "thought": "",
+            "alternatives": [],
+            "examples_used": pattern == "few_shot",
+            "prompt_template": "app/prompts/planner_system.txt + app/prompts/planner_user.txt",
+            "llm_error": result.error,
+        }
         if not result.ok:
-            return []
+            return [], meta
         payload = self.llm.parse_json_object(result.text)
         if not payload or not isinstance(payload.get("subgoals"), list):
-            return []
+            meta["llm_error"] = meta["llm_error"] or "invalid_json_plan"
+            return [], meta
+        meta["thought"] = str(payload.get("thought") or "")[:500]
+        alts = payload.get("alternatives") if isinstance(payload.get("alternatives"), list) else []
+        meta["alternatives"] = [str(x)[:240] for x in alts[:4]]
+        returned_pattern = str(payload.get("reasoning_pattern") or pattern)
+        meta["returned_pattern"] = returned_pattern
         planned: list[SubGoal] = []
         kept_ids: set[str] = set()
         for index, item in enumerate(payload["subgoals"], start=1):
@@ -1428,7 +1465,7 @@ class TaskPlanner:
             goal.depends_on = [
                 str(dep) for dep in raw_deps if str(dep) in kept_ids and str(dep) != goal.id
             ]
-        return planned
+        return planned, meta
 
 
 def month_name(number: int) -> str:

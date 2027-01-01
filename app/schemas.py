@@ -352,6 +352,8 @@ class TaskResult(BaseModel):
     duration_ms: float = 0.0
     mode: str = "live"
     reasoning_mode: str = "hybrid"
+    reasoning_pattern: str = "react"
+    reasoning_trace: dict[str, Any] = Field(default_factory=dict)
     metrics: TaskMetrics = Field(default_factory=TaskMetrics)
     document_context: list[dict[str, Any]] = Field(default_factory=list)
     error: str | None = None

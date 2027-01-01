@@ -97,6 +97,7 @@ class TaskInput(BaseModel):
     document_id: str | None = Field(default=None, min_length=1, max_length=80)
     document_ids: list[str] = Field(default_factory=list, max_length=20)
     reasoning_mode: Literal["none", "llm", "hybrid"] | None = None
+    reasoning_pattern: Literal["zero_shot", "few_shot", "react", "cot", "tot", "chain-of-thought", "tree-of-thoughts"] | None = None
     follow_up_task_id: str | None = Field(default=None, min_length=1, max_length=80)
 
 
@@ -1656,7 +1657,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from app.workflow_langgraph import run_workflow_graph as run_dag
 
         run_started_ms = time.perf_counter()
-        # LangGraph engine: same validated DAG, same execute_node executor —
+        # LangGraph engine: same validated DAG, same execute_node executor â€”
         # adds concurrent independent branches, failure-stop conditional edges
         # and per-superstep streaming events to the ExecutionEventHub.
         workspace_token = set_current_workspace(workspace_id)
@@ -2945,7 +2946,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Register an inspected repository as a real AgentBazaar agent.
 
         The agent runs on AgentBazaar's own runtime with the platform's
-        registered tools — repository code is never executed.
+        registered tools â€” repository code is never executed.
         """
         state = services(request)
         user, workspace_id, authenticated = session_context(request)
@@ -3601,7 +3602,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             tool_id=f"wst_{secrets.token_hex(6)}",
             owner_user_id=user_id,
             workspace_id=workspace_id,
-            name=str(payload.get("name") or f"{row['title']} · {operation_id}"),
+            name=str(payload.get("name") or f"{row['title']} Â· {operation_id}"),
             description=str(payload.get("description") or ""),
             operation_tool_id=op_tool_id,
             default_params=payload.get("default_params") if isinstance(payload.get("default_params"), dict) else {},
@@ -3840,7 +3841,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if unresolved:
             issues.append({"severity": "error", "code": "unresolved_capabilities", "message": f"{len(unresolved)} declared tool(s) are not in the catalogue: {', '.join(unresolved[:5])}."})
         if not caps:
-            issues.append({"severity": "warning", "code": "no_capabilities", "message": "No tools attached — runs will have no provider tools available."})
+            issues.append({"severity": "warning", "code": "no_capabilities", "message": "No tools attached â€” runs will have no provider tools available."})
         status_by_tool = {str(p["tool_id"]): p for p in state.providers.status()}
         degraded = [
             cid for cid in caps
@@ -3854,11 +3855,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             None,
         )
         if not published:
-            issues.append({"severity": "warning", "code": "not_published", "message": "Latest version is a draft — publish it before installing."})
+            issues.append({"severity": "warning", "code": "not_published", "message": "Latest version is a draft â€” publish it before installing."})
         if not installation:
-            issues.append({"severity": "warning", "code": "not_installed", "message": "Not installed in this workspace — install to execute it."})
+            issues.append({"severity": "warning", "code": "not_installed", "message": "Not installed in this workspace â€” install to execute it."})
         elif not installation.get("enabled"):
-            issues.append({"severity": "warning", "code": "installation_disabled", "message": "Installed but disabled — enable it to execute."})
+            issues.append({"severity": "warning", "code": "installation_disabled", "message": "Installed but disabled â€” enable it to execute."})
         checks = {
             "capabilities_total": len(caps),
             "capabilities_unresolved": unresolved,
@@ -4204,7 +4205,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                         return pool.submit(asyncio.run, _run()).result(timeout=300)
 
                 broker.register_agent(
-                    AgentSpec(spec_name, str(member.get("capability")), f"{member.get('role')} · {member.get('name')}", _team_handler)
+                    AgentSpec(spec_name, str(member.get("capability")), f"{member.get('role')} Â· {member.get('name')}", _team_handler)
                 )
                 team_members.append({
                     "spec_name": spec_name, "name": member.get("name"), "agent_id": member.get("agent_id"),
@@ -4237,8 +4238,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # Pass the planner's question verbatim. Historical routing hacks
                 # (splitting at " and " and keeping the last fragment, or swapping
                 # in a fixed BS-AI question) mangled legitimate questions such as
-                # "…students per program … and state the phrase X", which the
-                # specialist then could not decompose → task failed.
+                # "â€¦students per program â€¦ and state the phrase X", which the
+                # specialist then could not decompose â†’ task failed.
                 data_question = str(subgoal.slots.get("question") or subgoal.description)
                 specialist_payload["task"] = data_question
             elif subgoal.capability == "AnswerFromDocument":
@@ -4457,7 +4458,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         Runs through the provider's normal call path so caching, offline
         fixtures, circuit breakers and honest source labelling behave exactly
         as they do during agent runs. The response reports what actually
-        happened — status, source, warnings and latency — never an assumed
+        happened â€” status, source, warnings and latency â€” never an assumed
         success.
         """
         state = services(request)
@@ -4604,7 +4605,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             elif pipeline_reviewed:
                 verification_status = "Pipeline reviewed"
             elif tool.id in auditor_mapped:
-                verification_status = "Mapped · check available"
+                verification_status = "Mapped Â· check available"
             elif labels:
                 verification_status = "Provider claims recorded"
             else:
@@ -4781,6 +4782,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 payload.task,
                 document_ids=document_ids,
                 reasoning_mode=payload.reasoning_mode,
+                reasoning_pattern=getattr(payload, 'reasoning_pattern', None),
                 follow_up_result=follow_up_result,
             )
         finally:
@@ -5562,7 +5564,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def evaluate_agent_version(payload: dict[str, Any], request: Request) -> dict[str, Any]:
         """Run capability probes through the runtime for one agent version.
 
-        Scores the version's actual tool contract (its capabilities) — the
+        Scores the version's actual tool contract (its capabilities) â€” the
         same execution path as a real task run. Results persist as an
         evaluation_runs row so versions can be compared on real outcomes.
         """
