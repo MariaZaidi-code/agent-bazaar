@@ -973,8 +973,8 @@ class TaskPlanner:
             text = clause.strip(" .")
             if repo_query is None and re.search(r"\b(github|repositories?|repos?)\b", text, re.I):
                 match = re.search(
-                    r"(?:github\s+)?(?:open[- ]source\s+)?(?:repositories?|repos?)\s+"
-                    r"(?:for|about|on|related\s+to|like)\s+(.+)",
+                    r"(?:github\s+)?(?:open[- ]source\s+)?(?:repositor(?:y|ies)|repos?)\s+"
+                    r"(?:on\s+github\s+)?(?:for|about|on|related\s+to|like)\s+(.+)",
                     text,
                     re.I,
                 )
@@ -987,7 +987,18 @@ class TaskPlanner:
                 else:
                     alt = re.search(r"\bgithub\s+(?:search\s+)?(?:for\s+)?(.+)", text, re.I)
                     if alt:
-                        repo_query = alt.group(1).strip(" .,;:")
+                        repo_query = re.sub(
+                            r"^(?:a\s+|an\s+|the\s+)?(?:open[- ]source\s+)?"
+                            r"(?:repositor(?:y|ies)|repos?)\s+"
+                            r"(?:on\s+github\s+)?(?:for|about|on|related\s+to|like)\s+",
+                            "",
+                            alt.group(1),
+                            flags=re.I,
+                        ).strip(" .,;:")
+                if repo_query:
+                    repo_query = re.sub(
+                        r"\s+(?:on|at|in)\s+github\s*$", "", repo_query, flags=re.I
+                    ).strip(" .,;:") or None
             if so_query is None and re.search(r"\b(stack\s*overflow|stackoverflow|stack\s*exchange)\b", text, re.I):
                 match = re.search(
                     r"(?:stack\s*overflow|stackoverflow|stack\s*exchange)\s*"

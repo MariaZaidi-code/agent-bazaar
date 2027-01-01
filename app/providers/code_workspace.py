@@ -123,7 +123,7 @@ class CodeWorkspaceManager:
         path.mkdir(parents=True, exist_ok=True)
         for target, content in validated:
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+            target.write_text(content, encoding="utf-8", newline="\n")
         return {"workspace": name, "files": self.list_files(name)}
 
     def list_files(self, workspace: str) -> list[str]:
@@ -161,7 +161,7 @@ class CodeWorkspaceManager:
         if not target.exists() and len(self.list_files(workspace)) >= MAX_FILES:
             raise WorkspaceError(f"A workspace can hold at most {MAX_FILES} files.")
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
+        target.write_text(content, encoding="utf-8", newline="\n")
 
     def snapshot(self, workspace: str) -> dict[str, str]:
         return {rel: self.read_file(workspace, rel) for rel in self.list_files(workspace)}
@@ -182,9 +182,17 @@ class CodeWorkspaceManager:
         }
         # Isolate from any pytest configuration in parent directories (e.g. the
         # host repository's pyproject.toml), so only this workspace is tested.
+        # Use a real empty config file (os.devnull/NUL can break pytest on Windows).
+        empty_cfg = self.root / "_pytest_empty.ini"
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            if not empty_cfg.exists():
+                empty_cfg.write_text("", encoding="utf-8")
+        except OSError:
+            empty_cfg = Path(os.devnull)
         command = [
             sys.executable, "-m", "pytest", "-q", "-rA", "--tb=short",
-            "-p", "no:cacheprovider", "-c", os.devnull, "--rootdir", str(ws),
+            "-p", "no:cacheprovider", "-c", str(empty_cfg), "--rootdir", str(ws), ".",
         ]
         timed_out = False
         try:
